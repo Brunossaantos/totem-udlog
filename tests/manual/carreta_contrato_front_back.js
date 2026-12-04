@@ -65,6 +65,24 @@ const continuar = async (pg) => { await pg.evaluate(() => document.getElementByI
         ok(st.sucesso === true && st.dados && typeof st.dados.veiculo_tipo === 'string' && typeof st.dados.reboque_tipo === 'string' && st.veiculo_tipo === undefined, `${k}: salvar-tipo-talent real = {sucesso:true, dados:{veiculo_tipo, reboque_tipo}} (nada no topo)`);
     }
 
+    // 0b. salvar-veiculo (novo contrato {id_atendimento, possui_carreta}): resposta real {exige_carreta:boolean}
+    for (const [k, flag] of [['carreta', true], ['semcarreta', false]]) {
+        cenario = k;
+        const pedidoV = cap[k]['salvar-veiculo'].pedido;
+        const realV = JSON.parse(cap[k]['salvar-veiculo'].corpo);
+        ok(realV.sucesso === true && realV.dados && typeof realV.dados.exige_carreta === 'boolean' && JSON.stringify(Object.keys(realV.dados)) === '["exige_carreta"]', `${k}: salvar-veiculo real = {sucesso:true, dados:{exige_carreta:boolean}}`);
+        ok(JSON.stringify(Object.keys(pedidoV)) === '["id_atendimento","possui_carreta"]' && pedidoV.possui_carreta === flag, `${k}: pedido de salvar-veiculo = {id_atendimento, possui_carreta:${flag}} (sem id_tipo_veiculo/placa_reboque)`);
+        const rV = await pg.evaluate(async (corpo) => api('atendimento.php', 'salvar-veiculo', corpo), pedidoV);
+        ok(rV.exige_carreta === flag && rV.sucesso === undefined && rV.dados === undefined, `${k}: api(salvar-veiculo) devolve {exige_carreta:${flag}} (envelope desembrulhado)`);
+    }
+    if (cap.erro && cap.erro['salvar-veiculo']) {
+        cenario = 'erro';
+        const eV = await pg.evaluate(async (corpo) => { try { await api('atendimento.php', 'salvar-veiculo', corpo); return null; } catch (x) { return { m: x.message, s: x.status }; } }, cap.erro['salvar-veiculo'].pedido);
+        const realEV = JSON.parse(cap.erro['salvar-veiculo'].corpo);
+        ok(eV && eV.m === realEV.erro && eV.s === cap.erro['salvar-veiculo'].status, `erro real de salvar-veiculo (${cap.erro['salvar-veiculo'].status}): api() lanca Error(message="${realEV.erro}", status)`);
+    }
+    cenario = 'carreta';
+
     // 1. api() desembrulha 'dados' (funcao REAL do app.js)
     cenario = 'carreta';
     const r1 = await pg.evaluate(async () => { const d = await api('atendimento.php', 'tipos-veiculo', {}); return d; });
@@ -84,7 +102,7 @@ const continuar = async (pg) => { await pg.evaluate(() => document.getElementByI
             fecharModal();
             state.idAtendimento = 7;
             state.tipo = fluxo === 'exp' ? 'expedicao' : 'recebimento';
-            state[fluxo] = Object.assign(fluxo === 'exp' ? estadoExpVazio() : estadoRecVazio(), { exigeCarreta: true, placaCarreta: 'REB1A23' });
+            state[fluxo] = Object.assign(fluxo === 'exp' ? estadoExpVazio() : estadoRecVazio(), { exigeCarreta: true });
             window.__idPedido = 7;
         }, fluxo);
         // o id real do atendimento capturado e outro: ajusta state para o id usado na captura

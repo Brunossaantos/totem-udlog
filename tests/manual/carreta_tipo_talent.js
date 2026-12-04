@@ -175,7 +175,7 @@ const continuar = async (pg) => { await pg.evaluate(() => document.getElementByI
             await disparar('crlv');
             ok(!(await modal(pg)).aberto && !chamadas.slice(antes).some((c) => c.acao === 'tipos-veiculo' || c.acao === 'salvar-tipo-talent'), `${R} ${via}: segunda leitura/reenvio do CRLV nao repete o modal`);
 
-            await preparar(pg, fluxo, { exigeCarreta: true, placaCarreta: 'XYZ9K88' });
+            await preparar(pg, fluxo, { exigeCarreta: true });
             await disparar('crlv');
             m = await modal(pg);
             ok(m.aberto && m.papel === 'veiculo', `${R} ${via} com carreta: modal do veiculo apos o CRLV do veiculo`);
@@ -278,7 +278,7 @@ const continuar = async (pg) => { await pg.evaluate(() => document.getElementByI
     ok(/Portaria/.test(msgSemBackend) && /Não foi possível salvar/.test(msgSemBackend), 'erro sem mensagem do backend: texto padrao com orientacao Portaria');
     await pg.setViewport({ width: 768, height: 1366 });
     const fonte = fs.readFileSync(A + '/app.js', 'utf8');
-    ok(!/value="\$\{t\.id\}"/.test(fonte) && (fonte.match(/value="\$\{escapeHtml\(String\(t\.id\)\)\}"/g) || []).length === 2, 'value de tipo de veiculo usa escapeHtml(String(t.id)) nos 2 pontos');
+    ok(!/value="\$\{t\.id\}"/.test(fonte) && (fonte.match(/value="\$\{escapeHtml\(String\(t\.id\)\)\}"/g) || []).length === 0, 'selects de tipo de veiculo (exp_dados, rec_veiculo, confirmacao) removidos: nenhum value por t.id');
 
     // Possui carreta?
     const pc = await pg.evaluate(async () => {

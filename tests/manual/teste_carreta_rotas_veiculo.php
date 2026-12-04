@@ -2,16 +2,15 @@
 
 /**
  * Suite QA das rotas do pacote tipo-veiculo/carreta (2026-12), via php-cgi nas rotas
- * REAIS (public/api/atendimento.php, com Util\Auth do totem):
+ * REAIS (public/api/atendimento.php, com Util\Auth do totem). Contrato atual (decisao do usuario):
+ * a etapa "Veiculo" so pergunta "possui carreta?"; o tipo vem dos modais Talent e a placa da
+ * carreta vem do CRLV da carreta (nao e mais digitada):
  *   - tipos-veiculo: token, flag, filtro (Rodotrem 4 placas / inativo / qtd 0 nao listados), ordem;
- *   - salvar-veiculo: token (401), posse/IDOR (404), validacoes 400, qtd_placas 1-2, placa da
- *     carreta (formato antigo + Mercosul, igual a do veiculo rejeitada), nada gravado em falha;
- *   - gate 'veiculo_escolhido' no avancar etapa (flag ligada exige tipo; flag desligada = fluxo antigo);
- *   - (f) CAS/transacao da confirmacao (salvar-etapa confirmacao com id_tipo_veiculo): etapa errada
- *     (DAO=false -> 409 na rota), qtd_placas diferente rejeitada, nada gravado em falha; corrida
- *     deterministica com lock de linha (etapa muda entre a validacao e a gravacao -> 409);
- *   - (g) VEICULO_CARRETA_ATIVO ausente/false: tipos-veiculo ativo=false, salvar-veiculo 409,
- *     confirmacao ignora?/rejeita id_tipo_veiculo, avancar sem tipo continua liberado.
+ *   - salvar-veiculo {id_atendimento, possui_carreta}: token (401), posse/IDOR (404), validacoes 400,
+ *     Sim/Nao, idempotencia, limpeza da carreta ao mudar para Nao, flag (409), CAS/corrida (409);
+ *   - gate 'veiculo_escolhido' (exige_carreta NOT NULL ou id_tipo_veiculo legado; flag off = fluxo antigo);
+ *   - confirmacao: id_tipo_veiculo ignorado sem erro (front antigo em cache), CAS/transacao/corrida;
+ *   - dados_confirmacao expoe exige_carreta e placa_reboque.
  *
  * SEGURANCA: banco qa_ descartavel + storage temporario; prepend fail-closed; Talent local; sem VIO.
  * Nunca toca em udlog_totem. Uso: php tests/manual/teste_carreta_rotas_veiculo.php
@@ -64,13 +63,15 @@ try {
     $pdo->exec("UPDATE tb_tipo_veiculos SET status = 0 WHERE tipo_veiculo = 'CARRETA INATIVA'");
     $pdo->exec("UPDATE tb_tipo_veiculos SET status = 1 WHERE tipo_veiculo = 'BITREM'");
 
+
     // ============================================================
-    hdSecao('2. salvar-veiculo: autenticacao, posse (IDOR) e validacao de entrada');
+    hdSecao('2. salvar-veiculo (novo contrato {id_atendimento, possui_carreta}): autenticacao, posse (IDOR) e validacao');
     // ============================================================
     $atExp = carAtendimento($amb, 'expedicao', 'dados_encontrados', 'CAV1A23');
     $idExp = $atExp['id'];
-    $corpoOk = ['id_atendimento' => $idExp, 'id_tipo_veiculo' => $T['TRUCK']];
+    $corpoOk = ['id_atendimento' => $idExp, 'possui_carreta' => false];
     $antes = carRow($amb, $idExp);
+    carAfirmar('atendimento novo: exige_carreta NULL (pergunta ainda nao respondida)', $antes['exige_carreta'] === null && $antes['id_tipo_veiculo'] === null);
 
     $r = carApi($amb, 'atendimento', 'salvar-veiculo', null, $corpoOk);
     carAfirmar('sem token -> 401', $r['status'] === 401);
@@ -88,206 +89,244 @@ try {
 
     foreach ([
         'corpo vazio' => [],
-        'sem id_atendimento' => ['id_tipo_veiculo' => $T['TRUCK']],
-        'sem id_tipo_veiculo' => ['id_atendimento' => $idExp],
-        'id_tipo_veiculo = 0' => ['id_atendimento' => $idExp, 'id_tipo_veiculo' => 0],
-        'id_tipo_veiculo texto' => ['id_atendimento' => $idExp, 'id_tipo_veiculo' => 'abc'],
-        'placa_reboque array' => ['id_atendimento' => $idExp, 'id_tipo_veiculo' => $T['CAVALO + CARRETA'], 'placa_reboque' => ['ABC1234']],
-        'placa_reboque numero' => ['id_atendimento' => $idExp, 'id_tipo_veiculo' => $T['CAVALO + CARRETA'], 'placa_reboque' => 1234567],
+        'sem id_atendimento' => ['possui_carreta' => true],
+        'sem possui_carreta' => ['id_atendimento' => $idExp],
+        'contrato ANTIGO (so id_tipo_veiculo)' => ['id_atendimento' => $idExp, 'id_tipo_veiculo' => $T['TRUCK']],
+        'contrato antigo (tipo + placa_reboque)' => ['id_atendimento' => $idExp, 'id_tipo_veiculo' => $T['CAVALO + CARRETA'], 'placa_reboque' => 'REB1234'],
+        'possui_carreta null' => ['id_atendimento' => $idExp, 'possui_carreta' => null],
+        'possui_carreta string "true"' => ['id_atendimento' => $idExp, 'possui_carreta' => 'true'],
+        'possui_carreta numero 1' => ['id_atendimento' => $idExp, 'possui_carreta' => 1],
+        'possui_carreta numero 0' => ['id_atendimento' => $idExp, 'possui_carreta' => 0],
+        'possui_carreta array' => ['id_atendimento' => $idExp, 'possui_carreta' => [true]],
+        'id_atendimento 0' => ['id_atendimento' => 0, 'possui_carreta' => true],
     ] as $nome => $c) {
         $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], $c);
         carAfirmar("{$nome} -> 400 'Dados incompletos'", $r['status'] === 400 && $erro($r) === 'Dados incompletos');
     }
     $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], '{json quebrado');
     carAfirmar('JSON invalido -> 400 (corpo tratado como vazio)', $r['status'] === 400);
-    carAfirmar('entradas invalidas nao gravaram nada', carRow($amb, $idExp) === $antes);
-
-    foreach (['inexistente (999999)' => 999999, 'negativo (-1)' => -1, 'inativo' => $T['CARRETA INATIVA'], 'Rodotrem 4 placas' => $T['RODOTREM 4 PLACAS'], 'qtd_placas=0' => $T['QTD ZERO']] as $nome => $idTipo) {
-        $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $idExp, 'id_tipo_veiculo' => $idTipo, 'placa_reboque' => 'REB1A23']);
-        carAfirmar("tipo {$nome} -> 400 'Tipo de veiculo invalido'", $r['status'] === 400 && $erro($r) === 'Tipo de veiculo invalido');
-    }
-    carAfirmar('tipos invalidos nao gravaram nada', carRow($amb, $idExp) === $antes);
+    carAfirmar('entradas invalidas nao gravaram nada (exige_carreta segue NULL)', carRow($amb, $idExp) === $antes);
 
     // ============================================================
     hdSecao('3. salvar-veiculo: etapa/estado do atendimento');
     // ============================================================
     $atEtapaErrada = carAtendimento($amb, 'expedicao', 'exp_cnh', 'CAV2B34');
-    $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $atEtapaErrada['id'], 'id_tipo_veiculo' => $T['TRUCK']]);
+    $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $atEtapaErrada['id'], 'possui_carreta' => false]);
     carAfirmar('expedicao fora de dados_encontrados (exp_cnh) -> 400 etapa esperada', $r['status'] === 400 && str_contains($erro($r), 'etapa esperada'));
     $atRecEtapaExp = carAtendimento($amb, 'recebimento', 'dados_encontrados', 'REC1A23');
-    $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $atRecEtapaExp['id'], 'id_tipo_veiculo' => $T['TRUCK']]);
+    $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $atRecEtapaExp['id'], 'possui_carreta' => false]);
     carAfirmar('recebimento em dados_encontrados (etapa da expedicao) -> 400', $r['status'] === 400 && str_contains($erro($r), 'etapa esperada'));
     $atExpEtapaRec = carAtendimento($amb, 'expedicao', 'rec_cnh', 'CAV3C45');
-    $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $atExpEtapaRec['id'], 'id_tipo_veiculo' => $T['TRUCK']]);
+    $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $atExpEtapaRec['id'], 'possui_carreta' => true]);
     carAfirmar('expedicao em rec_cnh (etapa do recebimento) -> 400', $r['status'] === 400);
     foreach (['cancelado', 'concluido', 'bloqueado'] as $st) {
         $a = carAtendimento($amb, 'expedicao', 'dados_encontrados', 'CAV9X9' . strlen($st));
         $pdo->prepare('UPDATE tb_atendimento SET status = :s WHERE id_atendimento = :i')->execute(['s' => $st, 'i' => $a['id']]);
-        $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $a['id'], 'id_tipo_veiculo' => $T['TRUCK']]);
-        carAfirmar("atendimento {$st} -> 400 'nao esta em andamento' e nada gravado", $r['status'] === 400 && str_contains($erro($r), 'em andamento') && carRow($amb, $a['id'])['id_tipo_veiculo'] === null);
+        $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $a['id'], 'possui_carreta' => true]);
+        carAfirmar("atendimento {$st} -> 400 'nao esta em andamento' e nada gravado", $r['status'] === 400 && str_contains($erro($r), 'em andamento') && carRow($amb, $a['id'])['exige_carreta'] === null);
     }
-    carAfirmar('atendimentos de etapa errada nao receberam tipo', carRow($amb, $atEtapaErrada['id'])['id_tipo_veiculo'] === null && carRow($amb, $atRecEtapaExp['id'])['id_tipo_veiculo'] === null);
+    carAfirmar('atendimentos de etapa errada nao receberam resposta', carRow($amb, $atEtapaErrada['id'])['exige_carreta'] === null && carRow($amb, $atRecEtapaExp['id'])['exige_carreta'] === null && carRow($amb, $atExpEtapaRec['id'])['exige_carreta'] === null);
 
     // ============================================================
-    hdSecao('4. salvar-veiculo: qtd_placas 1 (veiculo) e 2 (carreta), placa da carreta');
+    hdSecao('4. salvar-veiculo: Sim / Nao, idempotencia, limpeza da carreta, flag, CAS e corrida');
     // ============================================================
-    $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $idExp, 'id_tipo_veiculo' => $T['TRUCK']]);
+    $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $idExp, 'possui_carreta' => false]);
     $row = carRow($amb, $idExp);
-    carAfirmar('TRUCK (1 placa): 200 {exige_carreta:false, placa_reboque:null, reboque_tipo:""}', $r['status'] === 200 && ($r['json']['dados']['exige_carreta'] ?? null) === false && ($r['json']['dados'] ?? []) ['placa_reboque'] === null && array_key_exists('placa_reboque', $r['json']['dados'] ?? []) && ($r['json']['dados']['reboque_tipo'] ?? null) === '');
-    carAfirmar('TRUCK gravado: id_tipo, nome, veiculo_tipo_talent NULL (so o modal grava), reboque_tipo_talent NULL, exige_carreta=0, placa_reboque NULL', (int) $row['id_tipo_veiculo'] === $T['TRUCK'] && $row['tipo_veiculo_nome'] === 'TRUCK' && $row['veiculo_tipo_talent'] === null && $row['reboque_tipo_talent'] === null && (int) $row['exige_carreta'] === 0 && $row['placa_reboque'] === null);
-    $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $idExp, 'id_tipo_veiculo' => $T['TRUCK'], 'placa_reboque' => 'ZZZ9Z99']);
-    carAfirmar('TRUCK com placa_reboque enviada: placa IGNORADA (nao grava carreta num tipo de 1 placa)', $r['status'] === 200 && carRow($amb, $idExp)['placa_reboque'] === null && (int) carRow($amb, $idExp)['exige_carreta'] === 0);
+    carAfirmar('Nao: 200 com dados exatamente {exige_carreta:false}', $r['status'] === 200 && ($r['json']['sucesso'] ?? null) === true && ($r['json']['dados'] ?? null) === ['exige_carreta' => false]);
+    carAfirmar('Nao gravado: exige_carreta=0 (nao NULL), placa_reboque NULL, reboque_tipo_talent NULL, id_tipo_veiculo/tipo_veiculo_nome NAO gravados', $row['exige_carreta'] !== null && (int) $row['exige_carreta'] === 0 && $row['placa_reboque'] === null && $row['reboque_tipo_talent'] === null && $row['id_tipo_veiculo'] === null && $row['tipo_veiculo_nome'] === null);
+    $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $idExp, 'possui_carreta' => false]);
+    carAfirmar('Nao repetido (idempotente): 200 e registro identico', $r['status'] === 200 && carRow($amb, $idExp) === $row);
 
-    $snap = carRow($amb, $idExp);
-    foreach (['sem placa' => null, 'vazia' => '', 'curta (ABC12)' => 'ABC12', 'longa (ABC12345)' => 'ABC12345', 'so letras' => 'ABCDEFG', 'so numeros' => '1234567', 'padrao invalido (1ABC234)' => '1ABC234', 'com SQL' => "ABC1D23'; DROP TABLE tb_atendimento;--", 'com tag' => '<b>AB</b>'] as $nome => $placa) {
-        $c = ['id_atendimento' => $idExp, 'id_tipo_veiculo' => $T['CAVALO + CARRETA']];
-        if ($placa !== null) {
-            $c['placa_reboque'] = $placa;
+    $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $idExp, 'possui_carreta' => true]);
+    $row = carRow($amb, $idExp);
+    carAfirmar('Sim (mudando de Nao para Sim na mesma etapa): 200 com dados exatamente {exige_carreta:true}', $r['status'] === 200 && ($r['json']['dados'] ?? null) === ['exige_carreta' => true]);
+    carAfirmar('Sim gravado: exige_carreta=1, placa_reboque NULL (vem do CRLV da carreta), tipos Talent NULL, id_tipo_veiculo NULL', (int) $row['exige_carreta'] === 1 && $row['placa_reboque'] === null && $row['veiculo_tipo_talent'] === null && $row['reboque_tipo_talent'] === null && $row['id_tipo_veiculo'] === null && $row['tipo_veiculo_nome'] === null);
+    $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $idExp, 'possui_carreta' => true]);
+    carAfirmar('Sim repetido (idempotente): 200 e registro identico', $r['status'] === 200 && carRow($amb, $idExp) === $row);
+
+    $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $idExp, 'possui_carreta' => true, 'id_tipo_veiculo' => $T['TRUCK'], 'placa_reboque' => 'ZZZ9Z99', 'tipo_veiculo_nome' => 'X']);
+    $row = carRow($amb, $idExp);
+    carAfirmar('campos antigos id_tipo_veiculo/placa_reboque/tipo_veiculo_nome no corpo sao IGNORADOS (nao gravados)', $r['status'] === 200 && ($r['json']['dados'] ?? null) === ['exige_carreta' => true] && $row['id_tipo_veiculo'] === null && $row['placa_reboque'] === null && $row['tipo_veiculo_nome'] === null);
+
+    // limpeza ao mudar para Nao: tudo da carreta zerado
+    $suja = [
+        'exige_carreta' => 1, 'placa_reboque' => 'REB1A23', 'reboque_tipo_talent' => 'CARRETA', 'veiculo_tipo_talent' => 'CAVALO',
+        'crlv_reboque_ano' => 2026, 'crlv_reboque_uf' => 'MG', 'crlv_reboque_rntc' => '87654321', 'crlv_reboque_tipo_veiculo' => 'SEMIRREBOQUE',
+        'crlv_reboque_origem_validacao' => 'MANUAL', 'crlv_reboque_status_revisao' => 'PENDENTE_REVISAO', 'crlv_reboque_validado_em' => date('Y-m-d H:i:s'),
+        'crlv_reboque_snapshot_placa' => 'REB1A23', 'crlv_reboque_snapshot_exercicio' => 2026, 'crlv_reboque_snapshot_uf' => 'MG',
+        'crlv_reboque_snapshot_rntc' => '87654321', 'crlv_reboque_snapshot_tipo_veiculo' => 'SEMIRREBOQUE',
+        'crlv_reboque_status_processamento' => 'CONCLUIDO', 'crlv_reboque_processamento_iniciado_em' => date('Y-m-d H:i:s'),
+        'crlv_reboque_tentativa_id' => 'abc123', 'crlv_reboque_vio_api_id' => 'vio-x', 'crlv_reboque_vio_api_enviado_em' => date('Y-m-d H:i:s'),
+        'crlv_reboque_vio_api_fingerprint' => str_repeat('a', 64), 'crlv_reboque_vio_api_fingerprint_versao' => 1,
+    ];
+    $aSuja = carAtendimento($amb, 'expedicao', 'dados_encontrados', 'CAV4D56', $suja);
+    $antesSuja = carRow($amb, $aSuja['id']);
+    $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $aSuja['id'], 'possui_carreta' => true]);
+    carAfirmar('Sim -> Sim com carreta ja preenchida: nada muda (reboque_tipo_talent e CRLV da carreta preservados)', $r['status'] === 200 && carRow($amb, $aSuja['id']) === $antesSuja);
+    $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $aSuja['id'], 'possui_carreta' => false]);
+    $row = carRow($amb, $aSuja['id']);
+    $zerados = true;
+    foreach (array_keys($suja) as $col) {
+        if (in_array($col, ['exige_carreta', 'veiculo_tipo_talent', 'crlv_reboque_origem_validacao', 'crlv_reboque_status_revisao', 'crlv_reboque_status_processamento'], true)) {
+            continue;
         }
-        $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], $c);
-        carAfirmar("carreta placa {$nome} -> 400 formato", $r['status'] === 400 && str_contains($erro($r), 'placa da carreta'));
+        $zerados = $zerados && $row[$col] === null;
     }
-    carAfirmar('placas invalidas nao alteraram o registro (nada gravado)', carRow($amb, $idExp) === $snap);
-    carAfirmar('tabela tb_atendimento continua existindo (SQL injection inerte)', (int) $pdo->query('SELECT COUNT(*) FROM tb_atendimento')->fetchColumn() > 0);
+    carAfirmar('Sim -> Nao: 200 e placa_reboque, reboque_tipo_talent e TODAS as colunas crlv_reboque_* voltam a NULL', $r['status'] === 200 && $zerados && $row['placa_reboque'] === null && $row['reboque_tipo_talent'] === null);
+    carAfirmar('Sim -> Nao: enums do reboque voltam ao padrao (NAO_VALIDADO / OK / PENDENTE) e exige_carreta=0', (int) $row['exige_carreta'] === 0 && $row['crlv_reboque_origem_validacao'] === 'NAO_VALIDADO' && $row['crlv_reboque_status_revisao'] === 'OK' && $row['crlv_reboque_status_processamento'] === 'PENDENTE');
+    carAfirmar('Sim -> Nao: nao toca no veiculo nem no CRLV do veiculo (veiculo_tipo_talent, crlv_*, placa preservados)', $row['veiculo_tipo_talent'] === 'CAVALO' && $row['placa'] === 'CAV4D56' && $row['crlv_ano'] === $antesSuja['crlv_ano'] && $row['crlv_origem_validacao'] === $antesSuja['crlv_origem_validacao'] && $row['cnh_origem_validacao'] === $antesSuja['cnh_origem_validacao']);
 
-    foreach (['mesma placa do veiculo (CAV1A23)' => 'CAV1A23', 'mesma placa com formatacao (cav-1a23)' => 'cav-1a23', 'mesma placa com espacos' => ' CAV 1A23 '] as $nome => $placa) {
-        $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $idExp, 'id_tipo_veiculo' => $T['CAVALO + CARRETA'], 'placa_reboque' => $placa]);
-        carAfirmar("{$nome} -> 400 'diferente da placa do veiculo'", $r['status'] === 400 && str_contains($erro($r), 'diferente da placa do veiculo'));
-    }
-    carAfirmar('placa igual a do veiculo nao gravou', carRow($amb, $idExp) === $snap);
+    // Nao -> Sim: reboque_tipo_talent residual eh limpo; mesmo atendimento
+    $aRes = carAtendimento($amb, 'expedicao', 'dados_encontrados', 'CAV5E67', ['exige_carreta' => 0, 'reboque_tipo_talent' => 'CARRETA']);
+    $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $aRes['id'], 'possui_carreta' => true]);
+    carAfirmar('Nao -> Sim: reboque_tipo_talent residual e limpo (o modal escolhe de novo) e exige_carreta=1', $r['status'] === 200 && carRow($amb, $aRes['id'])['reboque_tipo_talent'] === null && (int) carRow($amb, $aRes['id'])['exige_carreta'] === 1);
 
-    $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $idExp, 'id_tipo_veiculo' => $T['CAVALO + CARRETA'], 'placa_reboque' => 'REB1234']);
-    $row = carRow($amb, $idExp);
-    carAfirmar('formato ANTIGO (REB1234): 200, exige_carreta:true, placa_reboque REB1234, reboque_tipo CARRETA', $r['status'] === 200 && ($r['json']['dados']['exige_carreta'] ?? null) === true && ($r['json']['dados']['placa_reboque'] ?? null) === 'REB1234' && ($r['json']['dados']['reboque_tipo'] ?? null) === 'CARRETA');
-    carAfirmar('REB1234 gravado: exige_carreta=1, placa_reboque, veiculo_tipo_talent/reboque_tipo_talent NULL (so o modal grava)', (int) $row['exige_carreta'] === 1 && $row['placa_reboque'] === 'REB1234' && $row['veiculo_tipo_talent'] === null && $row['reboque_tipo_talent'] === null && (int) $row['id_tipo_veiculo'] === $T['CAVALO + CARRETA']);
-    $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $idExp, 'id_tipo_veiculo' => $T['BITREM'], 'placa_reboque' => 'reb-1d23']);
-    $row = carRow($amb, $idExp);
-    carAfirmar('Mercosul em minuscula com hifen (reb-1d23) -> normalizada REB1D23 (reescolha na mesma etapa permitida)', $r['status'] === 200 && $row['placa_reboque'] === 'REB1D23' && $row['reboque_tipo_talent'] === null && $row['tipo_veiculo_nome'] === 'BITREM');
-    $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $idExp, 'id_tipo_veiculo' => $T['TRUCK']]);
-    $row = carRow($amb, $idExp);
-    carAfirmar('voltar para TRUCK limpa a carreta (placa_reboque NULL, exige_carreta 0, reboque_tipo_talent NULL)', $r['status'] === 200 && $row['placa_reboque'] === null && (int) $row['exige_carreta'] === 0 && $row['reboque_tipo_talent'] === null);
-
+    // recebimento
     $atRec = carAtendimento($amb, 'recebimento', 'rec_cnh', 'REC2B34');
-    $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $atRec['id'], 'id_tipo_veiculo' => $T['CAVALO + CARRETA'], 'placa_reboque' => 'REB2B34']);
-    carAfirmar('recebimento em rec_cnh aceita carreta (REB2B34)', $r['status'] === 200 && carRow($amb, $atRec['id'])['placa_reboque'] === 'REB2B34');
-    $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $atRec['id'], 'id_tipo_veiculo' => $T['CAVALO + CARRETA'], 'placa_reboque' => 'REB2B34'], ['VEICULO_CARRETA_ATIVO' => 'false']);
-    carAfirmar('(g) flag false -> 409 "Recurso indisponivel" (nao grava)', $r['status'] === 409);
-    $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $atRec['id'], 'id_tipo_veiculo' => $T['TRUCK']], ['VEICULO_CARRETA_ATIVO' => '']);
-    carAfirmar('(g) flag ausente -> 409', $r['status'] === 409 && carRow($amb, $atRec['id'])['placa_reboque'] === 'REB2B34');
+    $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $atRec['id'], 'possui_carreta' => true]);
+    carAfirmar('recebimento em rec_cnh aceita Sim', $r['status'] === 200 && (int) carRow($amb, $atRec['id'])['exige_carreta'] === 1);
+    $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $atRec['id'], 'possui_carreta' => false]);
+    carAfirmar('recebimento: Sim -> Nao zera a carreta', $r['status'] === 200 && (int) carRow($amb, $atRec['id'])['exige_carreta'] === 0 && carRow($amb, $atRec['id'])['placa_reboque'] === null);
+
+    // flag
+    $antesFlag = carRow($amb, $atRec['id']);
+    $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $atRec['id'], 'possui_carreta' => true], ['VEICULO_CARRETA_ATIVO' => 'false']);
+    carAfirmar('(g) flag false -> 409 "Recurso indisponivel" (nao grava)', $r['status'] === 409 && carRow($amb, $atRec['id']) === $antesFlag);
+    $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $atRec['id'], 'possui_carreta' => true], ['VEICULO_CARRETA_ATIVO' => '']);
+    carAfirmar('(g) flag ausente -> 409', $r['status'] === 409 && carRow($amb, $atRec['id']) === $antesFlag);
+    $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $atRec['id'], 'possui_carreta' => true], ['VEICULO_CARRETA_ATIVO' => 'TRUE']);
+    carAfirmar('(g) flag "TRUE" (so o literal true liga) -> 409', $r['status'] === 409 && carRow($amb, $atRec['id']) === $antesFlag);
+
+    // atendimento antigo (id_tipo_veiculo preenchido) pode ser respondido de novo; id_tipo_veiculo/tipo_veiculo_nome ficam como estao
+    $aLeg = carAtendimento($amb, 'expedicao', 'dados_encontrados', 'CAV6F78', ['id_tipo_veiculo' => $T['CAVALO + CARRETA'], 'tipo_veiculo_nome' => 'CAVALO + CARRETA', 'exige_carreta' => 1, 'placa_reboque' => 'REB6F78']);
+    $r = carApi($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $aLeg['id'], 'possui_carreta' => false]);
+    $row = carRow($amb, $aLeg['id']);
+    carAfirmar('atendimento antigo com id_tipo_veiculo: salvar-veiculo funciona e NAO apaga id_tipo_veiculo/tipo_veiculo_nome (colunas sem uso)', $r['status'] === 200 && (int) $row['id_tipo_veiculo'] === $T['CAVALO + CARRETA'] && $row['tipo_veiculo_nome'] === 'CAVALO + CARRETA' && (int) $row['exige_carreta'] === 0 && $row['placa_reboque'] === null);
 
     // CAS no DAO (a rota mapeia false -> 409)
     $dao = new AtendimentoDao($pdo);
-    $tipoCarreta = ['id' => $T['CAVALO + CARRETA'], 'tipo_veiculo' => 'CAVALO + CARRETA', 'veiculo_tipo_talent' => 'CAVALO', 'reboque_tipo_talent' => 'CARRETA', 'qtd_placas' => 2];
     $atCas = carAtendimento($amb, 'recebimento', 'rec_crlv', 'REC3C45');
-    $okCas = $dao->salvarVeiculoEscolhido($atCas['id'], $tipoCarreta, 'REB3C45', 'rec_cnh');
+    $okCas = $dao->salvarVeiculoEscolhido($atCas['id'], true, 'rec_cnh');
     carAfirmar('DAO CAS: salvarVeiculoEscolhido com etapa diferente da esperada -> false, sem transacao pendente', $okCas === false && !$pdo->inTransaction());
-    carAfirmar('DAO CAS: nada gravado', carRow($amb, $atCas['id'])['id_tipo_veiculo'] === null && carRow($amb, $atCas['id'])['placa_reboque'] === null);
+    carAfirmar('DAO CAS: nada gravado', carRow($amb, $atCas['id'])['exige_carreta'] === null);
     $pdo->prepare("UPDATE tb_atendimento SET status = 'cancelado' WHERE id_atendimento = :i")->execute(['i' => $atCas['id']]);
-    carAfirmar('DAO CAS: atendimento cancelado -> false', $dao->salvarVeiculoEscolhido($atCas['id'], $tipoCarreta, 'REB3C45', 'rec_crlv') === false);
-    carAfirmar('DAO CAS: atendimento inexistente -> false', $dao->salvarVeiculoEscolhido(99999999, $tipoCarreta, 'REB3C45', 'rec_cnh') === false);
+    carAfirmar('DAO CAS: atendimento cancelado -> false', $dao->salvarVeiculoEscolhido($atCas['id'], true, 'rec_crlv') === false && carRow($amb, $atCas['id'])['exige_carreta'] === null);
+    carAfirmar('DAO CAS: atendimento inexistente -> false', $dao->salvarVeiculoEscolhido(99999999, false, 'rec_cnh') === false && !$pdo->inTransaction());
+
+    // corrida: a etapa muda ENTRE a validacao da rota e a gravacao -> 409 e nada gravado
+    $aCor = carAtendimento($amb, 'expedicao', 'dados_encontrados', 'CAV7G89');
+    $segura = hdSegurarLock($amb, $aCor['id']);
+    $h = carApiIniciar($amb, 'atendimento', 'salvar-veiculo', $amb['token'], ['id_atendimento' => $aCor['id'], 'possui_carreta' => true]);
+    usleep(1500000);
+    $segura->exec("UPDATE tb_atendimento SET etapa_atual = 'exp_cnh' WHERE id_atendimento = {$aCor['id']}");
+    $segura->commit();
+    $r = carApiAguardar($h);
+    $rowCor = carRow($amb, $aCor['id']);
+    carAfirmar('CORRIDA (etapa mudou apos a validacao): rota responde 409 "etapa esperada para informar o veiculo"', $r['status'] === 409 && str_contains($erro($r), 'etapa esperada para informar o veiculo'));
+    carAfirmar('CORRIDA: nada gravado (exige_carreta segue NULL; etapa fica a do concorrente)', $rowCor['etapa_atual'] === 'exp_cnh' && $rowCor['exige_carreta'] === null);
 
     // ============================================================
-    hdSecao('5. gate "veiculo_escolhido" no avancar etapa');
+    hdSecao('5. gate "veiculo_escolhido" no avancar etapa (pergunta "possui carreta?" respondida)');
     // ============================================================
     $atG = carAtendimento($amb, 'expedicao', 'dados_encontrados', 'GAT1A23');
     $r = carAt($amb, 'avancar-etapa-expedicao', ['id_atendimento' => $atG['id']]);
-    carAfirmar('flag true, sem tipo escolhido: avancar dados_encontrados -> 400 "Informe o tipo de veiculo"', $r['status'] === 400 && str_contains($erro($r), 'Informe o tipo de veiculo') && carRow($amb, $atG['id'])['etapa_atual'] === 'dados_encontrados');
-    carAt($amb, 'salvar-veiculo', ['id_atendimento' => $atG['id'], 'id_tipo_veiculo' => $T['TRUCK']]);
+    carAfirmar('flag true, sem resposta (exige_carreta NULL e sem id_tipo_veiculo): avancar -> 400 "Informe se o veiculo possui carreta"', $r['status'] === 400 && str_contains($erro($r), 'possui carreta') && carRow($amb, $atG['id'])['etapa_atual'] === 'dados_encontrados');
+    carAt($amb, 'salvar-veiculo', ['id_atendimento' => $atG['id'], 'possui_carreta' => false]);
     $r = carAt($amb, 'avancar-etapa-expedicao', ['id_atendimento' => $atG['id']]);
-    carAfirmar('com tipo escolhido: avancar -> exp_cnh', $r['status'] === 200 && ($r['json']['dados']['etapa'] ?? null) === 'exp_cnh');
+    carAfirmar('respondido "Nao" (exige_carreta=0): avancar -> exp_cnh, SEM id_tipo_veiculo', $r['status'] === 200 && ($r['json']['dados']['etapa'] ?? null) === 'exp_cnh' && carRow($amb, $atG['id'])['id_tipo_veiculo'] === null);
+    $atGS = carAtendimento($amb, 'expedicao', 'dados_encontrados', 'GAT5E67');
+    carAt($amb, 'salvar-veiculo', ['id_atendimento' => $atGS['id'], 'possui_carreta' => true]);
+    $r = carAt($amb, 'avancar-etapa-expedicao', ['id_atendimento' => $atGS['id']]);
+    carAfirmar('respondido "Sim": avancar -> exp_cnh', $r['status'] === 200 && ($r['json']['dados']['etapa'] ?? null) === 'exp_cnh');
     $atGR = carAtendimento($amb, 'recebimento', 'rec_cnh', 'GAT2B34');
     $r = carAt($amb, 'avancar-etapa-documentos', ['id_atendimento' => $atGR['id']]);
-    carAfirmar('recebimento: sem tipo, rec_cnh -> 400 "Informe o tipo de veiculo"', $r['status'] === 400 && str_contains($erro($r), 'Informe o tipo de veiculo'));
-    carAt($amb, 'salvar-veiculo', ['id_atendimento' => $atGR['id'], 'id_tipo_veiculo' => $T['TRUCK']]);
+    carAfirmar('recebimento: sem resposta, rec_cnh -> 400 "Informe se o veiculo possui carreta"', $r['status'] === 400 && str_contains($erro($r), 'possui carreta'));
+    carAt($amb, 'salvar-veiculo', ['id_atendimento' => $atGR['id'], 'possui_carreta' => false]);
     $r = carAt($amb, 'avancar-etapa-documentos', ['id_atendimento' => $atGR['id']]);
-    carAfirmar('recebimento: com tipo, rec_cnh -> rec_crlv', $r['status'] === 200 && ($r['json']['dados']['etapa'] ?? null) === 'rec_crlv');
+    carAfirmar('recebimento: respondido, rec_cnh -> rec_crlv', $r['status'] === 200 && ($r['json']['dados']['etapa'] ?? null) === 'rec_crlv');
+    $atGL = carAtendimento($amb, 'expedicao', 'dados_encontrados', 'GAT6F78', ['id_tipo_veiculo' => $T['TRUCK'], 'tipo_veiculo_nome' => 'TRUCK']);
+    $r = carAt($amb, 'avancar-etapa-expedicao', ['id_atendimento' => $atGL['id']]);
+    carAfirmar('compat: atendimento antigo com id_tipo_veiculo (exige_carreta NULL) continua valido -> exp_cnh', $r['status'] === 200 && ($r['json']['dados']['etapa'] ?? null) === 'exp_cnh');
+    $atGL2 = carAtendimento($amb, 'recebimento', 'rec_cnh', 'GAT7G89', ['id_tipo_veiculo' => $T['CAVALO + CARRETA'], 'tipo_veiculo_nome' => 'CAVALO + CARRETA', 'exige_carreta' => 1, 'placa_reboque' => 'REB7G89']);
+    $r = carAt($amb, 'avancar-etapa-documentos', ['id_atendimento' => $atGL2['id']]);
+    carAfirmar('compat: atendimento antigo com tipo + carreta (placa digitada) -> rec_crlv', $r['status'] === 200 && ($r['json']['dados']['etapa'] ?? null) === 'rec_crlv');
     $atG0 = carAtendimento($amb, 'expedicao', 'dados_encontrados', 'GAT3C45');
     $r = carAt($amb, 'avancar-etapa-expedicao', ['id_atendimento' => $atG0['id']], ['VEICULO_CARRETA_ATIVO' => 'false']);
-    carAfirmar('(g) flag false: avancar sem tipo continua liberado (fluxo antigo) -> exp_cnh', $r['status'] === 200 && ($r['json']['dados']['etapa'] ?? null) === 'exp_cnh');
+    carAfirmar('(g) flag false: avancar sem resposta continua liberado (fluxo antigo) -> exp_cnh', $r['status'] === 200 && ($r['json']['dados']['etapa'] ?? null) === 'exp_cnh');
     $atG1 = carAtendimento($amb, 'recebimento', 'rec_cnh', 'GAT4D56');
     $r = carAt($amb, 'avancar-etapa-documentos', ['id_atendimento' => $atG1['id']], ['VEICULO_CARRETA_ATIVO' => '']);
-    carAfirmar('(g) flag ausente: recebimento rec_cnh -> rec_crlv sem tipo (fluxo antigo)', $r['status'] === 200 && ($r['json']['dados']['etapa'] ?? null) === 'rec_crlv');
+    carAfirmar('(g) flag ausente: recebimento rec_cnh -> rec_crlv sem resposta (fluxo antigo)', $r['status'] === 200 && ($r['json']['dados']['etapa'] ?? null) === 'rec_crlv');
     $r = carApi($amb, 'atendimento', 'avancar-etapa-expedicao', $amb['outro_token'], ['id_atendimento' => $atG['id']]);
     carAfirmar('IDOR no avancar: outro totem -> 404', $r['status'] === 404);
 
     // ============================================================
-    hdSecao('6. (f) confirmacao: id_tipo_veiculo, CAS e transacao (salvar-etapa confirmacao)');
+    hdSecao('6. confirmacao: id_tipo_veiculo ignorado (compat com front antigo), CAS e transacao');
     // ============================================================
     $ano = (int) date('Y');
     $dadosConf = static fn (array $extra = []): array => array_replace([
         'motorista_nome' => 'JOAO DA SILVA', 'motorista_cpf' => '11144477735', 'cnh_validade' => '31/12/2035',
         'crlv_ano' => $ano, 'crlv_uf' => 'SP', 'crlv_rntc' => '12345678', 'crlv_tipo_veiculo' => 'CAMINHAO',
     ], $extra);
-    $novaConf = static function (string $tipo, string $placa, array $tipoDados) use ($amb, $pdo): array {
+    $novaConf = static function (string $tipo, string $placa, array $tipoDados) use ($amb): array {
         $etapa = $tipo === 'expedicao' ? 'exp_confirmacao' : 'rec_confirmacao';
         $extra = ['ordem_coleta' => 'OC-CF-1', 'cliente_nome' => 'CLIENTE CF', 'cliente_cnpj' => '11222333000181'] + $tipoDados;
 
         return carAtendimento($amb, $tipo, $etapa, $placa, $extra);
     };
-    $trk = ['id_tipo_veiculo' => $T['TRUCK'], 'tipo_veiculo_nome' => 'TRUCK', 'veiculo_tipo_talent' => 'TRUCK', 'exige_carreta' => 0];
-    $car = ['id_tipo_veiculo' => $T['CAVALO + CARRETA'], 'tipo_veiculo_nome' => 'CAVALO + CARRETA', 'veiculo_tipo_talent' => 'CAVALO', 'reboque_tipo_talent' => 'CARRETA', 'exige_carreta' => 1, 'placa_reboque' => 'REB4D56'];
+    $trk = ['veiculo_tipo_talent' => 'TRUCK', 'exige_carreta' => 0];
+    $car = ['veiculo_tipo_talent' => 'CAVALO', 'reboque_tipo_talent' => 'CARRETA', 'exige_carreta' => 1, 'placa_reboque' => 'REB4D56'];
+    $leg = ['id_tipo_veiculo' => $T['TRUCK'], 'tipo_veiculo_nome' => 'TRUCK', 'veiculo_tipo_talent' => 'TRUCK', 'exige_carreta' => 0];
     $sal = static fn (array $at, array $dados, array $env = [], ?string $tk = null) => carAt($amb, 'salvar-etapa', ['id_atendimento' => $at['id'], 'etapa' => 'confirmacao', 'dados' => $dados], $env, $tk);
 
-    $a1 = $novaConf('expedicao', 'CNF1A23', $trk);
-    $bitremId = $T['BITREM'];
+    $a1 = $novaConf('expedicao', 'CNF1A23', $leg);
     $r = $sal($a1, $dadosConf(['id_tipo_veiculo' => $T['TRUCK']]));
-    carAfirmar('confirmacao com o MESMO tipo (qtd 1): 200 e dados do motorista gravados', $r['status'] === 200 && carRow($amb, $a1['id'])['motorista_nome'] === 'JOAO DA SILVA');
-    $pdo->exec("INSERT INTO tb_tipo_veiculos (tipo_veiculo, veiculo_tipo_talent, reboque_tipo_talent, qtd_placas, ordem, status) VALUES ('TOCO', 'TOCO', NULL, 1, 11, 1)");
-    $idToco = (int) $pdo->lastInsertId();
-    $a2 = $novaConf('expedicao', 'CNF2B34', $trk);
-    $r = $sal($a2, $dadosConf(['id_tipo_veiculo' => $idToco]));
+    carAfirmar('confirmacao com id_tipo_veiculo igual ao legado: 200 e dados do motorista gravados', $r['status'] === 200 && carRow($amb, $a1['id'])['motorista_nome'] === 'JOAO DA SILVA');
+    $a2 = $novaConf('expedicao', 'CNF2B34', $leg);
+    $r = $sal($a2, $dadosConf(['id_tipo_veiculo' => $T['BITREM']]));
     $row = carRow($amb, $a2['id']);
-    carAfirmar('troca para outro tipo de 1 placa (TOCO): 200 e snapshot atualizado (id/nome); veiculo_tipo_talent escolhido no modal preservado', $r['status'] === 200 && (int) $row['id_tipo_veiculo'] === $idToco && $row['tipo_veiculo_nome'] === 'TOCO' && $row['veiculo_tipo_talent'] === 'TRUCK' && $row['reboque_tipo_talent'] === null);
-    carAfirmar('dados do motorista gravados na MESMA transacao do tipo', $row['motorista_nome'] === 'JOAO DA SILVA' && $row['motorista_cpf'] === '11144477735');
-
-    // qtd_placas diferente da atual: rejeitada, NADA gravado
-    $a3 = $novaConf('expedicao', 'CNF3C45', $trk);
-    $antes3 = carRow($amb, $a3['id']);
-    $r = $sal($a3, $dadosConf(['id_tipo_veiculo' => $T['CAVALO + CARRETA']]));
-    carAfirmar('veiculo de 1 placa tentando trocar para tipo de 2 placas -> 400 "Tipo de veiculo invalido"', $r['status'] === 400 && $erro($r) === 'Tipo de veiculo invalido');
-    carAfirmar('rejeicao por qtd_placas: NADA gravado (tipo e motorista intactos)', carRow($amb, $a3['id']) === $antes3);
-    $a4 = $novaConf('expedicao', 'CNF4D56', $car);
-    $antes4 = carRow($amb, $a4['id']);
-    $r = $sal($a4, $dadosConf(['id_tipo_veiculo' => $T['TRUCK']]));
-    carAfirmar('carreta (2 placas) tentando trocar para tipo de 1 placa -> 400', $r['status'] === 400 && $erro($r) === 'Tipo de veiculo invalido' && carRow($amb, $a4['id']) === $antes4);
-    $r = $sal($a4, $dadosConf(['id_tipo_veiculo' => $T['BITREM']]));
-    carAfirmar('carreta troca para outro tipo de 2 placas (BITREM): 200, reboque_tipo_talent do modal (CARRETA) preservado, placa_reboque preservada', $r['status'] === 200 && carRow($amb, $a4['id'])['reboque_tipo_talent'] === 'CARRETA' && carRow($amb, $a4['id'])['placa_reboque'] === 'REB4D56' && (int) carRow($amb, $a4['id'])['exige_carreta'] === 1);
-    foreach (['inexistente' => 999999, 'inativo' => $T['CARRETA INATIVA'], 'Rodotrem 4 placas' => $T['RODOTREM 4 PLACAS']] as $nome => $idT) {
-        $a = $novaConf('expedicao', 'CNF5E' . random_int(10, 99), $trk);
-        $antes = carRow($amb, $a['id']);
+    carAfirmar('id_tipo_veiculo DIFERENTE (e de 2 placas) e ignorado sem erro: 200, id/nome do tipo e exige_carreta INALTERADOS', $r['status'] === 200 && (int) $row['id_tipo_veiculo'] === $T['TRUCK'] && $row['tipo_veiculo_nome'] === 'TRUCK' && (int) $row['exige_carreta'] === 0 && $row['veiculo_tipo_talent'] === 'TRUCK');
+    carAfirmar('dados do motorista gravados normalmente', $row['motorista_nome'] === 'JOAO DA SILVA' && $row['motorista_cpf'] === '11144477735');
+    foreach (['inexistente' => 999999, 'inativo' => $T['CARRETA INATIVA'], 'Rodotrem 4 placas' => $T['RODOTREM 4 PLACAS'], 'negativo' => -3, 'texto' => 'abc', 'array' => [1]] as $nome => $idT) {
+        $a = $novaConf('expedicao', 'CNF5E' . random_int(10, 99), $leg);
+        $antesI = carRow($amb, $a['id']);
         $r = $sal($a, $dadosConf(['id_tipo_veiculo' => $idT]));
-        carAfirmar("confirmacao com tipo {$nome} -> 400 e nada gravado", $r['status'] === 400 && $erro($r) === 'Tipo de veiculo invalido' && carRow($amb, $a['id']) === $antes);
+        $rowI = carRow($amb, $a['id']);
+        carAfirmar("id_tipo_veiculo {$nome} ignorado: 200, tipo/carreta inalterados, motorista gravado", $r['status'] === 200 && $rowI['id_tipo_veiculo'] === $antesI['id_tipo_veiculo'] && $rowI['tipo_veiculo_nome'] === $antesI['tipo_veiculo_nome'] && $rowI['exige_carreta'] === $antesI['exige_carreta'] && $rowI['motorista_nome'] === 'JOAO DA SILVA');
     }
+    $a3 = $novaConf('expedicao', 'CNF3C45', $trk);
+    $r = $sal($a3, $dadosConf(['id_tipo_veiculo' => $T['CAVALO + CARRETA']]));
+    carAfirmar('veiculo de 1 placa com id_tipo_veiculo de 2 placas: NAO ha mais checagem de qtd_placas (200, exige_carreta segue 0)', $r['status'] === 200 && (int) carRow($amb, $a3['id'])['exige_carreta'] === 0 && carRow($amb, $a3['id'])['id_tipo_veiculo'] === null);
+    $a4 = $novaConf('expedicao', 'CNF4D56', $car);
+    $r = $sal($a4, $dadosConf(['id_tipo_veiculo' => $T['TRUCK']]));
+    $row4 = carRow($amb, $a4['id']);
+    carAfirmar('carreta com id_tipo_veiculo de 1 placa: 200 e carreta intacta (exige_carreta=1, placa_reboque e reboque_tipo_talent preservados)', $r['status'] === 200 && (int) $row4['exige_carreta'] === 1 && $row4['placa_reboque'] === 'REB4D56' && $row4['reboque_tipo_talent'] === 'CARRETA' && $row4['id_tipo_veiculo'] === null);
+    $a5 = $novaConf('recebimento', 'CNF5F67', $car);
+    $r = $sal($a5, $dadosConf(['id_tipo_veiculo' => $T['BITREM']]));
+    carAfirmar('recebimento: id_tipo_veiculo tambem ignorado (200)', $r['status'] === 200 && carRow($amb, $a5['id'])['id_tipo_veiculo'] === null);
 
     // etapa errada
     $aEt = carAtendimento($amb, 'expedicao', 'exp_aguarde_documentos', 'CNF6F67', ['ordem_coleta' => 'OC-CF-1', 'exige_carreta' => 0, 'id_tipo_veiculo' => $T['TRUCK']]);
     $antesEt = carRow($amb, $aEt['id']);
-    $r = $sal($aEt, $dadosConf(['id_tipo_veiculo' => $idToco]));
+    $r = $sal($aEt, $dadosConf(['id_tipo_veiculo' => $T['TRUCK']]));
     carAfirmar('etapa errada (exp_aguarde_documentos): rejeitada ANTES de gravar (HTTP 400 na pre-checagem) e nada gravado', $r['status'] === 400 && str_contains($erro($r), 'etapa esperada') && carRow($amb, $aEt['id']) === $antesEt);
-    $dao = new AtendimentoDao($pdo);
     $rn = new AtendimentoRn($dao, new OrdemColetaClient(new OrdemColetaDao()));
-    $tocoTipo = ['id' => $idToco, 'tipo_veiculo' => 'TOCO', 'veiculo_tipo_talent' => 'TOCO', 'reboque_tipo_talent' => null, 'qtd_placas' => 1];
-    carAfirmar('DAO: atualizarTipoVeiculoEscolhido em etapa errada -> false', $dao->atualizarTipoVeiculoEscolhido($aEt['id'], $tocoTipo, 'exp_confirmacao') === false && carRow($amb, $aEt['id']) === $antesEt);
-    carAfirmar('RN: salvarConfirmacao em etapa errada -> false e NADA gravado (nem motorista: rollback)', $rn->salvarConfirmacao($aEt['id'], $dadosConf(), $tocoTipo, 'exp_confirmacao') === false && carRow($amb, $aEt['id']) === $antesEt);
-    carAfirmar('DAO: qtd_placas diferente da atual -> false', $dao->atualizarTipoVeiculoEscolhido($a3['id'], ['id' => $T['CAVALO + CARRETA'], 'tipo_veiculo' => 'CAVALO + CARRETA', 'veiculo_tipo_talent' => 'CAVALO', 'reboque_tipo_talent' => 'CARRETA', 'qtd_placas' => 2], 'exp_confirmacao') === false);
-    carAfirmar('RN: qtd_placas diferente -> false e nada gravado', $rn->salvarConfirmacao($a3['id'], $dadosConf(), ['id' => $T['CAVALO + CARRETA'], 'tipo_veiculo' => 'X', 'veiculo_tipo_talent' => 'X', 'reboque_tipo_talent' => 'X', 'qtd_placas' => 2], 'exp_confirmacao') === false && carRow($amb, $a3['id']) === $antes3);
+    carAfirmar('RN: salvarConfirmacao em etapa errada -> false e NADA gravado (nem motorista: rollback)', $rn->salvarConfirmacao($aEt['id'], $dadosConf(), 'exp_confirmacao') === false && carRow($amb, $aEt['id']) === $antesEt && !$pdo->inTransaction());
 
-    // rollback: falha DEPOIS de gravar o tipo (dados invalidos do motorista) desfaz o tipo tambem
-    $aRb = $novaConf('expedicao', 'CNF7G78', $trk);
+    // rollback: falha na gravacao do motorista desfaz tudo
+    $aRb = $novaConf('expedicao', 'CNF7G78', $leg);
     $antesRb = carRow($amb, $aRb['id']);
     $falhou = false;
     try {
-        $rn->salvarConfirmacao($aRb['id'], $dadosConf(['motorista_nome' => str_repeat('A', 200), 'motorista_cpf' => '00000000000']), $tocoTipo, 'exp_confirmacao');
+        $rn->salvarConfirmacao($aRb['id'], $dadosConf(['motorista_nome' => str_repeat('A', 200), 'motorista_cpf' => '00000000000']), 'exp_confirmacao');
     } catch (\Throwable $e) {
         $falhou = true;
     }
-    $depoisRb = carRow($amb, $aRb['id']);
-    carAfirmar('transacao: se salvarDadosMotorista falha/lanca apos atualizar o tipo, o tipo NAO fica gravado (rollback)', !$pdo->inTransaction() && ($falhou ? (int) $depoisRb['id_tipo_veiculo'] === (int) $antesRb['id_tipo_veiculo'] : true));
+    carAfirmar('transacao: se salvarDadosMotorista lanca, nada fica gravado (rollback, sem transacao pendente)', !$pdo->inTransaction() && ($falhou ? carRow($amb, $aRb['id']) === $antesRb : true));
 
-    // corrida deterministica: etapa muda ENTRE a validacao da rota e a gravacao -> 409
-    $aRc = $novaConf('expedicao', 'CNF8H89', $trk);
+    // corrida: etapa muda ENTRE a validacao da rota e a gravacao -> 409
+    $aRc = $novaConf('expedicao', 'CNF8H89', $leg);
     $segura = hdSegurarLock($amb, $aRc['id']);
-    $h = carApiIniciar($amb, 'atendimento', 'salvar-etapa', $amb['token'], ['id_atendimento' => $aRc['id'], 'etapa' => 'confirmacao', 'dados' => $dadosConf(['id_tipo_veiculo' => $idToco])], ['VEICULO_CARRETA_ATIVO' => 'true']);
+    $h = carApiIniciar($amb, 'atendimento', 'salvar-etapa', $amb['token'], ['id_atendimento' => $aRc['id'], 'etapa' => 'confirmacao', 'dados' => $dadosConf(['id_tipo_veiculo' => $T['BITREM']])], ['VEICULO_CARRETA_ATIVO' => 'true']);
     usleep(1500000);
     $segura->exec("UPDATE tb_atendimento SET etapa_atual = 'impressao' WHERE id_atendimento = {$aRc['id']}");
     $segura->commit();
@@ -296,31 +335,28 @@ try {
     carAfirmar('CORRIDA (etapa mudou apos a validacao): rota responde 409 "etapa esperada para confirmar"', $r['status'] === 409 && str_contains($erro($r), 'etapa esperada para confirmar'));
     carAfirmar('CORRIDA: nada gravado (tipo e motorista intactos; etapa fica a do concorrente)', $rowRc['etapa_atual'] === 'impressao' && (int) $rowRc['id_tipo_veiculo'] === $T['TRUCK'] && $rowRc['motorista_nome'] === null);
 
-    // (g) flag desligada + id_tipo_veiculo / sem id_tipo_veiculo
-    $aG = $novaConf('expedicao', 'CNF9I90', $trk);
-    $antesG = carRow($amb, $aG['id']);
-    $r = $sal($aG, $dadosConf(['id_tipo_veiculo' => $idToco]), ['VEICULO_CARRETA_ATIVO' => 'false']);
-    carAfirmar('(g) flag false + id_tipo_veiculo -> 409 "Recurso indisponivel" e nada gravado', $r['status'] === 409 && carRow($amb, $aG['id']) === $antesG);
-    $r = $sal($aG, $dadosConf(), ['VEICULO_CARRETA_ATIVO' => 'false']);
-    carAfirmar('(g) flag false SEM id_tipo_veiculo: confirmacao do fluxo antigo grava normalmente (200)', $r['status'] === 200 && carRow($amb, $aG['id'])['motorista_nome'] === 'JOAO DA SILVA');
-    $aG2 = $novaConf('recebimento', 'CNFAJ01', $trk);
+    // flag desligada: id_tipo_veiculo ignorado tambem (nao ha mais 409)
+    $aG = $novaConf('expedicao', 'CNF9I90', $leg);
+    $r = $sal($aG, $dadosConf(['id_tipo_veiculo' => $T['BITREM']]), ['VEICULO_CARRETA_ATIVO' => 'false']);
+    carAfirmar('(g) flag false + id_tipo_veiculo: ignorado, 200 (sem 409) e motorista gravado', $r['status'] === 200 && carRow($amb, $aG['id'])['motorista_nome'] === 'JOAO DA SILVA' && (int) carRow($amb, $aG['id'])['id_tipo_veiculo'] === $T['TRUCK']);
+    $aG2 = $novaConf('recebimento', 'CNFAJ01', $leg);
     $r = $sal($aG2, $dadosConf(), ['VEICULO_CARRETA_ATIVO' => '']);
     carAfirmar('(g) flag ausente, recebimento sem id_tipo_veiculo -> 200 (fluxo antigo)', $r['status'] === 200);
     $r = $sal($a1, $dadosConf(), []);
-    carAfirmar('confirmacao sem id_tipo_veiculo com flag ligada: aceita (tipo ja escolhido fica como esta)', $r['status'] === 200 && (int) carRow($amb, $a1['id'])['id_tipo_veiculo'] === $T['TRUCK']);
+    carAfirmar('confirmacao sem id_tipo_veiculo com flag ligada: 200 (nada de tipo e exigido/gravado)', $r['status'] === 200 && (int) carRow($amb, $a1['id'])['id_tipo_veiculo'] === $T['TRUCK']);
     $r = $sal($a1, $dadosConf(['id_tipo_veiculo' => $T['TRUCK']]), [], $amb['outro_token']);
     carAfirmar('IDOR na confirmacao: outro totem -> 404', $r['status'] === 404);
 
-    // confirmacao SEM troca de tipo: status/etapa relidos sob lock dentro da transacao
+    // confirmacao: status/etapa relidos sob lock dentro da transacao
     $aS1 = $novaConf('expedicao', 'CNFBK12', $trk);
     $pdo->exec("UPDATE tb_atendimento SET status = 'concluido' WHERE id_atendimento = {$aS1['id']}");
     $antesS1 = carRow($amb, $aS1['id']);
-    carAfirmar('RN sem tipo: atendimento concluido -> false e NENHUMA coluna alterada', $rn->salvarConfirmacao($aS1['id'], $dadosConf(), null, 'exp_confirmacao') === false && carRow($amb, $aS1['id']) === $antesS1 && !$pdo->inTransaction());
+    carAfirmar('RN: atendimento concluido -> false e NENHUMA coluna alterada', $rn->salvarConfirmacao($aS1['id'], $dadosConf(), 'exp_confirmacao') === false && carRow($amb, $aS1['id']) === $antesS1 && !$pdo->inTransaction());
     $aS2 = carAtendimento($amb, 'expedicao', 'exp_aguarde_documentos', 'CNFCL23', ['ordem_coleta' => 'OC-CF-1', 'exige_carreta' => 0, 'id_tipo_veiculo' => $T['TRUCK']]);
     $antesS2 = carRow($amb, $aS2['id']);
-    carAfirmar('RN sem tipo: etapa errada -> false e NENHUMA coluna alterada', $rn->salvarConfirmacao($aS2['id'], $dadosConf(), null, 'exp_confirmacao') === false && carRow($amb, $aS2['id']) === $antesS2);
+    carAfirmar('RN: etapa errada -> false e NENHUMA coluna alterada', $rn->salvarConfirmacao($aS2['id'], $dadosConf(), 'exp_confirmacao') === false && carRow($amb, $aS2['id']) === $antesS2);
     $aS3 = $novaConf('expedicao', 'CNFDM34', $trk);
-    carAfirmar('RN sem tipo: etapa correta -> true e dados do motorista gravados', $rn->salvarConfirmacao($aS3['id'], $dadosConf(), null, 'exp_confirmacao') === true && carRow($amb, $aS3['id'])['motorista_nome'] === 'JOAO DA SILVA' && !$pdo->inTransaction());
+    carAfirmar('RN: etapa correta -> true e dados do motorista gravados', $rn->salvarConfirmacao($aS3['id'], $dadosConf(), 'exp_confirmacao') === true && carRow($amb, $aS3['id'])['motorista_nome'] === 'JOAO DA SILVA' && !$pdo->inTransaction());
 
     $aS4 = $novaConf('expedicao', 'CNFEN45', $trk);
     $segura = hdSegurarLock($amb, $aS4['id']);
@@ -330,11 +366,27 @@ try {
     $segura->commit();
     $r = carApiAguardar($h);
     $rowS4 = carRow($amb, $aS4['id']);
-    carAfirmar('CORRIDA sem tipo (concluido apos a validacao): rota 409 "etapa esperada para confirmar"', $r['status'] === 409 && str_contains($erro($r), 'etapa esperada para confirmar'));
-    carAfirmar('CORRIDA sem tipo: motorista/CNH/CRLV NAO reescritos no atendimento concluido', $rowS4['status'] === 'concluido' && $rowS4['motorista_nome'] === null && $rowS4['motorista_cpf'] === null && $rowS4['cnh_validade'] === null && $rowS4['crlv_ano'] === null);
+    carAfirmar('CORRIDA (concluido apos a validacao): rota 409 "etapa esperada para confirmar"', $r['status'] === 409 && str_contains($erro($r), 'etapa esperada para confirmar'));
+    carAfirmar('CORRIDA: motorista/CNH/CRLV NAO reescritos no atendimento concluido', $rowS4['status'] === 'concluido' && $rowS4['motorista_nome'] === null && $rowS4['motorista_cpf'] === null && $rowS4['cnh_validade'] === null && $rowS4['crlv_ano'] === null);
     $aS5 = $novaConf('expedicao', 'CNFFO56', $trk);
     $r = $sal($aS5, $dadosConf());
-    carAfirmar('confirmacao normal sem tipo: 200 e dados gravados como antes', $r['status'] === 200 && carRow($amb, $aS5['id'])['motorista_nome'] === 'JOAO DA SILVA' && (int) carRow($amb, $aS5['id'])['crlv_ano'] === $ano);
+    carAfirmar('confirmacao normal: 200 e dados gravados como antes', $r['status'] === 200 && carRow($amb, $aS5['id'])['motorista_nome'] === 'JOAO DA SILVA' && (int) carRow($amb, $aS5['id'])['crlv_ano'] === $ano);
+
+    // ============================================================
+    hdSecao('7. dados_confirmacao expoe exige_carreta e placa_reboque');
+    // ============================================================
+    $aprov = ['cnh_origem_validacao' => 'MANUAL', 'cnh_validade' => '2035-12-31', 'motorista_nome' => 'JOAO DA SILVA', 'motorista_cpf' => '11144477735', 'crlv_origem_validacao' => 'MANUAL', 'crlv_ano' => $ano, 'crlv_uf' => 'SP', 'crlv_rntc' => '12345678', 'crlv_tipo_veiculo' => 'CAMINHAO', 'veiculo_tipo_talent' => 'CAVALO', 'ordem_coleta' => 'OC-DC'];
+    $dcC = carAtendimento($amb, 'expedicao', 'exp_aguarde_documentos', 'DCF1A23', $aprov + ['exige_carreta' => 1, 'reboque_tipo_talent' => 'CARRETA', 'placa_reboque' => 'REB8H90', 'crlv_reboque_origem_validacao' => 'MANUAL', 'crlv_reboque_ano' => $ano, 'crlv_reboque_uf' => 'MG']);
+    $r = carAt($amb, 'avancar-etapa-expedicao', ['id_atendimento' => $dcC['id']]);
+    $dc = $r['json']['dados']['dados_confirmacao'] ?? [];
+    carAfirmar('com carreta: dados_confirmacao traz exige_carreta "1", placa_reboque e reboque_tipo_talent/veiculo_tipo_talent', $r['status'] === 200 && ($dc['exige_carreta'] ?? null) === '1' && ($dc['placa_reboque'] ?? null) === 'REB8H90' && ($dc['reboque_tipo_talent'] ?? null) === 'CARRETA' && ($dc['veiculo_tipo_talent'] ?? null) === 'CAVALO');
+    $dcS = carAtendimento($amb, 'expedicao', 'exp_aguarde_documentos', 'DCF2B34', $aprov + ['exige_carreta' => 0]);
+    $r = carAt($amb, 'avancar-etapa-expedicao', ['id_atendimento' => $dcS['id']]);
+    $dc = $r['json']['dados']['dados_confirmacao'] ?? [];
+    carAfirmar('sem carreta: dados_confirmacao traz exige_carreta "0" e placa_reboque ""', $r['status'] === 200 && ($dc['exige_carreta'] ?? null) === '0' && ($dc['placa_reboque'] ?? null) === '');
+    $dcF = carAtendimento($amb, 'expedicao', 'exp_aguarde_documentos', 'DCF3C45', $aprov + ['exige_carreta' => 0]);
+    $r = carAt($amb, 'avancar-etapa-expedicao', ['id_atendimento' => $dcF['id']], ['VEICULO_CARRETA_ATIVO' => 'false']);
+    carAfirmar('(g) flag false: dados_confirmacao NAO traz exige_carreta/placa_reboque (fluxo antigo)', $r['status'] === 200 && !array_key_exists('exige_carreta', $r['json']['dados']['dados_confirmacao'] ?? []) && !array_key_exists('placa_reboque', $r['json']['dados']['dados_confirmacao'] ?? []));
 } finally {
     if ($amb !== null) {
         hdDestruirAmbiente($amb);

@@ -1,5 +1,5 @@
 // Regressao: busca unica de cliente em rec_cliente (nome OU CNPJ no mesmo campo) e destino
-// apos Avancar com a flag VEICULO_CARRETA_ATIVO ligada (rec_veiculo). Sem banco/API reais:
+// apos Avancar com a flag VEICULO_CARRETA_ATIVO ligada (salvar-veiculo {possui_carreta} e direto para rec_cnh_qr). Sem banco/API reais:
 // cliente.php e atendimento.php sao mockados por servidor HTTP local. Uso: node tests/manual/rec_cliente_busca.js
 const http=require('http'),fs=require('fs'),path=require('path');
 const os=require('os');
@@ -41,14 +41,12 @@ const esp=ms=>new Promise(r=>setTimeout(r,ms));let p=0,f=0;const ok=(c,t)=>{if(c
  await pg.evaluate(()=>confirmarCliente());await esp(600);
  const se=salvos.find(s=>s.acao==='salvar-etapa');
  ok(se&&se.corpo.etapa==='cliente'&&se.corpo.dados.nome==='Cliente Digitado 123'&&se.corpo.dados.cnpj===null,'Avancar sem toque salva {nome digitado, cnpj:null} '+JSON.stringify(se&&se.corpo.dados));
- const tela=await pg.evaluate(()=>state.tela);ok(tela==='rec_veiculo','destino com flag ligada: rec_veiculo ('+tela+')');
- ok(await pg.$eval('#recVeiculoCnpj',e=>e.value)==='','rec_veiculo mostra CNPJ vazio com cnpj null');
- ok(await pg.$eval('#recVeiculoCliente',e=>e.value)==='Cliente Digitado 123','rec_veiculo mostra cliente digitado');
- await esp(300);ok(await pg.$$eval('#campoTipoVeiculo option',o=>o.length)===2,'rec_veiculo montou o select de tipos');
+ const tela=await pg.evaluate(()=>state.tela);ok(tela==='rec_cnh_qr','destino com flag ligada: direto para rec_cnh_qr, sem rec_veiculo ('+tela+')');
+ const sv=salvos.filter(x=>x.acao==='salvar-veiculo');ok(sv.length===1&&JSON.stringify(sv[0].corpo)==='{"id_atendimento":7,"possui_carreta":false}','salvar-veiculo enviado com {id_atendimento, possui_carreta:false} e sem id_tipo_veiculo/placa_reboque '+JSON.stringify(sv.map(x=>x.corpo)));
+ ok(await pg.evaluate(()=>typeof telaRecVeiculo==='undefined'&&typeof montarVeiculoDados==='undefined'&&!document.getElementById('campoTipoVeiculo')),'tela rec_veiculo e select de tipo removidos');
  // avanco com toque
  salvos.length=0;await abrir();await pg.type('#inputCliente','CARG');await esp(600);await pg.click('#listaSugestoes .item');
  await pg.evaluate(()=>confirmarCliente());await esp(600);
  const s2=salvos.find(s=>s.acao==='salvar-etapa');ok(s2&&s2.corpo.dados.nome==='CARGILL S.A.'&&s2.corpo.dados.cnpj==='11111111000191','Avancar apos tocar salva {nome,cnpj} do cliente');
- ok(await pg.$eval('#recVeiculoCnpj',e=>e.value)==='11111111000191','rec_veiculo mostra CNPJ do cliente tocado');
   ok(erros.length===0,'sem excecoes na pagina '+erros.join(';'));
  console.log(`rec_cliente_busca: ${p} ok, ${f} falhas`);await b.close();srv.close();process.exit(f?1:0);})().catch(e=>{console.error(e);process.exit(2);});

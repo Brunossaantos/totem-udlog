@@ -113,10 +113,12 @@ Variáveis que existiram no `.env.example` e foram removidas por não terem cons
 2. 25 colunas novas em `tb_atendimento`.
 3. Colunas `exige_pesagem` e `tem_pernoite` em `tb_cliente`.
 4. ENUM `tipo_documento` de `tb_rate_limit_vio_status` ampliado com o valor `crlv_reboque`.
+5. `tb_atendimento.exige_carreta` passa a aceitar NULL (`TINYINT(1) NULL DEFAULT NULL`): NULL = a pergunta "possui carreta?" ainda não foi respondida (gate da etapa `salvar-veiculo`); 0 = Não; 1 = Sim. Se a coluna já foi criada como `NOT NULL DEFAULT 0` pelo item 2: `ALTER TABLE tb_atendimento MODIFY exige_carreta TINYINT(1) NULL DEFAULT NULL;` (backup antes; repetível sem efeito). Linhas existentes com 0 continuam valendo como "Não"; atendimentos antigos com `id_tipo_veiculo` preenchido continuam válidos. Aplicado só no BD de desenvolvimento em 2026-12-04; produção NÃO.
 
 Observações:
 
 - Os scripts de criação de tabela e de adição de colunas **não são idempotentes** (reaplicar em banco já alterado falha); só a ampliação do ENUM pode ser repetida sem efeito. Antes de aplicar, conferir com `SHOW CREATE TABLE` o que já existe.
+- **Ordem obrigatória: o banco (incluindo o `ALTER` de `tb_atendimento.exige_carreta` para aceitar NULL) deve ser alterado ANTES de publicar o código.** Com o código novo e a coluna ainda `NOT NULL DEFAULT 0`, o gate `veiculo_escolhido` libera o atendimento sem a pergunta "possui carreta?" ter sido respondida (falha aberta) e o CRLV do reboque nunca é exigido. Atendimentos em andamento com `exige_carreta=0` no momento do `ALTER` passam a valer como "Não" respondido.
 - **Não há rollback pronto** para o banco. Rollback de código é possível sem reverter o banco, porque as colunas são aditivas; o rollback do banco em si é a restauração do dump feito antes da alteração (seção 13).
 - Os comandos exatos de aplicação em produção: `PENDENTE DE CONFIRMAÇÃO` (dependem de autorização de quem opera a hospedagem).
 - Definir no `.env` as variáveis novas da seção 4 conforme o comportamento desejado (ver o aviso sobre valores ausentes) e só então ligar `VEICULO_CARRETA_ATIVO=true`.

@@ -229,11 +229,11 @@ try {
     $r = carApi($amb, 'atendimento', 'avancar-etapa-expedicao', $amb['outro_token'], ['id_atendimento' => $g['id']]);
     carAfirmar('IDOR no avancar: outro totem -> 404', $r['status'] === 404);
 
-    hdSecao('7. select antigo e fluxo manual do CRLV');
+    hdSecao('7. pergunta "possui carreta?" e fluxo manual do CRLV (a placa da carreta vem do CRLV)');
     $s = carAtendimento($amb, 'expedicao', 'dados_encontrados', 'SEL1A23');
-    $r = carAt($amb, 'salvar-veiculo', ['id_atendimento' => $s['id'], 'id_tipo_veiculo' => $T['CAVALO + CARRETA'], 'placa_reboque' => 'REB9Z99']);
+    $r = carAt($amb, 'salvar-veiculo', ['id_atendimento' => $s['id'], 'possui_carreta' => true]);
     $row = carRow($amb, $s['id']);
-    carAfirmar('salvar-veiculo (select antigo) define placas/carreta e NAO preenche os tipos Talent', $r['status'] === 200 && (int) $row['exige_carreta'] === 1 && $row['placa_reboque'] === 'REB9Z99' && $row['veiculo_tipo_talent'] === null && $row['reboque_tipo_talent'] === null);
+    carAfirmar('salvar-veiculo (possui_carreta=true) define a carreta, NAO grava placa nem preenche os tipos Talent', $r['status'] === 200 && (int) $row['exige_carreta'] === 1 && $row['placa_reboque'] === null && $row['veiculo_tipo_talent'] === null && $row['reboque_tipo_talent'] === null);
     $pdo->prepare("UPDATE tb_atendimento SET etapa_atual = 'exp_crlv' WHERE id_atendimento = :i")->execute(['i' => $s['id']]);
     $salvar($s['id'], ['veiculo_tipo' => 'CAVALO', 'reboque_tipo' => 'BITREM']);
     $r = carDoc($amb, 'preencher-manual', ['id_atendimento' => $s['id'], 'tipo' => 'crlv', 'placa' => 'SEL1A23', 'exercicio' => $ano, 'uf' => 'SP', 'rntc' => '12345678', 'tipo_veiculo' => 'CAMINHAO']);
@@ -242,7 +242,7 @@ try {
     $pdo->prepare("UPDATE tb_atendimento SET etapa_atual = 'exp_crlv_reboque' WHERE id_atendimento = :i")->execute(['i' => $s['id']]);
     $r = carDoc($amb, 'preencher-manual', ['id_atendimento' => $s['id'], 'tipo' => 'crlv_reboque', 'placa' => 'REB9Z99', 'exercicio' => $ano, 'uf' => 'MG', 'rntc' => '', 'tipo_veiculo' => 'SEMIRREBOQUE']);
     $row = carRow($amb, $s['id']);
-    carAfirmar('preencher-manual crlv_reboque (RNTRC vazio) tambem nao toca nos tipos Talent', $row['veiculo_tipo_talent'] === 'CAVALO' && $row['reboque_tipo_talent'] === 'BITREM' && $row['crlv_reboque_tipo_veiculo'] === 'SEMIRREBOQUE');
+    carAfirmar('preencher-manual crlv_reboque (RNTRC vazio) tambem nao toca nos tipos Talent, e a placa do CRLV da carreta preenche placa_reboque', $row['veiculo_tipo_talent'] === 'CAVALO' && $row['reboque_tipo_talent'] === 'BITREM' && $row['crlv_reboque_tipo_veiculo'] === 'SEMIRREBOQUE' && $row['placa_reboque'] === 'REB9Z99');
     $r = $salvar($s['id'], ['veiculo_tipo' => 'ZETA', 'reboque_tipo' => 'CARRETA']);
     carAfirmar('tipo Talent gravado depois do preenchimento manual (mesmo mecanismo): 200', $r['status'] === 200 && carRow($amb, $s['id'])['veiculo_tipo_talent'] === 'ZETA' && carRow($amb, $s['id'])['crlv_tipo_veiculo'] === 'CAMINHAO');
 
@@ -251,7 +251,7 @@ try {
     $idToco = (int) $pdo->lastInsertId();
     $r = carAt($amb, 'salvar-etapa', ['id_atendimento' => $c['id'], 'etapa' => 'confirmacao', 'dados' => ['motorista_nome' => 'JOAO DA SILVA', 'motorista_cpf' => '11144477735', 'cnh_validade' => '31/12/2035', 'crlv_ano' => $ano, 'crlv_uf' => 'SP', 'crlv_rntc' => '12345678', 'crlv_tipo_veiculo' => 'CAMINHAO', 'id_tipo_veiculo' => $idToco]]);
     $row = carRow($amb, $c['id']);
-    carAfirmar('trocar o select antigo na confirmacao preserva a escolha do modal (TRUCK) e atualiza id/nome', $r['status'] === 200 && (int) $row['id_tipo_veiculo'] === $idToco && $row['tipo_veiculo_nome'] === 'TOCO' && $row['veiculo_tipo_talent'] === 'TRUCK');
+    carAfirmar('id_tipo_veiculo enviado na confirmacao (front antigo) e ignorado: escolha do modal (TRUCK) preservada e id/nome do tipo antigo INALTERADOS', $r['status'] === 200 && (int) $row['id_tipo_veiculo'] === $T['TRUCK'] && $row['tipo_veiculo_nome'] === 'TRUCK' && $row['veiculo_tipo_talent'] === 'TRUCK');
 
     hdSecao('8. e2e no MOCK LOCAL do Talent (finalizar)');
     $mock = carIniciarTalentCaptura($amb);

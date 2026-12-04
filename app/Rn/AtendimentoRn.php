@@ -226,18 +226,12 @@ class AtendimentoRn
         return $this->atendimentoDao->salvarAjudanteSeEditavel($idAtendimento, $nome, $cpf);
     }
 
-    public function salvarConfirmacao(int $idAtendimento, array $dados, ?array $tipoNovo, string $etapaEsperada): bool
+    public function salvarConfirmacao(int $idAtendimento, array $dados, string $etapaEsperada): bool
     {
-        return (bool) $this->atendimentoDao->executarEmTransacao(function () use ($idAtendimento, $dados, $tipoNovo, $etapaEsperada): bool {
-            if ($tipoNovo !== null) {
-                if (!$this->atendimentoDao->atualizarTipoVeiculoEscolhido($idAtendimento, $tipoNovo, $etapaEsperada)) {
-                    return false;
-                }
-            } else {
-                $linha = $this->atendimentoDao->buscarPorIdParaUpdate($idAtendimento);
-                if ($linha === null || $linha['status'] !== 'em_andamento' || $linha['etapa_atual'] !== $etapaEsperada) {
-                    return false;
-                }
+        return (bool) $this->atendimentoDao->executarEmTransacao(function () use ($idAtendimento, $dados, $etapaEsperada): bool {
+            $linha = $this->atendimentoDao->buscarPorIdParaUpdate($idAtendimento);
+            if ($linha === null || $linha['status'] !== 'em_andamento' || $linha['etapa_atual'] !== $etapaEsperada) {
+                return false;
             }
             $this->salvarDadosMotorista($idAtendimento, $dados);
 
@@ -245,9 +239,9 @@ class AtendimentoRn
         });
     }
 
-    public function salvarVeiculo(int $idAtendimento, array $tipo, ?string $placaReboque, string $etapaEsperada): bool
+    public function salvarVeiculo(int $idAtendimento, bool $possuiCarreta, string $etapaEsperada): bool
     {
-        return $this->atendimentoDao->salvarVeiculoEscolhido($idAtendimento, $tipo, $placaReboque, $etapaEsperada);
+        return $this->atendimentoDao->salvarVeiculoEscolhido($idAtendimento, $possuiCarreta, $etapaEsperada);
     }
 
     public function salvarTipoTalent(int $idAtendimento, string $veiculoTipo, ?string $reboqueTipo, array $etapasPermitidas): bool

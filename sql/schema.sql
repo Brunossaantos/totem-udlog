@@ -180,7 +180,7 @@ CREATE TABLE tb_atendimento (
     tipo_veiculo_nome     VARCHAR(50) NULL,
     veiculo_tipo_talent   VARCHAR(30) NULL,
     reboque_tipo_talent   VARCHAR(30) NULL,
-    exige_carreta         TINYINT(1) NOT NULL DEFAULT 0,
+    exige_carreta         TINYINT(1) NULL DEFAULT NULL,
     placa_reboque         VARCHAR(8) NULL,
     crlv_reboque_ano      SMALLINT NULL,
     crlv_reboque_uf       VARCHAR(2) NULL,

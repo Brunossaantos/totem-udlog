@@ -627,6 +627,7 @@ input.campo-texto {
 .conf-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 22px; }
 .conf-campo { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .conf-campo-largo { grid-column: 1 / -1; }
+.conf-campo:not(.conf-campo-largo) { justify-content: flex-end; }
 .conf-rotulo { font-size: 19px; font-weight: 600; color: var(--text-primary); line-height: 1.2; }
 .conf-cadeado { width: 18px; height: 18px; vertical-align: -3px; color: var(--text-muted); }
 .conf-valor {
@@ -677,6 +678,7 @@ input.campo-texto { font-size: 48px; min-height: 108px; padding: 18px 24px; max-
     font-family: inherit; font-size: 30px; color: var(--text-primary); background: var(--surface);
 }
 .grade-campos { max-width: 760px; gap: 18px 16px; }
+.grade-campos > .campo { justify-content: flex-end; }
 .cartao-oc { min-height: 104px; padding: 22px 26px; border-radius: 16px; }
 .cartao-oc .numero { font-size: 28px; }
 .cartao-oc .detalhe { font-size: 22px; margin-top: 6px; }

@@ -2,8 +2,8 @@
 
 /**
  * Contrato front<->back da demanda carreta/tipo Talent. Captura as respostas REAIS (php-cgi + rota
- * public/api/atendimento.php, BD qa_ descartavel via qa_carreta_infra) de `tipos-veiculo` e
- * `salvar-tipo-talent` e as entrega ao harness Node (carreta_contrato_front_back.js), que roda o
+ * public/api/atendimento.php, BD qa_ descartavel via qa_carreta_infra) de `tipos-veiculo`,
+ * `salvar-veiculo` ({id_atendimento, possui_carreta}) e `salvar-tipo-talent` e as entrega ao harness Node (carreta_contrato_front_back.js), que roda o
  * app.js real (puppeteer) contra elas. Nunca toca udlog_totem; Talent nao e chamado.
  * Uso: php tests/manual/teste_carreta_contrato_front_back.php
  */
@@ -14,8 +14,8 @@ $arquivo = null;
 try {
     $amb = carAmbiente('carreta_contrato_fb');
     $T = $amb['tipo'];
-    $comCarreta = ['exige_carreta' => 1, 'placa_reboque' => 'REB1A23', 'id_tipo_veiculo' => $T['CAVALO + CARRETA'], 'tipo_veiculo_nome' => 'CAVALO + CARRETA'];
-    $semCarreta = ['exige_carreta' => 0, 'id_tipo_veiculo' => $T['TRUCK'], 'tipo_veiculo_nome' => 'TRUCK'];
+    $comCarreta = ['exige_carreta' => 1];
+    $semCarreta = ['exige_carreta' => 0];
 
     $capturar = static function (string $acao, array $pedido, ?string $token = null) use ($amb): array {
         $r = carApi($amb, 'atendimento', $acao, $token ?? $amb['token'], $pedido);
@@ -33,9 +33,15 @@ try {
     $cap['semcarreta']['tipos-veiculo'] = $cap['carreta']['tipos-veiculo'];
     $cap['semcarreta']['salvar-tipo-talent'] = $capturar('salvar-tipo-talent', ['id_atendimento' => $atS['id'], 'veiculo_tipo' => 'TRUCK']);
 
+    $atVc = carAtendimento($amb, 'expedicao', 'dados_encontrados', 'CTR4D56');
+    $cap['carreta']['salvar-veiculo'] = $capturar('salvar-veiculo', ['id_atendimento' => $atVc['id'], 'possui_carreta' => true]);
+    $atVs = carAtendimento($amb, 'recebimento', 'rec_cnh', 'CTR5E67');
+    $cap['semcarreta']['salvar-veiculo'] = $capturar('salvar-veiculo', ['id_atendimento' => $atVs['id'], 'possui_carreta' => false]);
+
     // erro real: atendimento ja gravado, fora do estado em que o tipo pode ser alterado (reenvio)
     $atE = carAtendimento($amb, 'expedicao', 'exp_dados', 'CTR3C45', $semCarreta);
     $cap['erro']['salvar-tipo-talent'] = $capturar('salvar-tipo-talent', ['id_atendimento' => $atE['id'], 'veiculo_tipo' => 'TRUCK']);
+    $cap['erro']['salvar-veiculo'] = $capturar('salvar-veiculo', ['id_atendimento' => $atE['id'], 'possui_carreta' => true]);
 
     hdSecao('Premissas da captura (backend real)');
     $c1 = json_decode($cap['carreta']['salvar-tipo-talent']['corpo'], true);
@@ -44,6 +50,11 @@ try {
     carAfirmar('salvar-tipo-talent (com carreta) = 200 {sucesso:true, dados:{veiculo_tipo:CAVALO, reboque_tipo:CARRETA}}', $cap['carreta']['salvar-tipo-talent']['status'] === 200 && ($c1['sucesso'] ?? null) === true && ($c1['dados'] ?? null) === ['veiculo_tipo' => 'CAVALO', 'reboque_tipo' => 'CARRETA']);
     carAfirmar('salvar-tipo-talent (sem carreta) = 200 {sucesso:true, dados:{veiculo_tipo:TRUCK, reboque_tipo:""}}', $cap['semcarreta']['salvar-tipo-talent']['status'] === 200 && ($c2['dados'] ?? null) === ['veiculo_tipo' => 'TRUCK', 'reboque_tipo' => '']);
     carAfirmar('tipos-veiculo = 200 com tipos_veiculo_talent e tipos_reboque_talent nao vazios', $cap['carreta']['tipos-veiculo']['status'] === 200 && ($c3['dados']['tipos_veiculo_talent'] ?? []) !== [] && ($c3['dados']['tipos_reboque_talent'] ?? []) !== []);
+    $v1 = json_decode($cap['carreta']['salvar-veiculo']['corpo'], true);
+    $v2 = json_decode($cap['semcarreta']['salvar-veiculo']['corpo'], true);
+    carAfirmar('salvar-veiculo (Sim) = 200 {sucesso:true, dados:{exige_carreta:true}} e nada mais', $cap['carreta']['salvar-veiculo']['status'] === 200 && ($v1['sucesso'] ?? null) === true && ($v1['dados'] ?? null) === ['exige_carreta' => true]);
+    carAfirmar('salvar-veiculo (Nao) = 200 {sucesso:true, dados:{exige_carreta:false}} e nada mais', $cap['semcarreta']['salvar-veiculo']['status'] === 200 && ($v2['dados'] ?? null) === ['exige_carreta' => false]);
+    carAfirmar('erro real de salvar-veiculo (etapa errada) e envelope {sucesso:false, erro} 4xx', $cap['erro']['salvar-veiculo']['status'] >= 400 && (json_decode($cap['erro']['salvar-veiculo']['corpo'], true)['sucesso'] ?? null) === false);
     carAfirmar('erro real capturado e envelope {sucesso:false, erro} com 4xx', $cap['erro']['salvar-tipo-talent']['status'] >= 400 && (json_decode($cap['erro']['salvar-tipo-talent']['corpo'], true)['sucesso'] ?? null) === false);
 
     $arquivo = $amb['tmp'] . DIRECTORY_SEPARATOR . 'capturas_contrato.json';

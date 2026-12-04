@@ -4,8 +4,9 @@
  * Suite QA do CRLV do REBOQUE (tipo de documento `crlv_reboque`) e do exercicio do CRLV
  * (pacote tipo-veiculo/carreta, 2026-12):
  *   - preencher-manual / iniciar-processamento / status-processamento com tipo crlv_reboque
- *     (placa esperada = placa_reboque; grava crlv_reboque_*, nunca crlv_*), aplicabilidade
- *     (flag + exige_carreta + placa_reboque), etapas permitidas, IDOR/token;
+ *     (a placa do CRLV da carreta e GRAVADA em placa_reboque, sem comparar com nenhuma placa digitada;
+ *     grava crlv_reboque_*, nunca crlv_*), aplicabilidade (flag + exige_carreta, SEM exigir
+ *     placa_reboque previa), etapas permitidas, IDOR/token;
  *   - exercicio do CRLV: anterior ao ano atual -> crlv_vencido; futuro -> crlv_exercicio_futuro
  *     (sempre); CRLV_VALIDA_EXERCICIO=false desliga SO o vencido; na confirmacao a rota devolve
  *     422 CRLV_VENCIDO / CRLV_EXERCICIO_FUTURO;
@@ -33,7 +34,8 @@ try {
     $erro = static fn (array $r): string => (string) ($r['json']['erro'] ?? '');
     $dados = static fn (array $r): array => is_array($r['json']['dados'] ?? null) ? $r['json']['dados'] : [];
 
-    $reb = ['exige_carreta' => 1, 'placa_reboque' => 'REB1A23', 'id_tipo_veiculo' => $amb['tipo']['CAVALO + CARRETA'], 'tipo_veiculo_nome' => 'CAVALO + CARRETA', 'veiculo_tipo_talent' => 'CAVALO', 'reboque_tipo_talent' => 'CARRETA'];
+    $reb = ['exige_carreta' => 1, 'veiculo_tipo_talent' => 'CAVALO', 'reboque_tipo_talent' => 'CARRETA'];
+    $rebComPlaca = $reb + ['placa_reboque' => 'REB1A23'];
     $novo = static fn (string $tipo, string $etapa, string $placa = 'CAV1A23', array $extra = []): array => carAtendimento($amb, $tipo, $etapa, $placa, $reb + $extra);
     $manual = static fn (array $at, array $c = [], array $env = [], ?string $tk = null, string $docTipo = 'crlv_reboque') => carDoc($amb, 'preencher-manual', array_replace([
         'id_atendimento' => $at['id'], 'tipo' => $docTipo, 'placa' => 'REB1A23', 'exercicio' => $GLOBALS['anoAtual'], 'uf' => 'MG', 'rntc' => '87654321', 'tipo_veiculo' => 'SEMIRREBOQUE',
@@ -49,6 +51,7 @@ try {
     hdSecao('1. preencher-manual crlv_reboque: caminho feliz e isolamento do CRLV do veiculo');
     // ============================================================
     $a = $novo('expedicao', 'exp_crlv_reboque');
+    carAfirmar('atendimento com carreta ainda SEM placa_reboque (a placa vem do CRLV da carreta)', carRow($amb, $a['id'])['placa_reboque'] === null);
     $r = $manual($a);
     $row = carRow($amb, $a['id']);
     carAfirmar('200 ok/pode_avancar, origem MANUAL, status_revisao PENDENTE_REVISAO', $r['status'] === 200 && ($dados($r)['pode_avancar'] ?? null) === true && ($dados($r)['origem'] ?? null) === 'MANUAL' && ($dados($r)['status_revisao'] ?? null) === 'PENDENTE_REVISAO');
@@ -57,24 +60,36 @@ try {
     carAfirmar('preenchimento MANUAL nao grava snapshots do reboque (so a origem VIO grava)', $row['crlv_reboque_snapshot_placa'] === null && $row['crlv_reboque_snapshot_exercicio'] === null && $row['crlv_reboque_snapshot_uf'] === null);
     carAfirmar('crlv_reboque_status_processamento = CONCLUIDO', $row['crlv_reboque_status_processamento'] === 'CONCLUIDO');
     carAfirmar('NAO toca no CRLV do veiculo (crlv_ano/uf/origem/status_processamento intactos)', $row['crlv_ano'] === null && $row['crlv_uf'] === null && $row['crlv_origem_validacao'] === 'NAO_VALIDADO' && $row['crlv_status_processamento'] === 'PENDENTE');
-    carAfirmar('placa do veiculo (atendimento.placa) continua CAV1A23 (placa_reboque nao sobrescreve)', $row['placa'] === 'CAV1A23' && $row['placa_reboque'] === 'REB1A23');
+    carAfirmar('placa do CRLV da carreta gravada em placa_reboque (REB1A23) e a placa do veiculo (atendimento.placa) continua CAV1A23', $row['placa'] === 'CAV1A23' && $row['placa_reboque'] === 'REB1A23');
     $r = $manual($a, ['placa' => 'reb-1a23', 'uf' => 'mg']);
-    carAfirmar('placa/UF em minuscula e com hifen normalizadas (repreenchimento aceito)', $r['status'] === 200 && ($dados($r)['pode_avancar'] ?? null) === true);
+    carAfirmar('placa/UF em minuscula e com hifen normalizadas (repreenchimento aceito)', $r['status'] === 200 && ($dados($r)['pode_avancar'] ?? null) === true && carRow($amb, $a['id'])['placa_reboque'] === 'REB1A23' && carRow($amb, $a['id'])['crlv_reboque_uf'] === 'MG');
+    $r = $manual($a, ['placa' => 'ZZZ9Z99']);
+    carAfirmar('repreenchimento com OUTRA placa valida: aceito (sem comparacao com placa anterior) e placa_reboque passa a ZZZ9Z99', $r['status'] === 200 && ($dados($r)['pode_avancar'] ?? null) === true && carRow($amb, $a['id'])['placa_reboque'] === 'ZZZ9Z99');
+    $aPv = $novo('expedicao', 'exp_crlv_reboque', 'CAV1A24');
+    $r = $manual($aPv, ['placa' => 'CAV1A24']);
+    carAfirmar('NENHUMA comparacao nova: placa do CRLV da carreta igual a do veiculo e aceita (pendencia registrada)', $r['status'] === 200 && ($dados($r)['pode_avancar'] ?? null) === true && carRow($amb, $aPv['id'])['placa_reboque'] === 'CAV1A24');
+    $aRc = $novo('recebimento', 'rec_crlv_reboque', 'REC1B34');
+    $r = $manual($aRc, ['placa' => 'RBC1D23']);
+    carAfirmar('recebimento: placa Mercosul gravada em placa_reboque', $r['status'] === 200 && carRow($amb, $aRc['id'])['placa_reboque'] === 'RBC1D23');
 
     // ============================================================
     hdSecao('2. preencher-manual crlv_reboque: placa, UF, campos obrigatorios (nada gravado em reprovacao)');
     // ============================================================
     $a = $novo('expedicao', 'exp_crlv_reboque');
     $antes = carRow($amb, $a['id']);
-    $r = $manual($a, ['placa' => 'CAV1A23']);
-    carAfirmar('placa do CAVALO no CRLV do reboque -> pode_avancar=false (placa nao confere com a carreta)', $r['status'] === 200 && ($dados($r)['pode_avancar'] ?? null) === false && str_contains((string) ($dados($r)['motivo'] ?? ''), 'carreta'));
-    $r = $manual($a, ['placa' => 'ZZZ9Z99']);
-    carAfirmar('placa de terceiro -> pode_avancar=false', ($dados($r)['pode_avancar'] ?? null) === false);
+    foreach (['curta (ABC12)' => 'ABC12', 'longa (ABC12345)' => 'ABC12345', 'so letras' => 'ABCDEFG', 'so numeros' => '1234567', 'padrao invalido (1ABC234)' => '1ABC234', 'com SQL' => "ABC1D23'; DROP TABLE tb_atendimento;--", 'com tag' => '<b>AB</b>', 'placeholder (AAAAAAA)' => 'AAAAAAA'] as $nomeP => $placaP) {
+        $r = $manual($a, ['placa' => $placaP]);
+        carAfirmar("placa {$nomeP} no reboque -> 200 pode_avancar=false (formato invalido, mesmo padrao de reprovacao da placa divergente)", $r['status'] === 200 && ($dados($r)['pode_avancar'] ?? null) === false && ($dados($r)['ok'] ?? null) === false);
+    }
+    $r = $manual($a, ['placa' => 'ABC12']);
+    carAfirmar('motivo cita a placa da carreta/formato', str_contains((string) ($dados($r)['motivo'] ?? ''), 'Placa da carreta'));
+    carAfirmar('placa invalida nao gravou placa_reboque', carRow($amb, $a['id'])['placa_reboque'] === null);
+    carAfirmar('tabela tb_atendimento continua existindo (SQL injection inerte)', (int) $pdo->query('SELECT COUNT(*) FROM tb_atendimento')->fetchColumn() > 0);
     $r = $manual($a, ['uf' => 'XX']);
     carAfirmar('UF invalida (XX) -> pode_avancar=false', ($dados($r)['pode_avancar'] ?? null) === false);
     $r = $manual($a, ['exercicio' => 'abcd']);
     carAfirmar('exercicio nao numerico -> pode_avancar=false', ($dados($r)['pode_avancar'] ?? null) === false);
-    carAfirmar('reprovacoes nao gravaram crlv_reboque_* (origem segue NAO_VALIDADO, ano NULL)', carRow($amb, $a['id'])['crlv_reboque_origem_validacao'] === 'NAO_VALIDADO' && carRow($amb, $a['id'])['crlv_reboque_ano'] === null && carRow($amb, $a['id'])['crlv_reboque_uf'] === null);
+    carAfirmar('reprovacoes nao gravaram crlv_reboque_* nem placa_reboque (origem segue NAO_VALIDADO, ano NULL)', carRow($amb, $a['id'])['crlv_reboque_origem_validacao'] === 'NAO_VALIDADO' && carRow($amb, $a['id'])['crlv_reboque_ano'] === null && carRow($amb, $a['id'])['crlv_reboque_uf'] === null && carRow($amb, $a['id'])['placa_reboque'] === null);
     foreach (['sem placa' => ['placa' => ''], 'sem exercicio' => ['exercicio' => ''], 'sem uf' => ['uf' => '']] as $nome => $c) {
         $r = $manual($a, $c);
         carAfirmar("{$nome} -> 400 'Dados incompletos'", $r['status'] === 400 && $erro($r) === 'Dados incompletos');
@@ -93,10 +108,13 @@ try {
     $semCarreta = carAtendimento($amb, 'expedicao', 'exp_crlv_reboque', 'CAV2B34', ['exige_carreta' => 0, 'placa_reboque' => 'REB2B34']);
     $r = $manual($semCarreta);
     carAfirmar('exige_carreta=0 -> 400 nao se aplica', $r['status'] === 400 && str_contains($erro($r), 'nao se aplica'));
-    $semPlaca = carAtendimento($amb, 'expedicao', 'exp_crlv_reboque', 'CAV3C45', ['exige_carreta' => 1, 'placa_reboque' => null]);
+    carAfirmar('nao aplicavel (exige_carreta=0) nao gravou nada', carRow($amb, $semCarreta['id'])['crlv_reboque_ano'] === null && carRow($amb, $semCarreta['id'])['placa_reboque'] === 'REB2B34');
+    $semResposta = carAtendimento($amb, 'expedicao', 'exp_crlv_reboque', 'CAV3C45', ['exige_carreta' => null]);
+    $r = $manual($semResposta);
+    carAfirmar('exige_carreta NULL (pergunta nao respondida) -> 400 nao se aplica', $r['status'] === 400 && str_contains($erro($r), 'nao se aplica') && carRow($amb, $semResposta['id'])['crlv_reboque_ano'] === null);
+    $semPlaca = carAtendimento($amb, 'expedicao', 'exp_crlv_reboque', 'CAV3C46', ['exige_carreta' => 1, 'placa_reboque' => null]);
     $r = $manual($semPlaca);
-    carAfirmar('exige_carreta=1 mas sem placa_reboque -> 400 nao se aplica', $r['status'] === 400 && str_contains($erro($r), 'nao se aplica'));
-    carAfirmar('nao aplicavel nao gravou nada', carRow($amb, $semCarreta['id'])['crlv_reboque_ano'] === null && carRow($amb, $semPlaca['id'])['crlv_reboque_ano'] === null);
+    carAfirmar('exige_carreta=1 SEM placa_reboque previa -> 200 (aplicavel) e a placa do CRLV preenche placa_reboque', $r['status'] === 200 && ($dados($r)['pode_avancar'] ?? null) === true && carRow($amb, $semPlaca['id'])['placa_reboque'] === 'REB1A23');
     $etapaErrada = $novo('expedicao', 'exp_crlv', 'CAV4D56');
     $r = $manual($etapaErrada);
     carAfirmar('etapa exp_crlv (ainda do CRLV do veiculo) -> 400 etapa esperada para esse documento', $r['status'] === 400 && str_contains($erro($r), 'etapa esperada'));
@@ -182,9 +200,21 @@ try {
     $r = carRunnerDoc($amb, 'iniciar-processamento', ['id_atendimento' => $a['id'], 'tipo' => 'crlv_reboque'], null);
     carAfirmar('reenviar apos aprovado: idempotente (devolve o status atual, sem novo envio)', $r['status'] === 200 && ($dados($r)['pode_avancar'] ?? null) === true);
 
+    carAfirmar('VIO aprovado: placa do CRLV da carreta gravada em placa_reboque (e no snapshot do reboque)', carRow($amb, $a['id'])['placa_reboque'] === 'REB1A23' && carRow($amb, $a['id'])['crlv_reboque_snapshot_placa'] === 'REB1A23');
+    $aNp = $novo('expedicao', 'exp_crlv_reboque', 'CAV8H91');
+    carRunnerDoc($amb, 'iniciar-processamento', ['id_atendimento' => $aNp['id'], 'tipo' => 'crlv_reboque'], null);
+    carAfirmar('controle: atendimento VIO sem placa_reboque previa', carRow($amb, $aNp['id'])['placa_reboque'] === null);
+    $r = carRunnerDoc($amb, 'status-processamento', ['id_atendimento' => $aNp['id'], 'tipo' => 'crlv_reboque'], $vio('rbc-1d23', $ano));
+    carAfirmar('VIO sem placa_reboque previa: aprovado e placa (normalizada RBC1D23) gravada em placa_reboque', ($dados($r)['pode_avancar'] ?? null) === true && carRow($amb, $aNp['id'])['placa_reboque'] === 'RBC1D23' && carRow($amb, $aNp['id'])['placa'] === 'CAV8H91');
+    $aNv = $novo('expedicao', 'exp_crlv_reboque', 'CAV8H92', ['placa_reboque' => 'OLD1A23']);
+    carRunnerDoc($amb, 'iniciar-processamento', ['id_atendimento' => $aNv['id'], 'tipo' => 'crlv_reboque'], null);
+    $r = carRunnerDoc($amb, 'status-processamento', ['id_atendimento' => $aNv['id'], 'tipo' => 'crlv_reboque'], $vio('ZZZ9Z99', $ano));
+    carAfirmar('VIO com placa DIFERENTE da placa_reboque anterior (legado digitado): aprovado, sem conferencia, placa_reboque = a do documento', ($dados($r)['pode_avancar'] ?? null) === true && carRow($amb, $aNv['id'])['placa_reboque'] === 'ZZZ9Z99');
+
     $cenariosVio = [
-        'placa do CAVALO no CRLV do reboque' => [$vio('CAV9I01', $ano), [], 'placa_divergente'],
-        'placa de terceiro' => [$vio('ZZZ9Z99', $ano), [], 'placa_divergente'],
+        'placa do CRLV da carreta vazia' => [$vio('', $ano), [], 'dados_invalidos'],
+        'placa do CRLV da carreta fora do formato (ABC12)' => [$vio('ABC12', $ano), [], 'dados_invalidos'],
+        'placa do CRLV da carreta fora do formato (1234567)' => [$vio('1234567', $ano), [], 'dados_invalidos'],
         'exercicio anterior (default ATIVO)' => [$vio('REB1A23', $ano - 1), [], 'crlv_vencido'],
         'exercicio futuro' => [$vio('REB1A23', $ano + 1), [], 'crlv_exercicio_futuro'],
         'exercicio futuro com CRLV_VALIDA_EXERCICIO=false' => [$vio('REB1A23', $ano + 1), ['CRLV_VALIDA_EXERCICIO' => 'false'], 'crlv_exercicio_futuro'],
@@ -195,10 +225,9 @@ try {
         $placaCavalo = 'CAV9I' . str_pad((string) $n, 2, '0', STR_PAD_LEFT);
         $ax = $novo('expedicao', 'exp_crlv_reboque', $placaCavalo);
         carRunnerDoc($amb, 'iniciar-processamento', ['id_atendimento' => $ax['id'], 'tipo' => 'crlv_reboque'], null, $env);
-        $res['dados_leitura']['Placa'] = $nome === 'placa do CAVALO no CRLV do reboque' ? $placaCavalo : $res['dados_leitura']['Placa'];
         $r = carRunnerDoc($amb, 'status-processamento', ['id_atendimento' => $ax['id'], 'tipo' => 'crlv_reboque'], $res, $env);
         $row = carRow($amb, $ax['id']);
-        carAfirmar("VIO: {$nome} -> pode_avancar=false com motivo_usuario {$motivo}, nada aprovado/gravado", $r['status'] === 200 && ($dados($r)['pode_avancar'] ?? null) === false && ($dados($r)['motivo_usuario'] ?? null) === $motivo && $row['crlv_reboque_origem_validacao'] === 'NAO_VALIDADO' && $row['crlv_reboque_ano'] === null);
+        carAfirmar("VIO: {$nome} -> pode_avancar=false com motivo_usuario {$motivo}, nada aprovado/gravado (placa_reboque NULL)", $r['status'] === 200 && ($dados($r)['pode_avancar'] ?? null) === false && ($dados($r)['motivo_usuario'] ?? null) === $motivo && $row['crlv_reboque_origem_validacao'] === 'NAO_VALIDADO' && $row['crlv_reboque_ano'] === null && $row['placa_reboque'] === null);
     }
     $ax = $novo('expedicao', 'exp_crlv_reboque', 'CAV9J10');
     carRunnerDoc($amb, 'iniciar-processamento', ['id_atendimento' => $ax['id'], 'tipo' => 'crlv_reboque'], null, ['CRLV_VALIDA_EXERCICIO' => 'false']);
@@ -243,21 +272,25 @@ try {
     hdSecao('8. gates ambos_aprovados / finalizar exigem o CRLV do reboque');
     // ============================================================
     $aprov = ['cnh_origem_validacao' => 'MANUAL', 'cnh_validade' => '2035-12-31', 'motorista_nome' => 'JOAO DA SILVA', 'motorista_cpf' => '11144477735', 'crlv_origem_validacao' => 'MANUAL', 'crlv_ano' => $ano, 'crlv_uf' => 'SP', 'crlv_rntc' => '12345678', 'crlv_tipo_veiculo' => 'CAMINHAO'];
-    $g = carAtendimento($amb, 'expedicao', 'exp_aguarde_documentos', 'GAT1A23', $reb + $aprov + ['ordem_coleta' => 'OC-G']);
+    $g = carAtendimento($amb, 'expedicao', 'exp_aguarde_documentos', 'GAT1A23', $rebComPlaca + $aprov + ['ordem_coleta' => 'OC-G']);
     $r = carAt($amb, 'avancar-etapa-expedicao', ['id_atendimento' => $g['id']]);
     carAfirmar('CNH e CRLV do veiculo aprovados, reboque NAO: avancar aguarde -> 400 documentos pendentes', $r['status'] === 400 && str_contains($erro($r), 'documentos pendentes') && carRow($amb, $g['id'])['etapa_atual'] === 'exp_aguarde_documentos');
+    $gSemPlaca = carAtendimento($amb, 'expedicao', 'exp_aguarde_documentos', 'GAT1A24', $reb + $aprov + ['ordem_coleta' => 'OC-G', 'crlv_reboque_origem_validacao' => 'MANUAL', 'crlv_reboque_ano' => $ano, 'crlv_reboque_uf' => 'MG']);
+    $r = carAt($amb, 'avancar-etapa-expedicao', ['id_atendimento' => $gSemPlaca['id']]);
+    carAfirmar('CRLV da carreta aprovado MAS placa_reboque vazia: avancar aguarde -> 400 documentos pendentes (nao libera sem a placa)', $r['status'] === 400 && str_contains($erro($r), 'documentos pendentes') && carRow($amb, $gSemPlaca['id'])['etapa_atual'] === 'exp_aguarde_documentos');
     $pdo->prepare("UPDATE tb_atendimento SET crlv_reboque_origem_validacao = 'MANUAL', crlv_reboque_ano = :a, crlv_reboque_uf = 'MG' WHERE id_atendimento = :i")->execute(['a' => $ano, 'i' => $g['id']]);
     $r = carAt($amb, 'avancar-etapa-expedicao', ['id_atendimento' => $g['id']]);
     carAfirmar('reboque aprovado: avancar aguarde -> exp_confirmacao com dados_confirmacao do reboque', $r['status'] === 200 && ($r['json']['dados']['etapa'] ?? null) === 'exp_confirmacao' && ($r['json']['dados']['dados_confirmacao']['reboque_placa'] ?? null) === 'REB1A23' && ($r['json']['dados']['dados_confirmacao']['reboque_uf'] ?? null) === 'MG');
-    $g0 = carAtendimento($amb, 'expedicao', 'exp_aguarde_documentos', 'GAT2B34', $reb + $aprov + ['ordem_coleta' => 'OC-G']);
+    $g0 = carAtendimento($amb, 'expedicao', 'exp_aguarde_documentos', 'GAT2B34', $rebComPlaca + $aprov + ['ordem_coleta' => 'OC-G']);
     $r = carAt($amb, 'avancar-etapa-expedicao', ['id_atendimento' => $g0['id']], ['VEICULO_CARRETA_ATIVO' => 'false']);
     carAfirmar('(g) flag false: reboque nao e exigido (fluxo antigo) -> exp_confirmacao', $r['status'] === 200 && ($r['json']['dados']['etapa'] ?? null) === 'exp_confirmacao' && !array_key_exists('reboque_placa', $r['json']['dados']['dados_confirmacao'] ?? []));
     $gc = carAtendimento($amb, 'expedicao', 'exp_crlv', 'GAT3C45', $reb + $aprov);
+    carAfirmar('(controle) fixture da transicao exp_crlv SEM placa_reboque previa', carRow($amb, $gc['id'])['placa_reboque'] === null);
     $r = carAt($amb, 'avancar-etapa-expedicao', ['id_atendimento' => $gc['id']]);
     carAfirmar('com carreta, de exp_crlv avanca para exp_crlv_reboque (nao para aguarde)', $r['status'] === 200 && ($r['json']['dados']['etapa'] ?? null) === 'exp_crlv_reboque');
     $r = carAt($amb, 'avancar-etapa-expedicao', ['id_atendimento' => $gc['id']]);
     carAfirmar('de exp_crlv_reboque avanca para exp_aguarde_documentos', $r['status'] === 200 && ($r['json']['dados']['etapa'] ?? null) === 'exp_aguarde_documentos');
-    $gn = carAtendimento($amb, 'expedicao', 'exp_crlv', 'GAT4D56', $aprov + ['id_tipo_veiculo' => $amb['tipo']['TRUCK'], 'exige_carreta' => 0]);
+    $gn = carAtendimento($amb, 'expedicao', 'exp_crlv', 'GAT4D56', $aprov + ['exige_carreta' => 0]);
     $r = carAt($amb, 'avancar-etapa-expedicao', ['id_atendimento' => $gn['id']]);
     carAfirmar('sem carreta: de exp_crlv avanca direto para exp_aguarde_documentos (sem etapa de reboque)', $r['status'] === 200 && ($r['json']['dados']['etapa'] ?? null) === 'exp_aguarde_documentos');
     $gr = carAtendimento($amb, 'recebimento', 'rec_crlv', 'REC9X99', $reb + $aprov + ['cliente_nome' => 'CLI', 'cliente_cnpj' => '11222333000181']);
@@ -281,7 +314,11 @@ try {
         $envFin = ['TALENT_CHECKIN_ATIVO' => 'true'];
         $r = carAt($amb, 'finalizar', ['id_atendimento' => $fx['id_atendimento']], $envFin);
         carAfirmar('finalizar com carreta e reboque NAO aprovado -> 400 documentos pendentes e ZERO chamada ao Talent', $r['status'] === 400 && str_contains($erro($r), 'Documentos obrigatorios') && count(carTalentCapturas($mock)) === 0);
+        $pdo->prepare('UPDATE tb_atendimento SET placa_reboque = NULL WHERE id_atendimento = :i')->execute(['i' => $fx['id_atendimento']]);
         $pdo->prepare("UPDATE tb_atendimento SET crlv_reboque_origem_validacao = 'MANUAL' WHERE id_atendimento = :i")->execute(['i' => $fx['id_atendimento']]);
+        $r = carAt($amb, 'finalizar', ['id_atendimento' => $fx['id_atendimento']], $envFin);
+        carAfirmar('finalizar com CRLV da carreta aprovado MAS placa_reboque vazia -> 400 documentos pendentes e ZERO chamada ao Talent', $r['status'] === 400 && str_contains($erro($r), 'Documentos obrigatorios') && count(carTalentCapturas($mock)) === 0);
+        $pdo->prepare("UPDATE tb_atendimento SET placa_reboque = 'REB1A23' WHERE id_atendimento = :i")->execute(['i' => $fx['id_atendimento']]);
         $r = carAt($amb, 'finalizar', ['id_atendimento' => $fx['id_atendimento']], $envFin);
         $cap = carTalentCapturas($mock);
         carAfirmar('finalizar com reboque aprovado -> 200 (senha do mock) e 1 requisicao ao Talent local', $r['status'] === 200 && ($r['json']['dados']['senha'] ?? null) === 'SENHA-QA-1' && count($cap) === 1);
@@ -298,6 +335,16 @@ try {
         $r = carAt($amb, 'finalizar', ['id_atendimento' => $fz['id_atendimento']], $envFin + ['VEICULO_CARRETA_ATIVO' => 'false']);
         $cap = carTalentCapturas($mock);
         carAfirmar('(g) flag false com exige_carreta=1 no banco: finalizar segue o fluxo antigo (sem reboque no corpo)', $r['status'] === 200 && count($cap) === 3 && !array_key_exists('reboque', $cap[2]));
+
+        $fq = talentCriarAtendimentoPronto($pdo, $dao, $idTotem, 'expedicao', 'FIN4D56', $cnpjCli, 'SP', true, '12345678', 'CAMINHAO', 'OC-FIN-4');
+        $pdo->prepare("UPDATE tb_atendimento SET exige_carreta = 1, placa_reboque = NULL, veiculo_tipo_talent = 'CAVALO', reboque_tipo_talent = 'CARRETA', etapa_atual = 'exp_aguarde_documentos' WHERE id_atendimento = :i")->execute(['i' => $fq['id_atendimento']]);
+        $rq = carDoc($amb, 'preencher-manual', ['id_atendimento' => $fq['id_atendimento'], 'tipo' => 'crlv_reboque', 'placa' => 'cdr-2e34', 'exercicio' => $ano, 'uf' => 'GO', 'rntc' => '55512345', 'tipo_veiculo' => 'SEMIRREBOQUE']);
+        $pdo->prepare("UPDATE tb_atendimento SET etapa_atual = 'exp_confirmacao' WHERE id_atendimento = :i")->execute(['i' => $fq['id_atendimento']]);
+        carAfirmar('e2e CRLV da carreta: placa preenchida SO pelo CRLV manual (cdr-2e34 -> CDR2E34 em placa_reboque)', ($dados($rq)['pode_avancar'] ?? null) === true && carRow($amb, $fq['id_atendimento'])['placa_reboque'] === 'CDR2E34');
+        $r = carAt($amb, 'finalizar', ['id_atendimento' => $fq['id_atendimento']], $envFin);
+        $cap = carTalentCapturas($mock);
+        carAfirmar('e2e CRLV da carreta: finalizar 200 e reboque.placa no corpo ao Talent = placa do CRLV da carreta (CDR2E34), uf GO', $r['status'] === 200 && count($cap) === 4 && ($cap[3]['reboque']['placa'] ?? null) === 'CDR2E34' && ($cap[3]['reboque']['uf'] ?? null) === 'GO' && ($cap[3]['reboque']['rntc'] ?? null) === '55512345' && ($cap[3]['reboque']['tipo'] ?? null) === 'CARRETA');
+        carAfirmar('e2e CRLV da carreta: placa do veiculo no corpo continua a do cavalo (FIN4D56)', ($cap[3]['veiculo']['placa'] ?? null) === 'FIN4D56');
     }
 } finally {
     carPararTalent($mock);

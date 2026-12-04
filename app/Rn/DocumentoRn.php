@@ -30,6 +30,8 @@ class DocumentoRn
 
     private const EXERCICIO_CRLV_MAXIMO_ARMAZENAVEL = 32767;
 
+    private const PADRAO_PLACA = '/\A[A-Z]{3}[0-9][A-Z0-9][0-9]{2}\z/';
+
     public const UFS_VALIDAS = [
         'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS',
         'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC',
@@ -154,10 +156,15 @@ class DocumentoRn
             return ['ok' => false, 'pode_avancar' => false, 'motivo_codigo' => 'uf_invalida', 'motivo' => 'UF do CRLV nao informada/invalida', 'origem' => $origemAtual, 'status_revisao' => $statusRevisaoAtual];
         }
 
-        $campoPlacaEsperada = $documento === 'crlv_reboque' ? 'placa_reboque' : 'placa';
-        $placaAtendimento = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) ($atendimento[$campoPlacaEsperada] ?? '')));
-        if ($placa === '' || $placa !== $placaAtendimento) {
-            return ['ok' => false, 'pode_avancar' => false, 'motivo_codigo' => 'placa_divergente', 'motivo' => $documento === 'crlv_reboque' ? 'Placa do CRLV nao confere com a placa da carreta informada' : 'Placa do CRLV nao confere com a placa do atendimento', 'origem' => $origemAtual, 'status_revisao' => $statusRevisaoAtual];
+        if ($documento === 'crlv_reboque') {
+            if (preg_match(self::PADRAO_PLACA, $placa) !== 1) {
+                return ['ok' => false, 'pode_avancar' => false, 'motivo_codigo' => 'placa_invalida', 'motivo' => 'Placa da carreta nao informada/invalida no CRLV. Use o formato ABC1234 ou ABC1D23', 'origem' => $origemAtual, 'status_revisao' => $statusRevisaoAtual];
+            }
+        } else {
+            $placaAtendimento = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) ($atendimento['placa'] ?? '')));
+            if ($placa === '' || $placa !== $placaAtendimento) {
+                return ['ok' => false, 'pode_avancar' => false, 'motivo_codigo' => 'placa_divergente', 'motivo' => 'Placa do CRLV nao confere com a placa do atendimento', 'origem' => $origemAtual, 'status_revisao' => $statusRevisaoAtual];
+            }
         }
 
         $motivoExercicio = $this->crlvExercicioMotivo($exercicio);
@@ -326,6 +333,10 @@ class DocumentoRn
     {
         $prefixo = $documento === 'crlv_reboque' ? 'crlv_reboque' : 'crlv';
         if (($atendimento[$prefixo . '_origem_validacao'] ?? 'NAO_VALIDADO') === 'NAO_VALIDADO') {
+            return false;
+        }
+
+        if ($documento === 'crlv_reboque' && trim((string) ($atendimento['placa_reboque'] ?? '')) === '') {
             return false;
         }
 

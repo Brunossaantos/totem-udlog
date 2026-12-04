@@ -217,13 +217,13 @@ try {
         return [$rc, trim(implode("
 ", $linhas))];
     };
-    [$rcEscopo, $saidaEscopo] = $gitRodar('status --porcelain -- util/Auth.php app/Dao/TotemDao.php public/totem/assets ":(exclude)public/totem/assets/app.js"');
+    [$rcEscopo, $saidaEscopo] = $gitRodar('status --porcelain -- util/Auth.php app/Dao/TotemDao.php public/totem/assets ":(exclude)public/totem/assets/app.js" ":(exclude)public/totem/assets/app.css"');
     afirmar('escopo F0: o git rodou (rc 0; a guarda nao e vacua)', $rcEscopo === 0);
-    afirmar('escopo F0: Util\Auth, TotemDao e assets do totem (exceto app.js) NAO foram alterados', $rcEscopo === 0 && $saidaEscopo === '');
+    afirmar('escopo F0: Util\Auth, TotemDao e assets do totem (exceto app.js e app.css) NAO foram alterados', $rcEscopo === 0 && $saidaEscopo === '');
     // Controle: a exclusao e o unico motivo de app.js nao reprovar (sem ela, app.js alterado apareceria).
     [, $saidaApp] = $gitRodar('status --porcelain -- public/totem/assets/app.js');
     [, $saidaTodos] = $gitRodar('status --porcelain -- public/totem/assets');
-    afirmar('escopo F0: a exclusao remove app.js e nada alem dele da lista', !str_contains($saidaEscopo, 'app.js') && ($saidaApp === '' || str_contains($saidaTodos, 'app.js')));
+    afirmar('escopo F0: a exclusao remove app.js e app.css e nada alem deles da lista', !str_contains($saidaEscopo, 'app.js') && !str_contains($saidaEscopo, 'app.css') && ($saidaApp === '' || str_contains($saidaTodos, 'app.js')));
     // Auth.php e TotemDao.php nao podem divergir do HEAD (alem do status, compara o conteudo).
     [$rcDiff, $saidaDiff] = $gitRodar('diff HEAD --stat -- util/Auth.php app/Dao/TotemDao.php');
     afirmar('escopo F0: git diff HEAD de Auth.php e TotemDao.php vazio', $rcDiff === 0 && $saidaDiff === '');

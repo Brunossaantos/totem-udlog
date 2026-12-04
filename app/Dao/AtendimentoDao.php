@@ -219,10 +219,11 @@ class AtendimentoDao
     {
         $p = $this->prefixoCrlv($documento);
         $ehOrigemVio = in_array($origem, ['VIO_TRIAL', 'VIO_VALIDADO', 'VIO_API_BR'], true);
+        $setPlacaReboque = $documento === 'crlv_reboque' ? 'placa_reboque = :placa_reboque, ' : '';
 
         $stmt = $this->pdo->prepare("
             UPDATE tb_atendimento
-            SET {$p}_ano = :crlv_ano, {$p}_uf = :crlv_uf, {$p}_rntc = :crlv_rntc,
+            SET {$setPlacaReboque}{$p}_ano = :crlv_ano, {$p}_uf = :crlv_uf, {$p}_rntc = :crlv_rntc,
                 {$p}_tipo_veiculo = :crlv_tipo_veiculo, {$p}_origem_validacao = :origem,
                 {$p}_status_revisao = :status_revisao, {$p}_validado_em = NOW(),
                 {$p}_snapshot_placa = :snapshot_placa, {$p}_snapshot_exercicio = :snapshot_exercicio,
@@ -230,7 +231,7 @@ class AtendimentoDao
                 {$p}_snapshot_tipo_veiculo = :snapshot_tipo_veiculo
             WHERE id_atendimento = :id
         ");
-        $stmt->execute([
+        $params = [
             'crlv_ano' => $exercicio,
             'crlv_uf' => $uf,
             'crlv_rntc' => $rntc !== '' ? $rntc : null,
@@ -243,15 +244,20 @@ class AtendimentoDao
             'snapshot_rntc' => ($ehOrigemVio && $rntc !== '') ? $rntc : null,
             'snapshot_tipo_veiculo' => ($ehOrigemVio && $tipoVeiculo !== '') ? $tipoVeiculo : null,
             'id' => $id,
-        ]);
+        ];
+        if ($documento === 'crlv_reboque') {
+            $params['placa_reboque'] = $placa;
+        }
+        $stmt->execute($params);
     }
 
     public function atualizarValidacaoCrlvVioApiBr(int $id, string $tentativaId, string $placa, int $exercicio, string $uf, string $rntc, string $tipoVeiculo, string $documento = 'crlv'): bool
     {
         $p = $this->prefixoCrlv($documento);
+        $setPlacaReboque = $documento === 'crlv_reboque' ? 'placa_reboque = :placa_reboque, ' : '';
         $stmt = $this->pdo->prepare("
             UPDATE tb_atendimento
-            SET {$p}_ano = :crlv_ano, {$p}_uf = :crlv_uf, {$p}_rntc = :crlv_rntc,
+            SET {$setPlacaReboque}{$p}_ano = :crlv_ano, {$p}_uf = :crlv_uf, {$p}_rntc = :crlv_rntc,
                 {$p}_tipo_veiculo = :crlv_tipo_veiculo, {$p}_origem_validacao = 'VIO_API_BR',
                 {$p}_status_revisao = 'OK', {$p}_validado_em = NOW(),
                 {$p}_snapshot_placa = :snapshot_placa, {$p}_snapshot_exercicio = :snapshot_exercicio,
@@ -261,13 +267,17 @@ class AtendimentoDao
               AND {$p}_tentativa_id = :tentativa
               AND {$p}_status_processamento IN ('PROCESSANDO_LEITURA', 'PROCESSANDO_COMPARACAO')
         ");
-        $stmt->execute([
+        $params = [
             'crlv_ano' => $exercicio, 'crlv_uf' => $uf, 'crlv_rntc' => $rntc !== '' ? $rntc : null,
             'crlv_tipo_veiculo' => $tipoVeiculo !== '' ? $tipoVeiculo : null, 'snapshot_placa' => $placa,
             'snapshot_exercicio' => $exercicio, 'snapshot_uf' => $uf,
             'snapshot_rntc' => $rntc !== '' ? $rntc : null, 'snapshot_tipo_veiculo' => $tipoVeiculo !== '' ? $tipoVeiculo : null,
             'id' => $id, 'tentativa' => $tentativaId,
-        ]);
+        ];
+        if ($documento === 'crlv_reboque') {
+            $params['placa_reboque'] = $placa;
+        }
+        $stmt->execute($params);
 
         if ($stmt->rowCount() > 0) {
             return true;
@@ -577,69 +587,54 @@ class AtendimentoDao
         }
     }
 
-    public function salvarVeiculoEscolhido(int $id, array $tipo, ?string $placaReboque, string $etapaEsperada): bool
+    public function salvarVeiculoEscolhido(int $id, bool $possuiCarreta, string $etapaEsperada): bool
     {
-        $this->pdo->beginTransaction();
-        try {
-            $stmt = $this->pdo->prepare('SELECT status, etapa_atual FROM tb_atendimento WHERE id_atendimento = :id FOR UPDATE');
-            $stmt->execute(['id' => $id]);
-            $linha = $stmt->fetch();
-            if (!$linha || $linha['status'] !== 'em_andamento' || $linha['etapa_atual'] !== $etapaEsperada) {
-                $this->pdo->rollBack();
-                return false;
-            }
-
-            $upd = $this->pdo->prepare('
-                UPDATE tb_atendimento
-                SET id_tipo_veiculo = :id_tipo,
-                    tipo_veiculo_nome = :nome,
-                    veiculo_tipo_talent = NULL,
-                    reboque_tipo_talent = NULL,
-                    exige_carreta = :exige_carreta,
-                    placa_reboque = :placa_reboque
-                WHERE id_atendimento = :id
-            ');
-            $upd->execute([
-                'id_tipo'        => (int) $tipo['id'],
-                'nome'           => $tipo['tipo_veiculo'],
-                'exige_carreta'  => ((int) $tipo['qtd_placas']) === 2 ? 1 : 0,
-                'placa_reboque'  => $placaReboque,
-                'id'             => $id,
-            ]);
-            $this->pdo->commit();
-            return true;
-        } catch (\Throwable $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
-            throw $e;
-        }
-    }
-
-    public function atualizarTipoVeiculoEscolhido(int $id, array $tipo, string $etapaEsperada): bool
-    {
-        return (bool) $this->executarEmTransacao(function () use ($id, $tipo, $etapaEsperada): bool {
+        return (bool) $this->executarEmTransacao(function () use ($id, $possuiCarreta, $etapaEsperada): bool {
             $stmt = $this->pdo->prepare('SELECT status, etapa_atual, exige_carreta FROM tb_atendimento WHERE id_atendimento = :id FOR UPDATE');
             $stmt->execute(['id' => $id]);
             $linha = $stmt->fetch();
             if (!$linha || $linha['status'] !== 'em_andamento' || $linha['etapa_atual'] !== $etapaEsperada) {
                 return false;
             }
-            $qtdAtual = (int) $linha['exige_carreta'] === 1 ? 2 : 1;
-            if ((int) $tipo['qtd_placas'] !== $qtdAtual) {
-                return false;
+
+            if ($possuiCarreta) {
+                $upd = $this->pdo->prepare('
+                    UPDATE tb_atendimento
+                    SET reboque_tipo_talent = CASE WHEN exige_carreta = 1 THEN reboque_tipo_talent ELSE NULL END,
+                        exige_carreta = 1
+                    WHERE id_atendimento = :id
+                ');
+                $upd->execute(['id' => $id]);
+                return true;
             }
 
-            $upd = $this->pdo->prepare('
+            $upd = $this->pdo->prepare("
                 UPDATE tb_atendimento
-                SET id_tipo_veiculo = :id_tipo, tipo_veiculo_nome = :nome
+                SET exige_carreta = 0,
+                    placa_reboque = NULL,
+                    reboque_tipo_talent = NULL,
+                    crlv_reboque_ano = NULL,
+                    crlv_reboque_uf = NULL,
+                    crlv_reboque_rntc = NULL,
+                    crlv_reboque_tipo_veiculo = NULL,
+                    crlv_reboque_origem_validacao = 'NAO_VALIDADO',
+                    crlv_reboque_status_revisao = 'OK',
+                    crlv_reboque_validado_em = NULL,
+                    crlv_reboque_snapshot_placa = NULL,
+                    crlv_reboque_snapshot_exercicio = NULL,
+                    crlv_reboque_snapshot_uf = NULL,
+                    crlv_reboque_snapshot_rntc = NULL,
+                    crlv_reboque_snapshot_tipo_veiculo = NULL,
+                    crlv_reboque_status_processamento = 'PENDENTE',
+                    crlv_reboque_processamento_iniciado_em = NULL,
+                    crlv_reboque_tentativa_id = NULL,
+                    crlv_reboque_vio_api_id = NULL,
+                    crlv_reboque_vio_api_enviado_em = NULL,
+                    crlv_reboque_vio_api_fingerprint = NULL,
+                    crlv_reboque_vio_api_fingerprint_versao = NULL
                 WHERE id_atendimento = :id
-            ');
-            $upd->execute([
-                'id_tipo'        => (int) $tipo['id'],
-                'nome'           => $tipo['tipo_veiculo'],
-                'id'             => $id,
-            ]);
+            ");
+            $upd->execute(['id' => $id]);
 
             return true;
         });

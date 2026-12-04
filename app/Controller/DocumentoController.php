@@ -275,7 +275,7 @@ class DocumentoController
             'crlv_vencido' => 'crlv_vencido',
             'crlv_exercicio_futuro' => 'crlv_exercicio_futuro',
             'leitura_failed', 'vio_result_ausente', 'qr_type_inesperado', 'paginas_divergentes', 'excecao_avaliacao' => 'documento_ilegivel',
-            'placeholder', 'uf_invalida', 'exercicio_invalido', 'tipo_invalido_campo', 'campos_cnh_invalidos' => 'dados_invalidos',
+            'placeholder', 'placa_invalida', 'uf_invalida', 'exercicio_invalido', 'tipo_invalido_campo', 'campos_cnh_invalidos' => 'dados_invalidos',
             default => null,
         };
     }
@@ -393,8 +393,7 @@ class DocumentoController
     {
         return ($_ENV['VEICULO_CARRETA_ATIVO'] ?? '') === 'true'
             && in_array($atendimento['tipo'] ?? null, ['expedicao', 'recebimento'], true)
-            && (int) ($atendimento['exige_carreta'] ?? 0) === 1
-            && trim((string) ($atendimento['placa_reboque'] ?? '')) !== '';
+            && (int) ($atendimento['exige_carreta'] ?? 0) === 1;
     }
 
     private function respostaStatusAtual(array $atendimento, string $tipo): array
