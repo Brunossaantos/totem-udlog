@@ -527,7 +527,9 @@ try {
     ];
     // Sequencia ASCII para evitar dependencia de codepage neste arquivo de
     // regressao Windows; a chave efetiva continua sendo "Exercício".
-    $resultadoPendingComparacao35['dados_leitura'] = ['Placa' => 'ABC1234', "Exerc\u{00ED}cio" => 2024, 'UF' => 'SP', 'RNTRC' => 'RNTC123', 'Tipo' => 'CARGA', 'Renavam' => '12345678901'];
+    // ALTERADO (decisao aprovada: exercicio do CRLV validado): com Exercicio 2024 o CRLV e reprovado por vencido ANTES de chegar
+    // a gravacao do snapshot que este cenario envenena (o cenario testa a falha de PDO, nao o exercicio); usa-se o ano corrente.
+    $resultadoPendingComparacao35['dados_leitura'] = ['Placa' => 'ABC1234', "Exerc\u{00ED}cio" => (int) date('Y'), 'UF' => 'SP', 'RNTRC' => 'RNTC123', 'Tipo' => 'CARGA', 'Renavam' => '12345678901'];
     $excecao35 = null;
     try {
         $reflexaoProcessar35->invoke($controllerP35, $id35, 'crlv', $tentativa35, $daoP35->buscarPorId($id35), $resultadoPendingComparacao35);

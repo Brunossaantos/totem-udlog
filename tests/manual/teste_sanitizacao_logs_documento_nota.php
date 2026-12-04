@@ -142,7 +142,7 @@ final class DocumentoRnMarcadorThrow extends \App\Rn\DocumentoRn
         return false;
     }
 
-    public function crlvAprovado(array $atendimento): bool
+    public function crlvAprovado(array $atendimento, string $documento = 'crlv'): bool
     {
         return false;
     }
@@ -152,7 +152,7 @@ final class DocumentoRnMarcadorThrow extends \App\Rn\DocumentoRn
         throw new \RuntimeException(mensagemMarcadaCompleta('preencherManualCnh'));
     }
 
-    public function preencherManualCrlv(array $atendimento, string $placaBruta, mixed $exercicioBruto, string $ufBruta, string $rntcBruto, string $tipoBruto): array
+    public function preencherManualCrlv(array $atendimento, string $placaBruta, mixed $exercicioBruto, string $ufBruta, string $rntcBruto, string $tipoBruto, string $documento = 'crlv'): array
     {
         throw new \RuntimeException(mensagemMarcadaCompleta('preencherManualCrlv'));
     }

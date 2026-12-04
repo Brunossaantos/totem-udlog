@@ -394,7 +394,13 @@ try {
     $rn->identificarCliente($at['id'], $n2, null, [$cnpjA], null);
     $r = hdRodar($amb, 'atendimento.concluir', $idTotem, ['id_atendimento' => $at['id']]);
     $reg = hdAtendimento($pdo, $at['id']);
-    hdAfirmar('D1 IDENTIFICADO: 200, rec_cnh/rec_cnh, cliente_estado IDENTIFICADO, motivo nulo', $r['http'] === 200 && $r['corpo']['dados'] === ['proxima_tela' => 'rec_cnh', 'etapa' => 'rec_cnh', 'cliente_estado' => 'IDENTIFICADO', 'cliente_motivo' => null]);
+    // ALTERADO (pacote tipo-veiculo/carreta): com cliente IDENTIFICADO a resposta passou a trazer, de forma ADITIVA,
+    // cliente_nome e cliente_cnpj (a tela rec_veiculo os exibe sem nova consulta). Os 4 campos originais seguem
+    // exatamente iguais; os dois novos devem refletir tb_cliente. Nao-identificado continua sem eles (ver D1 abaixo).
+    $dadosD1 = is_array($r['corpo']['dados'] ?? null) ? $r['corpo']['dados'] : [];
+    $novosD1 = ['cliente_nome' => $dadosD1['cliente_nome'] ?? null, 'cliente_cnpj' => $dadosD1['cliente_cnpj'] ?? null];
+    unset($dadosD1['cliente_nome'], $dadosD1['cliente_cnpj']);
+    hdAfirmar('D1 IDENTIFICADO: 200, rec_cnh/rec_cnh, cliente_estado IDENTIFICADO, motivo nulo (+ cliente_nome/cnpj aditivos de tb_cliente)', $r['http'] === 200 && $dadosD1 === ['proxima_tela' => 'rec_cnh', 'etapa' => 'rec_cnh', 'cliente_estado' => 'IDENTIFICADO', 'cliente_motivo' => null] && $novosD1 === ['cliente_nome' => 'CROMEX TINTAS LTDA', 'cliente_cnpj' => $cnpjA]);
     hdAfirmar('D1 IDENTIFICADO: etapa_atual rec_cnh e cliente_nome/cliente_cnpj gravados de tb_cliente', $reg['etapa_atual'] === 'rec_cnh' && $reg['cliente_cnpj'] === $cnpjA && $reg['cliente_nome'] === 'CROMEX TINTAS LTDA');
     // repeticao nao regrava
     $r = hdRodar($amb, 'atendimento.concluir', $idTotem, ['id_atendimento' => $at['id']]);

@@ -103,7 +103,12 @@ const esperar = ms => new Promise(r => setTimeout(r, ms));
     ok(await valor() === 'CARGILL S.A.' && s1 && s1.cnpj === '11111111000191', 'regra: toque preenche campo e clienteSelecionado');
     salvos.length = 0;
     await page.evaluate(() => confirmarCliente()); await esperar(300);
-    ok(salvos.length === 1 && salvos[0].acao === 'salvar-etapa' && salvos[0].corpo.etapa === 'cliente' && salvos[0].corpo.dados.nome === 'CARGILL S.A.' && salvos[0].corpo.dados.cnpj === '11111111000191', 'regra: Avancar chama salvar-etapa etapa cliente {nome,cnpj}');
+    // ALTERADO (pacote carreta): irParaDocumentosRec() agora consulta 'tipos-veiculo' antes de seguir
+    // (decisao aprovada: tipo de veiculo/carreta). O contrato de salvar-etapa nao mudou, entao o
+    // teste filtra por acao em vez de exigir 1 unica chamada ao atendimento.php.
+    const salvarEtapa = salvos.filter(x => x.acao === 'salvar-etapa');
+    ok(salvarEtapa.length === 1 && salvarEtapa[0].corpo.etapa === 'cliente' && salvarEtapa[0].corpo.dados.nome === 'CARGILL S.A.' && salvarEtapa[0].corpo.dados.cnpj === '11111111000191', 'regra: Avancar chama salvar-etapa etapa cliente {nome,cnpj}');
+    ok(salvos.some(x => x.acao === 'tipos-veiculo'), 'regra: Avancar consulta tipos-veiculo (flag desligada no mock -> segue sem rec_veiculo)');
     ok(await page.evaluate(() => state.tela) === 'rec_cnh_qr', 'regra: segue para rec_cnh_qr');
     // resposta antiga fora de ordem nao sobrescreve a nova
     resposta = t => t === 'ABC' ? { clientes: [{ nome: 'ANTIGO ABC', cnpj: '1' }], atraso: 900 } : { clientes: [{ nome: 'NOVO ABCD', cnpj: '2' }], atraso: 50 };
@@ -121,8 +126,10 @@ const esperar = ms => new Promise(r => setTimeout(r, ms));
     // Outro campo (nao cliente) continua digitando pelo teclado virtual sem erro
     await page.evaluate(() => ir('exp_placa'));
     await page.click('.kb-input'); await page.waitForSelector('#teclado.aberto');
-    await tecla('A'); await tecla('1');
-    ok(await page.$eval('.kb-input', e => e.value) === 'A1', 'outro campo: teclado virtual segue funcionando');
+    // ALTERADO (decisao aprovada: mascara de placa): o campo de placa so aceita o formato
+    // AAA9X99 / AAA9999, entao 'A1' (digito na 2a posicao) e rejeitado por design; digita-se 'ABC1'.
+    await tecla('A'); await tecla('B'); await tecla('C'); await tecla('1');
+    ok(await page.$eval('.kb-input', e => e.value) === 'ABC1', 'outro campo: teclado virtual segue funcionando (placa ABC1)');
     ok(erros.length === 0, 'sem erros de pagina: ' + erros.join('|'));
 
     await browser.close(); srv.close();

@@ -201,8 +201,32 @@ try {
     @unlink($logCgi);
 
     // arquivo da pagina nao altera nada alem do pedido (git)
-    $alterados = (string) shell_exec('git -C ' . escapeshellarg($raiz) . ' status --porcelain -- util/Auth.php public/totem/assets app/Dao/TotemDao.php');
-    afirmar('escopo F0: Util\Auth, assets do totem, TotemDao NAO foram alterados', trim($alterados) === '');
+    // Atualizado (autorizado pelo usuario): public/totem/assets/app.js deixou de ser protegido,
+    // pois evolui por demandas posteriores a F0 (ex.: tipo de veiculo/carreta) e a guarda ja nao
+    // representava a realidade. F0 so tocou public/totem/index.php; continuam PROTEGIDOS contra
+    // alteracao: util/Auth.php, app/Dao/TotemDao.php e os DEMAIS assets do totem (app.css,
+    // impressao.js etc.). So app.js e excluido por pathspec; qualquer outro arquivo novo ou
+    // alterado em public/totem/assets continua reprovando.
+    // shell_exec devolve NULL tanto em erro quanto em saida vazia; por isso usa-se exec() com
+    // codigo de retorno (rc 0 = o git rodou) para a guarda nao ser vacua.
+    $gitRodar = static function (string $args) use ($raiz): array {
+        $linhas = [];
+        $rc = 1;
+        exec('git -C ' . escapeshellarg($raiz) . ' ' . $args . ' 2>&1', $linhas, $rc);
+
+        return [$rc, trim(implode("
+", $linhas))];
+    };
+    [$rcEscopo, $saidaEscopo] = $gitRodar('status --porcelain -- util/Auth.php app/Dao/TotemDao.php public/totem/assets ":(exclude)public/totem/assets/app.js"');
+    afirmar('escopo F0: o git rodou (rc 0; a guarda nao e vacua)', $rcEscopo === 0);
+    afirmar('escopo F0: Util\Auth, TotemDao e assets do totem (exceto app.js) NAO foram alterados', $rcEscopo === 0 && $saidaEscopo === '');
+    // Controle: a exclusao e o unico motivo de app.js nao reprovar (sem ela, app.js alterado apareceria).
+    [, $saidaApp] = $gitRodar('status --porcelain -- public/totem/assets/app.js');
+    [, $saidaTodos] = $gitRodar('status --porcelain -- public/totem/assets');
+    afirmar('escopo F0: a exclusao remove app.js e nada alem dele da lista', !str_contains($saidaEscopo, 'app.js') && ($saidaApp === '' || str_contains($saidaTodos, 'app.js')));
+    // Auth.php e TotemDao.php nao podem divergir do HEAD (alem do status, compara o conteudo).
+    [$rcDiff, $saidaDiff] = $gitRodar('diff HEAD --stat -- util/Auth.php app/Dao/TotemDao.php');
+    afirmar('escopo F0: git diff HEAD de Auth.php e TotemDao.php vazio', $rcDiff === 0 && $saidaDiff === '');
 } catch (Throwable $e) {
     afirmar('execucao sem excecao inesperada (' . get_class($e) . ' em ' . basename($e->getFile()) . ':' . $e->getLine() . ')', false);
 } finally {

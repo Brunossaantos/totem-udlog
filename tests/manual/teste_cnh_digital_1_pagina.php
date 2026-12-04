@@ -28,7 +28,7 @@ final class QrOnlyAtendimentoDaoFake extends AtendimentoDao
     public function __construct() {}
     public function executarEmTransacao(callable $operacao): mixed { return $operacao(); }
     public function atualizarValidacaoCnhVioApiBr(int $id, string $tentativaId, string $nome, string $cpf, string $dataValidade): bool { ++$this->cnhGravacoes; return $tentativaId === 'tentativa-cnh'; }
-    public function atualizarValidacaoCrlvVioApiBr(int $id, string $tentativaId, string $placa, int $exercicio, string $uf, string $rntc, string $tipoVeiculo): bool { ++$this->crlvGravacoes; return $tentativaId === 'tentativa-crlv'; }
+    public function atualizarValidacaoCrlvVioApiBr(int $id, string $tentativaId, string $placa, int $exercicio, string $uf, string $rntc, string $tipoVeiculo, string $documento = 'crlv'): bool { ++$this->crlvGravacoes; return $tentativaId === 'tentativa-crlv'; }
 }
 
 $dao = new QrOnlyAtendimentoDaoFake();
@@ -37,7 +37,9 @@ $rn = new DocumentoRn($cacheIgnorado, $dao, null);
 $atendimentoCnh = ['id_atendimento' => 101, 'placa' => 'ABC1D23', 'cnh_tentativa_id' => 'tentativa-cnh', 'cnh_origem_validacao' => 'NAO_VALIDADO', 'cnh_status_revisao' => 'OK'];
 $atendimentoCrlv = ['id_atendimento' => 102, 'placa' => 'ABC1D23', 'crlv_tentativa_id' => 'tentativa-crlv', 'crlv_origem_validacao' => 'NAO_VALIDADO', 'crlv_status_revisao' => 'OK'];
 $cnhDados = ['Nome' => 'NOME SINTETICO', 'CPF' => '529.982.247-25', 'Validade' => '31/12/2035'];
-$crlvDados = ['Placa' => 'ABC1D23', 'Renavam' => '12345678901', 'Exercício' => 2030, 'UF' => 'SP', 'RNTRC' => '12345678', 'Tipo' => 'CAMINHAO'];
+// ALTERADO (decisao aprovada: exercicio do CRLV validado): exercicio futuro (2030) agora e SEMPRE barrado; usa-se o ano corrente
+// (a asserção de 'Exercicio ausente permanece fail-closed' e as demais regras do teste nao mudam)
+$crlvDados = ['Placa' => 'ABC1D23', 'Renavam' => '12345678901', 'Exercício' => (int) date('Y'), 'UF' => 'SP', 'RNTRC' => '12345678', 'Tipo' => 'CAMINHAO'];
 function qrResultado(array $dados, array $compare = []): array { return ['estado_leitura' => 'completed', 'qr_type' => 'vio', 'dados_leitura' => $dados, 'comparacao' => $compare]; }
 
 foreach ([

@@ -65,7 +65,9 @@ afirmar('sql/schema.sql nao cria mais tb_fila_envio', !preg_match('/CREATE\s+TAB
 afirmar('classe FilaEnvioDao nao e carregavel', !class_exists('App\\Dao\\FilaEnvioDao'));
 afirmar('TalentRn::registrarFalhaParaReenvio nao existe', !method_exists(TalentRn::class, 'registrarFalhaParaReenvio'));
 $params = array_map(fn ($p) => $p->getName(), (new ReflectionMethod(TalentRn::class, '__construct'))->getParameters());
-afirmar('construtor de TalentRn: talentClient, atendimentoDao, caminhoBase, leitorAnexoOrdemColeta', $params === ['talentClient', 'atendimentoDao', 'caminhoBase', 'leitorAnexoOrdemColeta']);
+// ALTERADO (decisao aprovada: pesagem/pernoite no Talent): o construtor ganhou o 5o parametro opcional consultaPesagem (closure);
+// os 4 originais mantem nome e ordem, e a remocao da fila de reenvio segue provada pelas demais asserções
+afirmar('construtor de TalentRn: talentClient, atendimentoDao, caminhoBase, leitorAnexoOrdemColeta (+ consultaPesagem opcional)', $params === ['talentClient', 'atendimentoDao', 'caminhoBase', 'leitorAnexoOrdemColeta', 'consultaPesagem']);
 
 $mTexto = new ReflectionMethod(\App\Controller\AtendimentoController::class, 'textoFalhaCheckin');
 $mTexto->setAccessible(true);

@@ -98,7 +98,8 @@ try {
             afirmar("[{$tipo}] entrada invalida #{$i} recusada 422 sem gravar", $r['http'] === 422 && ($r['corpo']['sucesso'] ?? null) === false && $linha($id)['ajudante_cpf'] === CPF_RECUSADO);
         }
         $r = $ajudante($id, 'NOVO AJUDANTE', '123');
-        afirmar("[{$tipo}] mensagem 422 do ajudante atualizada", ($r['corpo']['erro'] ?? '') === 'Dados do ajudante invalidos: informe o nome completo e o CPF com 11 digitos');
+        // ALTERADO (decisao aprovada: nome com ate 60 caracteres): a mensagem 422 passou a citar o limite de 60
+        afirmar("[{$tipo}] mensagem 422 do ajudante atualizada", ($r['corpo']['erro'] ?? '') === 'Dados do ajudante invalidos: informe o nome completo (ate 60 caracteres) e o CPF com 11 digitos');
 
         // 2b) CPF com DV invalido mas 11 digitos e ACEITO (sem pontuacao e com pontuacao, normalizado)
         $r = $ajudante($id, 'DV INVALIDO', '11111111111');

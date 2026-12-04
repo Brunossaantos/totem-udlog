@@ -145,7 +145,8 @@ $atendimentoDao->atualizarValidacaoCnh($idAtendimento, 'MARIA OLIVEIRA', '111444
 
 // Preenchimento manual do CRLV via subprocesso real (exercita
 // DocumentoController::preencherManual, allowlist rec_aguarde_documentos)
-$rManual = rodarSubprocesso(__DIR__ . '/_caso_preencher_manual.php', [$idTotem, $idAtendimento, 'crlv', 'FFF4444', '2025']);
+// ALTERADO (decisao aprovada: exercicio do CRLV validado): exercicio 2025 fixo e reprovado por vencido a partir de 2026; usa o ano corrente
+$rManual = rodarSubprocesso(__DIR__ . '/_caso_preencher_manual.php', [$idTotem, $idAtendimento, 'crlv', 'FFF4444', date('Y')]);
 afirmar('Preenchimento manual do CRLV aceito em rec_aguarde_documentos', str_contains($rManual['saida'], '"origem":"MANUAL"'));
 
 // Confirma que a CNH (ja aprovada via VIO) NAO foi tocada pelo

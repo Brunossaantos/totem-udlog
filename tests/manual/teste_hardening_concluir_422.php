@@ -122,13 +122,20 @@ try {
             ['rota' => 'atendimento.concluir', 'totem' => $idTotem, 'entrada' => ['id_atendimento' => $at['id']], 'opcoes' => $ligada],
             ['rota' => 'atendimento.concluir', 'totem' => $idTotem, 'entrada' => ['id_atendimento' => $at['id']], 'opcoes' => $ligada],
         ]);
-        $corpoEsperado = ['proxima_tela' => 'rec_cnh', 'etapa' => 'rec_cnh', 'cliente_estado' => 'IDENTIFICADO', 'cliente_motivo' => null];
-        $ok = $res[0]['http'] === 200 && $res[1]['http'] === 200 && $res[0]['corpo']['dados'] === $corpoEsperado && $res[1]['corpo']['dados'] === $corpoEsperado;
+        // ALTERADO (pacote tipo-veiculo/carreta): IDENTIFICADO agora devolve, de forma ADITIVA, cliente_nome e cliente_cnpj
+        // (rec_veiculo os exibe). Comparam-se os 4 campos originais exatamente e os 2 novos contra o gravado em tb_atendimento.
         $reg = hdAtendimento($pdo, $at['id']);
+        $corpoEsperado = ['proxima_tela' => 'rec_cnh', 'etapa' => 'rec_cnh', 'cliente_estado' => 'IDENTIFICADO', 'cliente_motivo' => null];
+        $semNovos = static function (array $d): array { unset($d['cliente_nome'], $d['cliente_cnpj']); return $d; };
+        $ok = $res[0]['http'] === 200 && $res[1]['http'] === 200
+            && $semNovos((array) $res[0]['corpo']['dados']) === $corpoEsperado && $semNovos((array) $res[1]['corpo']['dados']) === $corpoEsperado
+            && $res[0]['corpo']['dados'] === $res[1]['corpo']['dados']
+            && ($res[0]['corpo']['dados']['cliente_cnpj'] ?? null) === $reg['cliente_cnpj'] && ($res[0]['corpo']['dados']['cliente_nome'] ?? null) === $reg['cliente_nome'];
         hdAfirmar("R4 rodada {$rodada}: 2 concluir simultaneos = 2x sucesso com o MESMO corpo; etapa e cliente gravados uma vez", $ok && $reg['etapa_atual'] === 'rec_cnh' && $reg['cliente_cnpj'] === $cnpjA);
     }
     $r = $concluir($at, $ligada);
-    hdAfirmar('R4b: chamada sequencial posterior (etapa ja avancada) = 200 idempotente, mesmo corpo', $r['http'] === 200 && $r['corpo']['dados'] === ['proxima_tela' => 'rec_cnh', 'etapa' => 'rec_cnh', 'cliente_estado' => 'IDENTIFICADO', 'cliente_motivo' => null]);
+    hdAfirmar('R4b: chamada sequencial posterior (etapa ja avancada) = 200 idempotente, mesmo corpo', $r['http'] === 200 && (function (array $d): array { unset($d['cliente_nome'], $d['cliente_cnpj']); return $d; })((array) $r['corpo']['dados']) === ['proxima_tela' => 'rec_cnh', 'etapa' => 'rec_cnh', 'cliente_estado' => 'IDENTIFICADO', 'cliente_motivo' => null]);
+    // (R4b: mesma alteracao aditiva de cliente_nome/cnpj descrita acima)
 
     // clique duplo com pendentes: os dois recebem 422 (nenhum efeito)
     $at = hdCriarAtendimento($amb, $idTotem);

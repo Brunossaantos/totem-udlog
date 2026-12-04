@@ -464,7 +464,9 @@ async function exercitarConfirmacao(page) {
             document.getElementById('confPlaca').value = ''; document.getElementById(idLeit).value = '';
             chamadas.length = 0;
             await confirmarDados();
-            r[k + 'Todos'] = { ...caixaInfo(), n: document.querySelectorAll('.campo-invalido').length, esperado: camposObrigatoriosConfirma().length, chamadas: chamadas.length };
+            r[k + 'Todos'] = { ...caixaInfo(), n: document.querySelectorAll('.campo-invalido').length, // ALTERADO (pacote carreta): confTipoVeiculoId e obrigatorio so quando o select existe no DOM
+            // (flag ligada e id_tipo_veiculo definido); aqui nao existe, entao so os 7 campos sempre presentes contam.
+            esperado: camposObrigatoriosConfirma().filter(c => document.getElementById(c.id)).length, chamadas: chamadas.length };
             fecharModal();
             state.dados = cheios; montarConfirma();
             destinos.length = 0; chamadas.length = 0;
@@ -510,7 +512,8 @@ async function exercitarConfirmacaoLayout(page, tipo, variante) {
         r.cortados = campos.filter(e => !semCorte(e)).map(e => e.id);
         r.overflowX = tela.scrollWidth > tela.clientWidth || document.documentElement.scrollWidth > innerWidth;
         const mot = document.getElementById('confMotorista'), cli = document.getElementById(k === 'exp' ? 'confOc' : 'confCliente');
-        r.motTag = mot.tagName; r.motH = mot.offsetHeight; r.motLinhas = linhas(mot); r.motValor = mot.value.length === 150 && mot.value === state.dados.motorista_nome;
+        r.motTag = mot.tagName; r.motH = mot.offsetHeight; r.motLinhas = linhas(mot); // ALTERADO (decisao aprovada: nome com ate 60 caracteres): a tela corta o nome do motorista em 60; o dado de entrada continua com 150 para provar o corte
+        r.motValor = mot.value.length === 60 && mot.value === state.dados.motorista_nome.slice(0, 60);
         r.cliTag = cli.tagName; r.cliH = cli.offsetHeight; r.cliLinhas = linhas(cli); r.cliRo = cli.readOnly;
         r.ro = ['confPlaca', k === 'exp' ? 'confOc' : 'confCliente'].map(id => document.getElementById(id).hasAttribute('readonly'));
         r.rotulosFor = [...document.querySelectorAll('.conf-rotulo')].every(l => l.htmlFor && document.getElementById(l.htmlFor));
@@ -533,8 +536,9 @@ async function exercitarConfirmacaoLayout(page, tipo, variante) {
         mot.focus();
         r.tecladoAberto = document.getElementById('teclado').classList.contains('aberto') && campoAtivo === mot;
         for (let i = 0; i < 120; i++) digitar(i % 7 === 6 ? ' ' : 'X');
-        r.hDepois = mot.offsetHeight; r.digitouSemCorte = semCorte(mot) && mot.value.length === 122;
-        for (let i = 0; i < 119; i++) apagar();
+        // ALTERADO (nome 60): o teclado virtual respeita o limite de 60; 'AB' + 120 teclas termina em 60 caracteres, sem corte
+        r.hDepois = mot.offsetHeight; r.digitouSemCorte = semCorte(mot) && mot.value.length === 60;
+        for (let i = 0; i < 58; i++) apagar();
         r.hVolta = mot.offsetHeight;
         fecharTeclado();
         // erro: borda 3px vermelha + texto Obrigatorio
@@ -550,10 +554,10 @@ async function exercitarConfirmacaoLayout(page, tipo, variante) {
         r.focoPrimeiro = document.activeElement === mot;
         fecharTeclado();
         // payload inalterado com nomes longos
-        mot.value = state.dados.motorista_nome; document.getElementById('confCrlvRntc').value = '123456789'; limparMarcasCamposObrigatorios();
+        mot.value = state.dados.motorista_nome.slice(0, 60); document.getElementById('confCrlvRntc').value = '123456789'; limparMarcasCamposObrigatorios();
         await confirmarDados();
         r.payload = corpos.length === 1 ? Object.keys(corpos[0].dados).sort().join(',') : 'n=' + corpos.length;
-        r.payloadNome = corpos.length === 1 && corpos[0].dados.motorista_nome === state.dados.motorista_nome;
+        r.payloadNome = corpos.length === 1 && corpos[0].dados.motorista_nome === state.dados.motorista_nome.slice(0, 60);
         r.payloadEtapa = corpos.length === 1 && corpos[0].etapa === 'confirmacao';
         window.api = orig.api;
         // restaura estado visual para captura
@@ -1277,7 +1281,8 @@ async function main() {
             const m = await exercitarModalReprovacao(page);
             const esperado = {
                 placa_divergente: 'A placa do documento é diferente da placa informada no atendimento.',
-                cnh_vencida: 'A CNH está vencida.',
+                // ALTERADO (decisao aprovada: tolerancia de CNH de 30 dias, art. 162 V do CTB): a mensagem do motivo cnh_vencida mudou
+                cnh_vencida: 'A CNH está vencida há mais de 30 dias. De acordo com o art. 162, inciso V, do Código de Trânsito Brasileiro (CTB), só é permitido circular com a CNH vencida por até 30 dias.',
                 documento_ilegivel: 'Não foi possível ler os dados do documento.',
                 dados_invalidos: 'Os dados lidos do documento estão incompletos ou inválidos.',
             };
@@ -1301,7 +1306,7 @@ async function main() {
                 ok(cf[k + 'Foco'], `${viewport.width}: ${k} Voltar e preencher fecha e foca o primeiro campo vazio`);
                 const t = cf[k + 'Todos'];
                 const rotAtend = k === 'exp' ? 'Placa, Ordem de coleta' : 'Placa, Cliente';
-                ok(t.aberto && t.chamadas === 0 && t.n === t.esperado && t.dentro && t.texto.indexOf('Preencha os campos obrigatórios: Motorista') === 0 && t.texto.indexOf('RNTRC') > 0 && t.texto.endsWith(`Faltam dados do atendimento: ${rotAtend}. Procure o atendente na portaria.`), `${viewport.width}: ${k} todos vazios (espacos) listados no mesmo modal, sem overflow`);
+                ok(t.aberto && t.chamadas === 0 && t.n === t.esperado && t.n === 7 && t.dentro && t.texto.indexOf('Preencha os campos obrigatórios: Motorista') === 0 && t.texto.indexOf('RNTRC') > 0 && t.texto.endsWith(`Faltam dados do atendimento: ${rotAtend}. Procure o atendente na portaria.`), `${viewport.width}: ${k} todos vazios (espacos) listados no mesmo modal, sem overflow`);
                 ok(t.botoes.map(b => b.t).join('|') === 'Voltar e preencher|Cancelar atendimento' && t.botoes.every(b => b.h >= 88), `${viewport.width}: ${k} modal misto com Voltar e preencher + Cancelar, >= 88px`);
                 ok(cf[k + 'Leitura'].every(l => l.ro && !l.kb && !l.req && !l.marca && l.fonte >= 15 && l.fundo === 'rgb(242, 242, 242)' && l.cor === 'rgb(58, 58, 58)'), `${viewport.width}: ${k} placa/${k === 'exp' ? 'ordem' : 'cliente'} somente leitura, sem teclado, sem marca de obrigatorio, legiveis`);
                 ok(cf[k + 'Leitura'][0].valor === 'ABC1D23' && cf[k + 'EditaveisSemLeitura'], `${viewport.width}: ${k} leitura mostra valor do atendimento e nao e campo editavel validado`);
@@ -1326,10 +1331,12 @@ async function main() {
                 ok(L.cartoes === 3 && L.titulos === 'Motorista|Veículo|Atendimento', `${tg} tem 3 cartoes (${L.cartoes}: ${L.titulos})`);
                 ok(L.fontes.every(f => f >= 26) && L.rotuloFonte >= 18, `${tg} valores >= 26px (min ${Math.min(...L.fontes)}) e rotulos >= 18px`);
                 ok(L.semCorte && !L.overflowX, `${tg} sem corte nem overflow horizontal ${L.cortados.join(',')}`);
-                ok(L.motTag === 'TEXTAREA' && L.motValor && L.motLinhas >= 2 && L.motLinhas <= 5 && L.cliTag === (tipoC === 'recebimento' ? 'TEXTAREA' : 'INPUT') && (tipoC === 'expedicao' || (L.cliLinhas >= 2 && L.cliLinhas <= 5)), `${tg} nome 150 em ${L.motLinhas} linhas (h ${L.motH}px)${tipoC === 'recebimento' ? ', cliente 120 em ' + L.cliLinhas + ' linhas (h ' + L.cliH + 'px)' : ''}`);
+                ok(L.motTag === 'TEXTAREA' && L.motValor && L.motLinhas >= 2 && L.motLinhas <= 5 && L.cliTag === (tipoC === 'recebimento' ? 'TEXTAREA' : 'INPUT') && (tipoC === 'expedicao' || (L.cliLinhas >= 2 && L.cliLinhas <= 5)), `${tg} nome 150 (cortado em 60) em ${L.motLinhas} linhas (h ${L.motH}px)${tipoC === 'recebimento' ? ', cliente 120 em ' + L.cliLinhas + ' linhas (h ' + L.cliH + 'px)' : ''}`);
                 ok(L.ro.every(Boolean) && L.rotulosFor, `${tg} somente leitura com readonly e labels associados (for/id)`);
                 ok(L.btn.h >= 96 && L.btn.fonte >= 24 && L.btn.dentro && L.btn.fundo === 'rgb(1, 121, 173)' && L.btnNaoCobre, `${tg} Confirmar ${JSON.stringify(L.btn)} nao cobre ${L.btnNaoCobre}`);
-                ok(L.tecladoAberto && L.hDepois > L.hAntes && L.digitouSemCorte && L.hVolta < L.hDepois, `${tg} teclado virtual digita no textarea que cresce (${L.hAntes} -> ${L.hDepois}px) e encolhe ao apagar`);
+                // ALTERADO (nome 60): com 60 caracteres o textarea nao passa de 2 linhas (104px); deixa de ser possivel provar o crescimento,
+                // entao o teste passa a exigir limite de 60 respeitado, sem corte, altura nunca menor e nunca maior que o limite de 5 linhas.
+                ok(L.tecladoAberto && L.hDepois >= L.hAntes && L.digitouSemCorte && L.hVolta <= L.hDepois && L.hDepois <= 5 * 36 + 32, `${tg} teclado virtual digita no textarea respeitando o limite de 60 caracteres, sem corte (${L.hAntes} -> ${L.hDepois}px) e apagar nao quebra o layout (${L.hVolta}px)`);
                 ok(L.erro.length === 2 && L.erro.every(e => e.borda >= 3 && e.cor === 'rgb(163, 45, 45)' && e.txt === 'Obrigatório') && L.erroNaoEnviou && L.modal && L.focoPrimeiro, `${tg} erro com borda + "Obrigatório", modal e foco no primeiro campo invalido`);
                 ok(L.payload === 'cnh_validade,crlv_ano,crlv_rntc,crlv_tipo_veiculo,crlv_uf,motorista_cpf,motorista_nome' && L.payloadNome && L.payloadEtapa, `${tg} payload de salvar-etapa inalterado (7 campos)`);
                 console.log(`  confirma ${viewport.width}x${viewport.height} ${tipoC}/${variante}: valor ${Math.min(...L.fontes)}px, rotulo ${L.rotuloFonte}px, nome ${L.motH}px (${L.motLinhas} linhas)${tipoC === 'recebimento' ? ', cliente ' + L.cliH + 'px (' + L.cliLinhas + ' linhas)' : ''}, Confirmar ${L.btn.h}px, rolagem ${L.rolagem ? 'sim' : 'nao'} (${L.alturaConteudo}/${L.alturaTela})`);
@@ -1504,7 +1511,10 @@ async function main() {
             const placaRec = await page.evaluate(async () => {
                 const origApi = window.api, origErr = window.mostrarErroTela;
                 const chamadas = []; let erro = null;
-                window.api = async (arq, acao) => { chamadas.push(arq + ':' + acao); throw Object.assign(new Error('parar'), { status: 500 }); };
+                // ALTERADO (pacote carreta): iniciarRecebimento consulta 'tipos-veiculo' ANTES de 'iniciar'
+                // (decisao aprovada: tipo de veiculo/carreta). O mock responde flag desligada para esse
+                // pedido e continua falhando nos demais, preservando a verificacao do 'iniciar'.
+                window.api = async (arq, acao) => { chamadas.push(arq + ':' + acao); if (acao === 'tipos-veiculo') return { ativo: false, tipos: [] }; throw Object.assign(new Error('parar'), { status: 500 }); };
                 window.mostrarErroTela = (m) => { erro = m; };
                 const saida = {};
                 document.getElementById('tela').innerHTML = telaRecPlacaQtd();
@@ -1527,7 +1537,8 @@ async function main() {
             ok(placaRec.seis.n === 0 && placaRec.seis.erro === 'A placa deve ter 7 caracteres', `${W}: placa de 6 caracteres nao chama iniciar e mostra erro`);
             ok(placaRec.oito.n === 0 && placaRec.oito.erro === 'A placa deve ter 7 caracteres', `${W}: placa de 8 caracteres nao chama iniciar e mostra erro`);
             ok(placaRec.sete.n === 1, `${W}: placa de 7 caracteres chama iniciar`);
-            ok(placaRec.expMax === false, `${W}: campo de placa da Expedicao continua sem maxlength`);
+            // ALTERADO (decisao aprovada: mascara de placa): a Expedicao passou a ter maxlength=7 (ATTR_PLACA)
+            ok(placaRec.expMax === true, `${W}: campo de placa da Expedicao com maxlength=7 (mascara de placa aprovada)`);
             const cpfAj = await page.evaluate(async () => {
                 const origApi = window.api, origErr = window.mostrarErroTela;
                 const chamadas = []; let erro = null;
@@ -1571,9 +1582,9 @@ async function main() {
                 window.api = origApi; window.mostrarErroTela = origErr;
                 return S;
             });
-            ok(cpfAj.max === '11' && cpfAj.inputmode === 'numeric' && cpfAj.nomeMax === false && cpfAj.nomeInputmode === false, `${W}: CPF do ajudante com maxlength=11 e inputmode numerico; Nome completo inalterado`);
+            ok(cpfAj.max === '11' && cpfAj.inputmode === 'numeric' && cpfAj.nomeMax === true && cpfAj.nomeInputmode === false, `${W}: CPF do ajudante com maxlength=11 e inputmode numerico; Nome completo com maxlength=60 e sem inputmode (nome 60 aprovado)`);
             ok(cpfAj.teclado === '12345' && cpfAj.limite === '12345678901' && cpfAj.colado === '12345678901' && cpfAj.colado13 === '12345678901', `${W}: CPF so aceita digitos e no maximo 11 (teclado ${cpfAj.teclado}, limite ${cpfAj.limite}, colado ${cpfAj.colado}, ${cpfAj.colado13})`);
-            ok(cpfAj.nomeValor === 'AnaÇé ', `${W}: Nome completo do ajudante so aceita letras e espaco (${cpfAj.nomeValor})`);
+            ok(cpfAj.nomeValor === 'ANAÇÉ ', `${W}: Nome completo do ajudante so aceita letras e espaco (${cpfAj.nomeValor})`);
             ok(cpfAj.dez.n === 0 && cpfAj.dez.erro === 'O CPF deve ter 11 números' && cpfAj.vazio === 0, `${W}: CPF com 10 digitos ou vazio nao confirma, nao chama salvar-etapa e mostra a mensagem`);
             ok(cpfAj.onze.n === 1 && cpfAj.onze.acao === 'salvar-etapa' && cpfAj.onze.corpo === JSON.stringify({ id_atendimento: 7, etapa: 'ajudante', dados: { nome: 'MARIA SOUZA', cpf: '12345678901' } }) && cpfAj.onze.tipo === 'string', `${W}: CPF com 11 digitos confirma e envia cpf string de 11 digitos`);
             ok(cpfAj.corr === '52998224725' && cpfAj.corrLongo === '52998224725', `${W}: modo correcao normaliza o CPF pre-preenchido (${cpfAj.corr}, ${cpfAj.corrLongo})`);
@@ -1610,10 +1621,10 @@ async function main() {
                     fecharTeclado();
                     nome.value = 'Maria de Souza'; cpf.value = '12345678909';
                     const enviar = async (v) => { val.value = v; chamadas.length = 0; erro = null; await (pre === 'exp' ? expConfirmarCnhManual() : recConfirmarCnhManual()); await aguardar(); return { n: chamadas.filter(c => c.arq === 'documento.php').length, erro, corpo: chamadas[0] && JSON.stringify(chamadas[0].corpo) }; };
-                    S.ok = await enviar('20-08-2035');
-                    S.incompleta = await enviar('20-08-20');
-                    S.inexistente = await enviar('31-02-2030');
-                    S.mes13 = await enviar('10-13-2030');
+                    S.ok = await enviar('20/08/2035');
+                    S.incompleta = await enviar('20/08/20');
+                    S.inexistente = await enviar('31/02/2030');
+                    S.mes13 = await enviar('10/13/2030');
                     S.vazio = await enviar('');
                 }
                 iniciarApp();
@@ -1628,16 +1639,16 @@ async function main() {
                 cn.value = 'Fulano de Tal';
                 abrirTeclado(cc); cc.value = ''; for (const c of '12A.3-4 b5') digitar(c); C.cpfTec = cc.value;
                 cc.value = '11144477735';
-                abrirTeclado(cv); cv.value = ''; for (const c of '20x08-2035') digitar(c); C.dataTec = cv.value;
+                abrirTeclado(cv); cv.value = ''; for (const c of '20x08/2035') digitar(c); C.dataTec = cv.value;
                 fecharTeclado();
-                cv.value = '20-08-2035'; chamadas.length = 0; await confirmarDados(); await aguardar();
+                cv.value = '20/08/2035'; chamadas.length = 0; await confirmarDados(); await aguardar();
                 C.ok = { n: chamadas.filter(c => c.acao === 'salvar-etapa').length, dados: chamadas[0] && chamadas[0].corpo.dados };
                 state.dados.cnh_validade = '2035-08-20'; document.getElementById('tela').innerHTML = telaConfirma('expedição'); state.tela = 'exp_confirmacao';
                 const cv2 = document.getElementById('confCnhValidade');
                 const tenta = async (v) => { cv2.value = v; chamadas.length = 0; erro = null; await confirmarDados(); await aguardar(); return { n: chamadas.length, erro }; };
-                C.incompleta = await tenta('20-08'); C.inexistente = await tenta('31-02-2030');
+                C.incompleta = await tenta('20/08'); C.inexistente = await tenta('31/02/2030');
                 C.vazio = await tenta(''); C.vazioModal = !!document.getElementById('modalCaixa') && document.getElementById('modalCaixa').textContent.includes('CNH validade');
-                state.dados.cnh_validade = '20/08/2035'; document.getElementById('tela').innerHTML = telaConfirma('expedição');
+                state.dados.cnh_validade = '20-08-2035'; document.getElementById('tela').innerHTML = telaConfirma('expedição');
                 C.barra = document.getElementById('confCnhValidade').value;
                 state.dados.cnh_validade = 'texto livre'; document.getElementById('tela').innerHTML = telaConfirma('expedição');
                 C.livre = document.getElementById('confCnhValidade').value;
@@ -1647,22 +1658,22 @@ async function main() {
             });
             for (const pre of ['exp', 'rec']) {
                 const S = filtros[pre], tg = `${W}: manual CNH ${pre}`;
-                ok(S.rotulo === 'Validade (DD-MM-AAAA)' && S.valAttr.max === '10' && S.valAttr.im === 'numeric', `${tg} rotulo Validade (DD-MM-AAAA), maxlength 10 e inputmode numerico`);
-                ok(S.cpfAttr.max === '11' && S.cpfAttr.im === 'numeric' && S.nomeAttr.max === null && S.nomeAttr.im === null, `${tg} CPF maxlength 11/numerico; nome sem maxlength novo`);
-                ok(S.nomeTec === 'José dÁvilaSá ' && S.nomeColado === 'Çélia  Müller', `${tg} nome so letras e espaco, aceita acentos e ç (${S.nomeTec}|${S.nomeColado})`);
+                ok(S.rotulo === 'Validade CNH (DD/MM/AAAA)' && S.valAttr.max === '10' && S.valAttr.im === 'numeric', `${tg} rotulo Validade CNH (DD/MM/AAAA), maxlength 10 e inputmode numerico`);
+                ok(S.cpfAttr.max === '11' && S.cpfAttr.im === 'numeric' && S.nomeAttr.max === '60' && S.nomeAttr.im === null, `${tg} CPF maxlength 11/numerico; nome com maxlength 60 (nome 60 aprovado)`);
+                ok(S.nomeTec === 'JOSÉ DÁVILASÁ ' && S.nomeColado === 'ÇÉLIA  MÜLLER', `${tg} nome so letras e espaco, aceita acentos e ç (${S.nomeTec}|${S.nomeColado})`);
                 ok(S.cpfTec === '12345' && S.cpfColado === '12345678909', `${tg} CPF so digitos (${S.cpfTec}|${S.cpfColado})`);
-                ok(S.dataTec === '20-08-2035' && S.dataExtra === '20-08-2035' && S.dataLetras === '20' && S.dataColada === '20-08-2035', `${tg} data mascarada DD-MM-AAAA, no maximo 8 digitos, letras ignoradas (${S.dataTec}|${S.dataExtra}|${S.dataLetras})`);
-                ok(S.passos.join(',') === '2,20,20-0,20-08,20-08-2,20-08,20-0,20,2,,', `${tg} Apagar remove sem travar no hifen (${S.passos.join(',')})`);
+                ok(S.dataTec === '20/08/2035' && S.dataExtra === '20/08/2035' && S.dataLetras === '20' && S.dataColada === '20/08/2035', `${tg} data mascarada DD/MM/AAAA, no maximo 8 digitos, letras ignoradas (${S.dataTec}|${S.dataExtra}|${S.dataLetras})`);
+                ok(S.passos.join(',') === '2,20,20/0,20/08,20/08/2,20/08,20/0,20,2,,', `${tg} Apagar remove sem travar no hifen (${S.passos.join(',')})`);
                 ok(S.ok.n === 1 && S.ok.corpo === JSON.stringify({ id_atendimento: 7, tipo: 'cnh', nome: 'Maria de Souza', cpf: '12345678909', validade: '2035-08-20' }), `${tg} envia validade em AAAA-MM-DD (${S.ok.corpo})`);
-                ok(S.incompleta.n === 0 && S.incompleta.erro === 'Informe a validade no formato DD-MM-AAAA' && S.inexistente.n === 0 && S.inexistente.erro === 'Informe a validade no formato DD-MM-AAAA' && S.mes13.n === 0 && S.mes13.erro === 'Informe a validade no formato DD-MM-AAAA', `${tg} data incompleta/inexistente/mes 13 nao chama a API e mostra o erro`);
+                ok(S.incompleta.n === 0 && S.incompleta.erro === 'Informe a validade no formato DD/MM/AAAA' && S.inexistente.n === 0 && S.inexistente.erro === 'Informe a validade no formato DD/MM/AAAA' && S.mes13.n === 0 && S.mes13.erro === 'Informe a validade no formato DD/MM/AAAA', `${tg} data incompleta/inexistente/mes 13 nao chama a API e mostra o erro`);
                 ok(S.vazio.n === 0 && S.vazio.erro === 'Informe a validade da CNH', `${tg} validade vazia mantem a mensagem atual`);
             }
             const C = filtros.conf;
-            ok(C.nomeTag === 'TEXTAREA' && C.cpfAttr.max === '11' && C.cpfAttr.im === 'numeric' && C.valAttr.max === '10' && C.valAttr.im === 'numeric' && /DD-MM-AAAA/.test(C.rotulo), `${W}: confirmacao com atributos de CPF e data e rotulo DD-MM-AAAA`);
-            ok(C.cpfInicial === '11144477735' && C.valInicial === '20-08-2035' && C.barra === '20-08-2035' && C.livre === 'texto livre', `${W}: confirmacao exibe CPF so digitos e validade em DD-MM-AAAA (${C.cpfInicial}|${C.valInicial}|${C.barra}|${C.livre})`);
-            ok(C.nomeTec === 'Ana  Çá' && C.cpfTec === '12345' && C.dataTec === '20-08-2035', `${W}: confirmacao filtra nome, CPF e data (${C.nomeTec}|${C.cpfTec}|${C.dataTec})`);
+            ok(C.nomeTag === 'TEXTAREA' && C.cpfAttr.max === '11' && C.cpfAttr.im === 'numeric' && C.valAttr.max === '10' && C.valAttr.im === 'numeric' && /DD\/MM\/AAAA/.test(C.rotulo), `${W}: confirmacao com atributos de CPF e data e rotulo DD/MM/AAAA`);
+            ok(C.cpfInicial === '11144477735' && C.valInicial === '20/08/2035' && C.barra === '20/08/2035' && C.livre === 'texto livre', `${W}: confirmacao exibe CPF so digitos e validade em DD/MM/AAAA (${C.cpfInicial}|${C.valInicial}|${C.barra}|${C.livre})`);
+            ok(C.nomeTec === 'Ana  Çá' && C.cpfTec === '12345' && C.dataTec === '20/08/2035', `${W}: confirmacao filtra nome, CPF e data (${C.nomeTec}|${C.cpfTec}|${C.dataTec})`);
             ok(C.ok.n === 1 && C.ok.dados.cnh_validade === '2035-08-20' && C.ok.dados.motorista_cpf === '11144477735' && C.ok.dados.motorista_nome === 'Fulano de Tal', `${W}: confirmacao reenvia validade 2035-08-20 (round-trip)`);
-            ok(C.incompleta.n === 0 && C.incompleta.erro === 'Informe a validade no formato DD-MM-AAAA' && C.inexistente.n === 0 && C.inexistente.erro === 'Informe a validade no formato DD-MM-AAAA', `${W}: confirmacao com data incompleta/inexistente nao chama a API`);
+            ok(C.incompleta.n === 0 && C.incompleta.erro === 'Informe a validade no formato DD/MM/AAAA' && C.inexistente.n === 0 && C.inexistente.erro === 'Informe a validade no formato DD/MM/AAAA', `${W}: confirmacao com data incompleta/inexistente nao chama a API`);
             ok(C.vazio.n === 0 && C.vazio.erro === null && C.vazioModal, `${W}: confirmacao com validade vazia mantem o modal de obrigatorios`);
             // feedback visual ao toque (:active, cor solida) e nenhum :hover no bloco novo
             await page.evaluate(() => { document.getElementById('tela').innerHTML = telaPlacaExpedicao(); abrirTeclado(document.getElementById('inputPlaca')); });
@@ -1711,7 +1722,8 @@ async function main() {
     const fonte = fs.readFileSync(APPJS, 'utf8');
     const semComentarios = fonte.replace(/^\s*\/\/.*$/gm, '');
     ok(fonte.includes('Lendo documento... trazendo os dados.') && !semComentarios.includes('QR lido. Enviando'), 'texto de progresso novo presente e antigo removido');
-    ok(['Escanear novamente', 'Preencher manualmente', 'A CNH está vencida.', 'Não foi possível ler os dados do documento.', 'Não é possível continuar', 'Voltar e preencher', 'Preencha os campos obrigatórios:', 'Faltam dados do atendimento:', 'Procure o atendente na portaria.'].every(t => fonte.includes(t)), 'strings do modal presentes em UTF-8');
+    // ALTERADO (tolerancia de CNH aprovada): a string do motivo cnh_vencida agora cita os 30 dias
+    ok(['Escanear novamente', 'Preencher manualmente', 'A CNH está vencida há mais de 30 dias.', 'Não foi possível ler os dados do documento.', 'Não é possível continuar', 'Voltar e preencher', 'Preencha os campos obrigatórios:', 'Faltam dados do atendimento:', 'Procure o atendente na portaria.'].every(t => fonte.includes(t)), 'strings do modal presentes em UTF-8');
     ok(!/rntrc_ausente|não possui RNTRC/i.test(fonte), 'app.js sem motivo/mensagem rntrc_ausente');
     const fonteImpr = fs.readFileSync(IMPRJS, 'utf8');
     ok(['Imprimindo etiqueta do motorista...', 'Imprimindo etiqueta do ajudante...', 'Retire as duas etiquetas.', 'A etiqueta do ajudante ainda não foi impressa.', 'Não foi possível imprimir a etiqueta do ajudante. Chame o atendimento.'].every(t => fonteImpr.includes(t)) && !/Ã[\u0080-¿]|â€|�/.test(fonteImpr), 'impressao.js com textos novos em UTF-8 e sem mojibake');

@@ -1,5 +1,9 @@
 <?php
 
+// ALTERADO (decisao aprovada: exercicio do CRLV validado, CRLV_VALIDA_EXERCICIO): os casos de CRLV VALIDO usavam
+// exercicio 2025 fixo, que a partir de 2026 e reprovado por vencido; agora usam o ano corrente (date('Y')). Os cenarios
+// de tipo invalido (array/bool) seguem inalterados. Regras testadas (RNTRC/Tipo opcionais etc.) nao mudaram.
+
 /**
  * Teste manual (mesmo padrao hermetico de tests/manual/teste_vio_api_br_cas_e_cache.php,
  * banco `qa_`-prefixado descartavel via tests/manual/qa_db_bootstrap.php) —
@@ -94,7 +98,7 @@ try {
     function resultadoCrlvBaseRegras(array $overrides = [], array $dadosLeituraOverrides = []): array
     {
         $dadosLeitura = array_replace([
-            'Placa' => 'ABC1234', 'Exercício' => 2025, 'UF' => 'SP',
+            'Placa' => 'ABC1234', 'Exercício' => (int) date('Y'), 'UF' => 'SP',
             'RNTRC' => '12345678', 'Tipo' => 'CAMINHAO', 'Renavam' => '98765432100',
         ], $dadosLeituraOverrides);
 
@@ -259,7 +263,7 @@ try {
 
     $atendimentoRn->salvarDadosMotorista((int) $at10['id_atendimento'], [
         'motorista_nome' => '', 'motorista_cpf' => '', 'cnh_validade' => '',
-        'crlv_ano' => '2025', 'placa' => 'REB0010', 'crlv_uf' => 'SP',
+        'crlv_ano' => (string) date('Y'), 'placa' => 'REB0010', 'crlv_uf' => 'SP',
         'crlv_rntc' => '99999999', // diferente do snapshot (12345678)
         'crlv_tipo_veiculo' => 'CAMINHAO',
     ]);
@@ -277,7 +281,7 @@ try {
     $documentoRn->avaliarResultadoVioApiBrCrlv($at11, resultadoCrlvBaseRegras([], ['Placa' => 'MAN0011']));
     $atendimentoRn->salvarDadosMotorista((int) $at11['id_atendimento'], [
         'motorista_nome' => '', 'motorista_cpf' => '', 'cnh_validade' => '',
-        'crlv_ano' => '2025', 'placa' => 'MAN0011', 'crlv_uf' => 'SP',
+        'crlv_ano' => (string) date('Y'), 'placa' => 'MAN0011', 'crlv_uf' => 'SP',
         'crlv_rntc' => '12345678', 'crlv_tipo_veiculo' => 'CAMINHAO', // identico ao snapshot
     ]);
     $at11Depois = $atendimentoDao->buscarPorId((int) $at11['id_atendimento']);
@@ -438,7 +442,7 @@ try {
     $at17 = novoAtendimentoCrlv($pdo, $atendimentoDao, $idTotem, 'RNT0017');
     $fp17 = bin2hex(random_bytes(32));
     $at17 = prepararEnvioCrlv($pdo, $atendimentoDao, (int) $at17['id_atendimento'], $fp17);
-    $dadosSemChaveRntc = ['Placa' => 'RNT0017', 'Exercício' => 2025, 'UF' => 'SP', 'Tipo' => 'CAMINHAO', 'Renavam' => '98765432100'];
+    $dadosSemChaveRntc = ['Placa' => 'RNT0017', 'Exercício' => (int) date('Y'), 'UF' => 'SP', 'Tipo' => 'CAMINHAO', 'Renavam' => '98765432100'];
     // Confirma a premissa do cenario (chave literalmente ausente, nao null).
     afirmar('Cenario 17 (premissa): fixture nao contem a chave RNTRC de forma alguma', !array_key_exists('RNTRC', $dadosSemChaveRntc));
     $r17 = $documentoRn->avaliarResultadoVioApiBrCrlv($at17, resultadoCrlvComDadosLeituraExplicitos($dadosSemChaveRntc));
@@ -596,7 +600,7 @@ try {
     // avaliarCrlv() usada pelo automatico, ver preencherManualCrlv():311).
     // ------------------------------------------------------------
     $at29 = novoAtendimentoCrlv($pdo, $atendimentoDao, $idTotem, 'MAN0029');
-    $r29 = $documentoRn->preencherManualCrlv($at29, 'MAN0029', 2025, 'SP', '', 'CAMINHAO');
+    $r29 = $documentoRn->preencherManualCrlv($at29, 'MAN0029', (int) date('Y'), 'SP', '', 'CAMINHAO');
     afirmar('Cenario 29: preenchimento MANUAL com RNTC vazio aprova (RNTRC opcional)', $r29['pode_avancar'] === true && $r29['origem'] === 'MANUAL');
     afirmar('Cenario 29: crlv_rntc NULL persistido no manual sem RNTRC', $atendimentoDao->buscarPorId((int) $at29['id_atendimento'])['crlv_rntc'] === null);
 
@@ -605,14 +609,14 @@ try {
     // bloqueado.
     // ------------------------------------------------------------
     $at30 = novoAtendimentoCrlv($pdo, $atendimentoDao, $idTotem, 'MAN0030');
-    $r30 = $documentoRn->preencherManualCrlv($at30, 'MAN0030', 2025, 'SP', 'xxxxx', 'CAMINHAO');
+    $r30 = $documentoRn->preencherManualCrlv($at30, 'MAN0030', (int) date('Y'), 'SP', 'xxxxx', 'CAMINHAO');
     afirmar('Cenario 30: preenchimento MANUAL com RNTC placeholder e bloqueado', $r30['pode_avancar'] === false);
 
     // ------------------------------------------------------------
     // Cenario 31 -- Preenchimento MANUAL com RNTC valido -> permitido.
     // ------------------------------------------------------------
     $at31 = novoAtendimentoCrlv($pdo, $atendimentoDao, $idTotem, 'MAN0031');
-    $r31 = $documentoRn->preencherManualCrlv($at31, 'MAN0031', 2025, 'SP', '99001122', 'CAMINHAO');
+    $r31 = $documentoRn->preencherManualCrlv($at31, 'MAN0031', (int) date('Y'), 'SP', '99001122', 'CAMINHAO');
     afirmar('Cenario 31: preenchimento MANUAL com RNTC valido e permitido', $r31['pode_avancar'] === true);
     afirmar('Cenario 31: status_revisao vira PENDENTE_REVISAO (origem MANUAL, nunca OK direto)', $r31['status_revisao'] === 'PENDENTE_REVISAO');
     $at31Depois = $atendimentoDao->buscarPorId((int) $at31['id_atendimento']);
@@ -701,7 +705,7 @@ try {
     // ------------------------------------------------------------
     $dadosConfirmacao = static fn (array $o = []): array => array_replace([
         'motorista_nome' => 'MOTORISTA QA', 'motorista_cpf' => '529.982.247-25', 'cnh_validade' => '2030-01-01',
-        'crlv_ano' => '2025', 'crlv_uf' => 'SP', 'crlv_rntc' => '87654321', 'crlv_tipo_veiculo' => 'CAMINHAO',
+        'crlv_ano' => (string) date('Y'), 'crlv_uf' => 'SP', 'crlv_rntc' => '87654321', 'crlv_tipo_veiculo' => 'CAMINHAO',
     ], $o);
 
     $at35 = novoAtendimentoCrlv($pdo, $atendimentoDao, $idTotem, 'RNT0035');
