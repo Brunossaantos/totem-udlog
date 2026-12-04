@@ -31,6 +31,7 @@ const imprState = {
     mensagemErro: '',
     mensagemIndeterminado: '',
     mensagemApi: '', // motivo (texto puro, nao confiavel) devolvido pela Talent no erro do finalizar
+    mensagemValidacao: '',
     resultadoFinalizar: null, // { nrRegAcesso, motoristaNome }
     etiqueta: null,
     retornoSemProcessar: false, // true ao voltar da correcao do ajudante: reexibe erro_finalizar sem chamar finalizar
@@ -110,6 +111,7 @@ async function processarImpressao() {
         mensagemErro: '',
         mensagemIndeterminado: '',
         mensagemApi: '',
+        mensagemValidacao: '',
         resultadoFinalizar: null,
         etiqueta: null,
     });
@@ -134,6 +136,7 @@ async function imprFinalizar() {
             imprState.guiche = true;
             imprState.mensagemErro = '';
             imprState.mensagemApi = '';
+            imprState.mensagemValidacao = '';
             imprState.tela = 'guiche_portaria';
             imprRender();
             return;
@@ -144,6 +147,7 @@ async function imprFinalizar() {
         // sucesso, nunca trava a tela.
         imprState.mensagemErro = imprMensagemAmigavel('finalizar', e);
         imprState.mensagemApi = imprMensagemApiDe(e);
+        imprState.mensagemValidacao = imprState.mensagemApi ? '' : imprMensagemValidacaoDe(e);
         imprState.tela = 'erro_finalizar';
         imprRender();
     }
@@ -156,6 +160,12 @@ function imprMensagemApiDe(erro) {
     const m = d && typeof d === 'object' ? d.mensagem_api : null;
     if (typeof m !== 'string') return '';
     return m.trim().slice(0, 300);
+}
+
+function imprMensagemValidacaoDe(erro) {
+    if (!erro || erro.status !== 422 || typeof erro.message !== 'string') return '';
+    const m = erro.message.trim().slice(0, 300);
+    return m === 'Erro desconhecido' ? '' : m;
 }
 
 // -------------------- comunicacao: backend PHP (token do TOTEM) --------------------
@@ -440,7 +450,7 @@ function imprRender() {
         const barra = document.getElementById('barraCancelar');
         if (barra) barra.style.display = 'none';
     }
-    if (imprState.tela === 'erro_finalizar') imprPreencherMotivoApi();
+    if (imprState.tela === 'erro_finalizar') { imprPreencherMotivoApi(); imprPreencherMensagemValidacao(); }
     // Nos estados que aguardam o atendente (sem papel / erro com "Tentar
     // novamente") a inatividade fica suspensa: fecha aviso aberto e rearma.
     if (imprInatividadeSuspensa() && idleEstado === 'aviso') {
@@ -524,7 +534,10 @@ function imprTelaGuichePortaria() {
 function imprTelaErroFinalizar() {
     // Com motivo da Talent: SO o bloco do motivo (o texto vai por textContent em
     // imprPreencherMotivoApi) + orientacao fixa; sem a frase generica.
-    const cabecalho = imprState.mensagemApi
+    const cabecalho = imprState.mensagemValidacao
+        ? `<div class="titulo" id="imprMensagemValidacao" role="alert"></div>
+        <div class="subtitulo">Procure o atendente na Portaria.</div>`
+        : imprState.mensagemApi
         ? `<div class="titulo">Motivo informado pelo sistema:</div>
         <div class="impr-motivo-api" id="imprMotivoApi" role="alert"></div>
         <div class="subtitulo">Chame o atendimento.</div>`
@@ -553,6 +566,11 @@ function imprCorrigirAjudante() {
     if (state.tipo !== 'expedicao' && state.tipo !== 'recebimento') return;
     state.ajudanteCorrecao = true;
     ir(state.tipo === 'expedicao' ? 'exp_ajudante' : 'rec_ajudante');
+}
+
+function imprPreencherMensagemValidacao() {
+    const el = document.getElementById('imprMensagemValidacao');
+    if (el) el.textContent = imprState.mensagemValidacao;
 }
 
 function imprPreencherMotivoApi() {

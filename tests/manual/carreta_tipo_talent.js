@@ -396,7 +396,7 @@ const continuar = async (pg) => { await pg.evaluate(() => document.getElementByI
     // Sem comentarios novos e sintaxe
     const { execFileSync } = require('child_process');
     let diff = '';
-    try { diff = execFileSync('git', ['diff', 'HEAD', '-U0', '--', 'public/totem/assets/app.js'], { cwd: RAIZ, encoding: 'utf8', maxBuffer: 1 << 26 }); } catch (e) { diff = ''; }
+    try { diff = execFileSync('git', ['diff', 'de5d52f', '-U0', '--', 'public/totem/assets/app.js'], { cwd: RAIZ, encoding: 'utf8', maxBuffer: 1 << 26 }); } catch (e) { diff = ''; }
     const novas = diff.split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).map((l) => l.slice(1));
     const comentarios = novas.filter((l) => /^\s*\/\//.test(l) || /\/\*/.test(l) || /(^|[^:'"\w])\/\/\s/.test(l) || /\s\/\/\S/.test(l.replace(/https?:\/\/\S+/g, '')));
     ok(diff !== '' && comentarios.length === 0, `app.js sem comentarios adicionados (${comentarios.slice(0, 3).join(' | ')})`);
