@@ -930,6 +930,19 @@ class AtendimentoController
             return;
         }
 
+        if (!$this->tipoTalentSelecionado($atendimento)) {
+            $faltaVeiculo = trim((string) ($atendimento['veiculo_tipo_talent'] ?? '')) === '';
+            $faltaReboque = (int) ($atendimento['exige_carreta'] ?? 0) === 1
+                && trim((string) ($atendimento['reboque_tipo_talent'] ?? '')) === '';
+            $alvo = match (true) {
+                $faltaVeiculo && $faltaReboque => 'o tipo do veiculo e da carreta',
+                $faltaReboque => 'o tipo da carreta',
+                default => 'o tipo do veiculo',
+            };
+            Resposta::erro('Selecione ' . $alvo . ' antes de concluir', 422);
+            return;
+        }
+
         if ($this->totemDao === null || $this->empresaDao === null) {
             Resposta::erro('Nao foi possivel processar o check-in agora', 500);
         }
