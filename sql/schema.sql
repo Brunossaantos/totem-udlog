@@ -52,6 +52,8 @@ CREATE TABLE tb_cliente (
     razao_social_normalizada VARCHAR(150) NULL,
     cnpj                     VARCHAR(20) NOT NULL UNIQUE,
     ativo                    TINYINT(1) NOT NULL DEFAULT 1,
+    exige_pesagem            TINYINT(1) NOT NULL DEFAULT 0,
+    tem_pernoite             TINYINT(1) NOT NULL DEFAULT 0,
     criado_em                DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_nome (nome),
     INDEX idx_cnpj (cnpj),
@@ -75,6 +77,24 @@ CREATE TABLE tb_lgpd_aceite (
     FOREIGN KEY (id_totem) REFERENCES tb_totem(id_totem),
     INDEX idx_lgpd_aceite_totem_status (id_totem, status),
     INDEX idx_lgpd_aceite_status_expira (status, expira_em)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Tipos de veiculo exibidos no select do totem. veiculo_tipo_talent/reboque_tipo_talent
+-- sao os textos enviados ao Talent (reboque NULL = sem carreta); qtd_placas 1 = veiculo,
+-- 2 = veiculo + carreta. tb_atendimento.id_tipo_veiculo referencia id logicamente, sem FOREIGN KEY.
+CREATE TABLE tb_tipo_veiculos (
+    id                  INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    tipo_veiculo        VARCHAR(50) NOT NULL COMMENT 'Nome exibido no select do totem',
+    veiculo_tipo_talent VARCHAR(30) NOT NULL COMMENT 'Texto enviado em veiculo.tipo',
+    reboque_tipo_talent VARCHAR(30) NULL DEFAULT NULL COMMENT 'Texto enviado em reboque.tipo; NULL = sem carreta',
+    qtd_placas          TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 = veiculo; 2 = veiculo + carreta',
+    ordem               SMALLINT NOT NULL DEFAULT 0 COMMENT 'Ordem no select',
+    status              TINYINT(1) NOT NULL DEFAULT 1 COMMENT '1 = ativo (aparece no totem); 0 = inativo',
+    login               VARCHAR(50) NULL DEFAULT NULL COMMENT 'Quem cadastrou/alterou',
+    criado_em           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    atualizado_em       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_tipo_veiculo (tipo_veiculo),
+    KEY idx_tipo_veiculo_status_ordem (status, ordem)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- Sessao de atendimento: funciona como state machine.
@@ -153,6 +173,34 @@ CREATE TABLE tb_atendimento (
     crlv_vio_api_enviado_em        DATETIME NULL,
     crlv_vio_api_fingerprint       CHAR(64) NULL,
     crlv_vio_api_fingerprint_versao TINYINT UNSIGNED NULL,
+
+    -- Tipo de veiculo escolhido (snapshot do cadastro de tb_tipo_veiculos) e, quando
+    -- exige_carreta = 1, os dados do CRLV da carreta (reboque), espelhando os campos crlv_*.
+    id_tipo_veiculo       INT UNSIGNED NULL,
+    tipo_veiculo_nome     VARCHAR(50) NULL,
+    veiculo_tipo_talent   VARCHAR(30) NULL,
+    reboque_tipo_talent   VARCHAR(30) NULL,
+    exige_carreta         TINYINT(1) NOT NULL DEFAULT 0,
+    placa_reboque         VARCHAR(8) NULL,
+    crlv_reboque_ano      SMALLINT NULL,
+    crlv_reboque_uf       VARCHAR(2) NULL,
+    crlv_reboque_rntc     VARCHAR(20) NULL,
+    crlv_reboque_tipo_veiculo VARCHAR(60) NULL,
+    crlv_reboque_origem_validacao ENUM('VIO_TRIAL','VIO_VALIDADO','MANUAL','NAO_VALIDADO','VIO_CACHE','VIO_API_BR') NOT NULL DEFAULT 'NAO_VALIDADO',
+    crlv_reboque_status_revisao   ENUM('OK','PENDENTE_REVISAO') NOT NULL DEFAULT 'OK',
+    crlv_reboque_validado_em      DATETIME NULL,
+    crlv_reboque_snapshot_placa      VARCHAR(8) NULL,
+    crlv_reboque_snapshot_exercicio  SMALLINT NULL,
+    crlv_reboque_snapshot_uf         VARCHAR(2) NULL,
+    crlv_reboque_snapshot_rntc         VARCHAR(20) NULL,
+    crlv_reboque_snapshot_tipo_veiculo VARCHAR(60) NULL,
+    crlv_reboque_status_processamento      ENUM('PENDENTE','PROCESSANDO','ENVIANDO','PROCESSANDO_LEITURA','PROCESSANDO_COMPARACAO','CONCLUIDO','ERRO','INDETERMINADO') NOT NULL DEFAULT 'PENDENTE',
+    crlv_reboque_processamento_iniciado_em DATETIME NULL,
+    crlv_reboque_tentativa_id              VARCHAR(32) NULL,
+    crlv_reboque_vio_api_id                VARCHAR(128) NULL,
+    crlv_reboque_vio_api_enviado_em        DATETIME NULL,
+    crlv_reboque_vio_api_fingerprint       CHAR(64) NULL,
+    crlv_reboque_vio_api_fingerprint_versao TINYINT UNSIGNED NULL,
 
     possui_ajudante   TINYINT(1) NOT NULL DEFAULT 0,
     ajudante_nome     VARCHAR(150) NULL,
@@ -349,7 +397,7 @@ CREATE TABLE tb_vio_api_cache_crlv (
 -- documento/atendimento. Ver sql/migrations/007_status_processamento_assincrono_vio.sql.
 CREATE TABLE tb_rate_limit_vio_status (
     id_atendimento  BIGINT UNSIGNED NOT NULL,
-    tipo_documento  ENUM('cnh','crlv') NOT NULL,
+    tipo_documento  ENUM('cnh','crlv','crlv_reboque') NOT NULL,
     janela          INT UNSIGNED NOT NULL,
     contador        SMALLINT UNSIGNED NOT NULL DEFAULT 1,
     atualizado_em   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
