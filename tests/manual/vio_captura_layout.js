@@ -990,7 +990,10 @@ async function exercitarAlvosToque(page) {
                 alturaMin: Math.round(Math.min(...teclas.map(k => k.getBoundingClientRect().height))),
                 fonteMin: Math.min(...teclas.filter(k => k.textContent.length === 1).map(k => parseFloat(getComputedStyle(k).fontSize))),
                 larguraLetra: Math.round(letra.width), linhas, gaps,
-                espacoW: Math.round(esp.width), apagarW: Math.round(apg.width), apagarH: Math.round(apg.height), okW: Math.round(okk.width), okH: Math.round(okk.height),
+                espacoW: Math.round(esp.width), apagarW: Math.round(apg.width), apagarH: Math.round(apg.height), okW: Math.round(okk.width), okH: Math.round(okk.height), espacoH: Math.round(esp.height),
+                espOkNoViewport: esp.left >= 0 && esp.right <= innerWidth && esp.top >= 0 && esp.bottom <= innerHeight && okk.left >= 0 && okk.right <= innerWidth && okk.top >= 0 && okk.bottom <= innerHeight,
+                pontuacao: teclas.filter(k => ['.', ','].includes(k.textContent.trim())).length,
+                ultimaLinha: [...kb.querySelectorAll('.linha-teclas')].pop().querySelectorAll('.tecla').length,
                 especiaisMaiores: apg.width > 2 * letra.width && okk.width > 2 * letra.width,
                 chars: teclas.map(k => k.textContent.trim()).join(''),
                 painelAlt: Math.round(kr.height), painelTop: Math.round(kr.top),
@@ -1456,7 +1459,7 @@ async function main() {
             ok(td.every(x => x.semOverflow && x.linhas <= 2), `${W}: faixa sem overflow horizontal e em no maximo 2 linhas`);
             ok(td.every(x => x.btn.dentro && x.btn.h >= 96 && x.btn.h >= x.btnSem.h && x.btnSem.dentro && x.telaRola === x.telaRolaSem), `${W}: botao Ler QR code visivel, dentro do viewport, altura >= atual e sem nova rolagem ${JSON.stringify(td.map(x => [x.btn, x.btnSem, x.telaRola, x.telaRolaSem]))}`);
             ok(td.every(x => x.subtitulo === 'Encaixe o QR code dentro do quadrado, bem iluminado e sem reflexo.' && x.guia), `${W}: subtitulo e guia inalterados`);
-            const CARACTERES = [...'1234567890QWERTYUIOPASDFGHJKLÇZXCVBNM,.'];
+            const CARACTERES = [...'1234567890QWERTYUIOPASDFGHJKLÇZXCVBNM'];
             for (const [nome, k] of Object.entries(at.teclado)) {
                 const tg = `${W}: teclado em ${nome}`;
                 ok(k.aberto && k.campoAtivo, `${tg} abre e fica ligado ao campo em foco`);
@@ -1468,6 +1471,8 @@ async function main() {
                 ok(k.gaps.every(g => g >= 4 && g <= 12), `${tg} espacamento entre teclas ${k.gaps.join('/')}px`);
                 ok(k.especiaisMaiores && k.espacoW > 3 * k.larguraLetra, `${tg} apagar, OK e espaco bem mais largos que as teclas comuns`);
                 ok(CARACTERES.every(c => k.chars.includes(c)) && k.chars.includes('⌫') && k.chars.includes('espaço') && k.chars.includes('OK'), `${tg} todos os caracteres continuam disponiveis (${k.chars})`);
+                ok(k.pontuacao === 0 && !k.chars.includes('.') && !k.chars.includes(',') && k.ultimaLinha === 2, `${tg} sem teclas '.' e ',' no DOM; ultima linha so com espaco e OK (${k.ultimaLinha} teclas)`);
+                ok(k.espacoH >= 96 && k.okH >= 96 && k.espOkNoViewport, `${tg} espaco e OK >= 96px de altura e dentro do viewport (${k.espacoH}/${k.okH}px)`);
                 ok(k.campoVisivel, `${tg} campo em foco visivel acima do painel`);
                 ok(k.primarioAlcancavel && k.topoAlcancavel, `${tg} botao principal alcancavel acima do painel (rolagem) e topo da tela alcancavel`);
                 ok(k.semOverflowX, `${tg} sem overflow horizontal`);
@@ -1725,6 +1730,7 @@ async function main() {
     // ALTERADO (tolerancia de CNH aprovada): a string do motivo cnh_vencida agora cita os 30 dias
     ok(['Escanear novamente', 'Preencher manualmente', 'A CNH está vencida há mais de 30 dias.', 'Não foi possível ler os dados do documento.', 'Não é possível continuar', 'Voltar e preencher', 'Preencha os campos obrigatórios:', 'Faltam dados do atendimento:', 'Procure o atendente na portaria.'].every(t => fonte.includes(t)), 'strings do modal presentes em UTF-8');
     ok(!/rntrc_ausente|não possui RNTRC/i.test(fonte), 'app.js sem motivo/mensagem rntrc_ausente');
+    ok(!/digitar\(\s*['"`][.,]['"`]\s*\)/.test(fonte), "app.js sem digitar('.') nem digitar(',') nas teclas do teclado virtual");
     const fonteImpr = fs.readFileSync(IMPRJS, 'utf8');
     ok(['Imprimindo etiqueta do motorista...', 'Imprimindo etiqueta do ajudante...', 'Retire as duas etiquetas.', 'A etiqueta do ajudante ainda não foi impressa.', 'Não foi possível imprimir a etiqueta do ajudante. Chame o atendimento.'].every(t => fonteImpr.includes(t)) && !/Ã[\u0080-¿]|â€|�/.test(fonteImpr), 'impressao.js com textos novos em UTF-8 e sem mojibake');
     ok(!/Ã[\u0080-¿]|â€|�/.test(fonte), 'app.js sem mojibake');

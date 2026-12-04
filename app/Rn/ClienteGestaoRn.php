@@ -112,7 +112,12 @@ class ClienteGestaoRn extends CadastroGestaoBase
             return [null, null, 'O nome é longo demais depois de normalizado. Use um nome mais curto.'];
         }
 
-        return [$nome, $razao, null];
+        $limpo = NomeCadastro::normalizar(str_replace(['.', ','], '', $nome), self::NOME_MIN, self::NOME_MAX);
+        if ($limpo === null) {
+            return [null, null, 'Informe o nome com 2 a 150 caracteres, sem quebras de linha nem caracteres de controle.'];
+        }
+
+        return [$limpo, $razao, null];
     }
 
     private function ambiguidadeOcr(?int $idAlvo, string $nomeNovo, string $razaoNova): array

@@ -376,8 +376,6 @@ function montarTeclado() {
         html += '</div>';
     });
     html += `<div class="linha-teclas">
-        <button type="button" class="tecla" onclick="digitar(',')">,</button>
-        <button type="button" class="tecla" onclick="digitar('.')">.</button>
         <button type="button" class="tecla tecla-espaco" onclick="digitar(' ')">espaço</button>
         <button type="button" class="tecla tecla-ok" onclick="fecharTeclado()">OK</button>
     </div>`;

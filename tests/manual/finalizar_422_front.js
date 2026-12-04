@@ -117,7 +117,7 @@ const MSGS = [
     const { execFileSync } = require('child_process');
     try { execFileSync(process.execPath, ['--check', path.join(A, 'impressao.js')]); ok(true, 'sintaxe'); } catch (e) { ok(false, 'node --check impressao.js'); }
     let diff = '';
-    try { diff = execFileSync('git', ['diff', 'HEAD', '-U0', '--', 'public/totem/assets/impressao.js'], { cwd: RAIZ, encoding: 'utf8' }); } catch (e) { diff = ''; }
+    try { diff = execFileSync('git', ['diff', 'de5d52f', '-U0', '--', 'public/totem/assets/impressao.js'], { cwd: RAIZ, encoding: 'utf8' }); } catch (e) { diff = ''; }
     const com = diff.split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++') && /\/\/|\/\*/.test(l));
     ok(diff !== '' && com.length === 0, 'impressao.js sem comentarios adicionados');
 

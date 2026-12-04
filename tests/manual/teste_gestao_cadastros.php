@@ -1268,6 +1268,32 @@ try {
     })());
     afirmar('fonte: bootstrap QA aplica o schema atual (tb_cliente e tb_empresa existem no banco QA)', (int) gtEscalar($pdo, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('tb_cliente','tb_empresa')") === 2);
     $pdo->exec('DROP TABLE IF EXISTS qa_ordem');
+
+    $nomeOrig = '  Ponto,  Virgula  Ind.  e Com., S.A. - Filial 2/3 ';
+    $rPV = $rnC->criar($idAdmin, $nomeOrig, cnpjValido('780000000001'), '');
+    $idPV = (int) ($rPV['id'] ?? 0);
+    $linhaPV = $idPV > 0 ? $linhasCli($idPV) : ['nome' => '', 'razao_social_normalizada' => ''];
+    afirmar('ponto/virgula criar: nome gravado sem "." e ","; espacos colapsados; "-" e "/" mantidos', $rPV['ok'] === true && $linhaPV['nome'] === 'Ponto Virgula Ind e Com SA - Filial 2/3');
+    afirmar('ponto/virgula criar: razao_social_normalizada calculada do nome ORIGINAL digitado', $linhaPV['razao_social_normalizada'] === RazaoSocialMatcher::normalizar($nomeOrig) && $linhaPV['razao_social_normalizada'] !== '');
+    $dupPV = $rnC->criar($idAdmin, 'PONTO VIRGULA IND E COM S.A. FILIAL 2 3', cnpjValido('780000000002'), '');
+    afirmar('ponto/virgula criar: duplicidade pela razao do original recusa no campo nome', $dupPV['ok'] === false && isset($dupPV['erros']['nome']));
+    foreach ([['. , .', 'so pontuacao'], [',,,', 'so virgulas'], ['.', 'ponto unico'], ['A.', 'limpo com 1 caractere']] as [$nomePont, $rotPont]) {
+        $nAntesPont = $nCli();
+        $xPont = $rnC->criar($idAdmin, $nomePont, cnpjValido('780000000003'), '');
+        afirmar("ponto/virgula criar recusa nome ($rotPont) e nada criado", $xPont['ok'] === false && isset($xPont['erros']['nome']) && $nCli() === $nAntesPont);
+    }
+    $rPE = $rnC->editar($idAdmin, $idPV, 'Novo, Nome Ltda. Brasil');
+    $linhaPE = $linhasCli($idPV);
+    afirmar('ponto/virgula editar: nome gravado sem "." e ","; razao do original', $rPE['ok'] === true && $linhaPE['nome'] === 'Novo Nome Ltda Brasil' && $linhaPE['razao_social_normalizada'] === RazaoSocialMatcher::normalizar('Novo, Nome Ltda. Brasil'));
+    $rPE2 = $rnC->editar($idAdmin, $idPV, 'Novo, Nome Ltda. Brasil');
+    afirmar('ponto/virgula editar com o mesmo texto: sem_mudanca', $rPE2['ok'] === true && ($rPE2['sem_mudanca'] ?? false) === true);
+    $rPO = $rnC->criar($idAdmin, 'Outra Empresa Teste', cnpjValido('780000000004'), '');
+    $rPD2 = $rnC->editar($idAdmin, (int) $rPO['id'], 'NOVO, NOME LTDA. BRASIL');
+    afirmar('ponto/virgula editar: razao igual a de outro cliente recusa no nome', $rPD2['ok'] === false && isset($rPD2['erros']['nome']) && $linhasCli((int) $rPO['id'])['nome'] === 'Outra Empresa Teste');
+    foreach ([['. ,', 'so pontuacao'], ['B.', 'limpo com 1 caractere']] as [$nomePont, $rotPont]) {
+        $xPont = $rnC->editar($idAdmin, $idPV, $nomePont);
+        afirmar("ponto/virgula editar recusa nome ($rotPont) e nada muda", $xPont['ok'] === false && isset($xPont['erros']['nome']) && $linhasCli($idPV)['nome'] === 'Novo Nome Ltda Brasil');
+    }
 } finally {
     foreach ($bancos as $b) {
         try {

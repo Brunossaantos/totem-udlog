@@ -121,6 +121,16 @@ Observações:
 - Os comandos exatos de aplicação em produção: `PENDENTE DE CONFIRMAÇÃO` (dependem de autorização de quem opera a hospedagem).
 - Definir no `.env` as variáveis novas da seção 4 conforme o comportamento desejado (ver o aviso sobre valores ausentes) e só então ligar `VEICULO_CARRETA_ATIVO=true`.
 
+#### Limpeza de `.` e `,` no nome dos clientes (produção: PENDENTE DE CONFIRMAÇÃO, não executada)
+
+O cadastro da Gestão passa a gravar `tb_cliente.nome` sem `.` e `,` (a `razao_social_normalizada` continua calculada do nome digitado). Em desenvolvimento os nomes existentes já foram limpos; produção ainda não. Procedimento previsto, só com autorização de quem opera a hospedagem:
+
+1. Backup de `tb_cliente` antes (seção 10).
+2. Listar o que será afetado: `SELECT id_cliente, nome FROM tb_cliente WHERE nome LIKE '%.%' OR nome LIKE '%,%';`
+3. Conferir colisão: o novo nome não pode repetir o de outro cliente nem a razão (que não muda) conflitar; comparar o resultado do passo 4 em um `SELECT` antes de gravar.
+4. `UPDATE` equivalente: `REPLACE(REPLACE(nome, '.', ''), ',', '')` e colapso de espaços duplos (repetir `REPLACE(..., '  ', ' ')` até não restar) com `TRIM`; alterar só `nome` (nunca `razao_social_normalizada`, `cnpj` ou `ativo`), em transação, conferindo 0 linhas com `.` ou `,` e a mesma contagem de linhas.
+5. `tb_atendimento.cliente_nome` (histórico) não é alterado.
+
 ## 6. Permissões
 
 - Arquivos `644`, diretórios `755`, `.env` `600`.
