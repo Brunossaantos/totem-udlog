@@ -8,6 +8,7 @@ use Util\Resposta;
 use App\Dao\AtendimentoDao;
 use App\Dao\AtendimentoNotaDao;
 use App\Dao\ClienteDao;
+use App\Dao\ClienteGestaoDao;
 use App\Dao\VioCacheDao;
 use App\Dao\TotemDao;
 use App\Dao\EmpresaDao;
@@ -39,7 +40,8 @@ $talentRn = new TalentRn(
     $talentClient,
     new AtendimentoDao($pdo),
     $_ENV['STORAGE_PATH'],
-    AnexoOrdemColetaLeitor::padrao()
+    AnexoOrdemColetaLeitor::padrao(),
+    static fn (string $cnpj): ?bool => (new ClienteGestaoDao($pdo))->exigePesagemPorCnpj($cnpj)
 );
 
 $documentoRn = new DocumentoRn(new VioCacheDao($pdo), new AtendimentoDao($pdo));
@@ -73,6 +75,15 @@ switch ($acao) {
         break;
     case 'selecionar-ordem':
         $controller->selecionarOrdem($entrada, (int) $totem['id_totem']);
+        break;
+    case 'tipos-veiculo':
+        $controller->tiposVeiculo();
+        break;
+    case 'salvar-veiculo':
+        $controller->salvarVeiculo($entrada, (int) $totem['id_totem']);
+        break;
+    case 'salvar-tipo-talent':
+        $controller->salvarTipoTalent($entrada, (int) $totem['id_totem']);
         break;
     case 'salvar-etapa':
         $controller->salvarEtapa($entrada, (int) $totem['id_totem']);

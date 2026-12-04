@@ -166,6 +166,30 @@ class ClienteGestaoDao
         return (int) $stmt->fetchColumn();
     }
 
+    public function exigePesagemPorCnpj(string $cnpj): ?bool
+    {
+        $cnpj = (string) preg_replace('/\D/', '', $cnpj);
+        if (strlen($cnpj) !== 14) {
+            return null;
+        }
+
+        try {
+            $stmt = $this->pdo->prepare('SELECT exige_pesagem FROM tb_cliente WHERE cnpj = :cnpj LIMIT 2');
+            $stmt->execute(['cnpj' => $cnpj]);
+            $linhas = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (\Throwable $e) {
+            error_log('ClienteGestaoDao: consulta da pesagem do cliente indisponivel [' . get_class($e) . ']');
+
+            return null;
+        }
+
+        if (count($linhas) !== 1 || $linhas[0]['exige_pesagem'] === null) {
+            return null;
+        }
+
+        return (int) $linhas[0]['exige_pesagem'] === 1;
+    }
+
     public function obterLock(int $segundos): bool
     {
         $stmt = $this->pdo->prepare('SELECT GET_LOCK(CONCAT(:nome, MD5(DATABASE())), :segundos)');

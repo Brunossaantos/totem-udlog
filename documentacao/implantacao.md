@@ -77,11 +77,17 @@ Regras:
 | `NOTA_IMAGEM_MAX_BYTES` | Não (padrão 5242880) | Teto do binário decodificado de imagens. |
 | `ORDEM_COLETA_ANEXO_MAX_BYTES` | Não (padrão 5242880) | Teto do PDF decodificado do anexo da OC. |
 | `CONCLUIR_EXIGE_NUMERO_NOTA` | Não (padrão do código e do `.env.example`: `false`; em produção: `true`) | Só `true` liga o 422 `NOTAS_SEM_NUMERO` em `concluir-digitalizacao` (alguma nota ativa sem número válido; o front destaca as notas). Desligada, o motorista segue e só o `finalizar` recusa (422 `NOTAS_SEM_NUMERO`) se alguma nota tiver número vazio. **Em produção está `true`, conferido em 2026-10-16.** |
+| `VEICULO_CARRETA_ATIVO` | Não (padrão `false`; fail-closed) | Só o literal `true` liga a tela "Possui carreta?"/tipo de veículo, o CRLV da carreta e o envio do reboque ao Talent. Ausente/vazio: comportamento antigo. Exige as alterações de banco da seção 5.1 já aplicadas. |
+| `TALENT_ENVIAR_PESAGEM_PERNOITE` | Não (ausente = `true`, **ativo**) | Ausente: o check-in envia `exigePesagem` e `temPernoite` (`temPernoite` fixo `false`; `exigePesagem` vem de `tb_cliente.exige_pesagem`, com fallback `true` para cliente inexistente, ambíguo ou consulta indisponível). Só o literal `false` omite os dois campos. |
+| `CRLV_VALIDA_EXERCICIO` | Não (ausente = `true`, **ativo**) | Ausente: CRLV com exercício anterior ao ano atual é barrado (422 `CRLV_VENCIDO`). `false` desliga só esse caso; exercício futuro é sempre barrado. |
+| `CNH_TOLERANCIA_DIAS` | Não (ausente = `30`, **ativo**) | Dias de tolerância para CNH vencida (art. 162, V, CTB, conforme o pacote; `PENDENTE DE CONFIRMAÇÃO` com o dono do produto). `0` desliga; só 1 a 3 dígitos; valor inválido cai em 30. |
 | `GESTAO_SESSION_IDLE_MIN` | Não (30; faixa 1..1440) | Inatividade da sessão da gestão. |
 | `GESTAO_SESSION_ABSOLUTE_MIN` | Não (720; faixa 1..10080) | Teto absoluto da sessão da gestão. |
 | `DOCUMENTO_DATA_KEY` | Não | Chave AES-256-GCM (64 hex) do cache de CNH/CRLV (`VioCacheDao`), que o fluxo atual (QR) não consulta. |
 | `GESTAO_PERMITIR_HTTP` | Não (só dev) | Libera HTTP na gestão; não definir em produção. |
 | `ORDEM_COLETA_ANEXO_PERMITIR_HTTP` | Não (só dev) | Libera HTTP na rota de anexo; não definir em produção. |
+
+**Aviso — comportamento ativo quando ausentes:** `TALENT_ENVIAR_PESAGEM_PERNOITE`, `CRLV_VALIDA_EXERCICIO` e `CNH_TOLERANCIA_DIAS` valem como ligadas (`true`, `true`, `30`) se não estiverem no `.env`. Um `.env` existente que não as contenha passa a ter o novo comportamento assim que o código novo entra. Para manter o comportamento anterior em um ambiente, defina-as explicitamente: `TALENT_ENVIAR_PESAGEM_PERNOITE=false`, `CRLV_VALIDA_EXERCICIO=false` e `CNH_TOLERANCIA_DIAS=0`. `VEICULO_CARRETA_ATIVO` é o oposto: ausente = desligada.
 
 O serviço de impressão (Node) **não lê o `.env`**: usa `servico-impressao-local/config/config.json` (não versionado; modelo `config.example.json`) e, opcionalmente, a variável de processo `CONFIG_PATH`.
 
@@ -98,6 +104,22 @@ Variáveis que existiram no `.env.example` e foram removidas por não terem cons
   O script usa o `.env` da máquina onde roda. `--forcar` só ignora a checagem "já existe admin ativo" e cria **outro** admin com login novo; login já existente é recusado; nada é desbloqueado nem recriado.
 - Ao menos um totem em `tb_totem`: pela tela Totens da gestão (código `NOME-EMPRESA-HASH16`, token novo gerado). O totem RECEPCAO-01 segue com URL fixa `?totem=RECEPCAO-01` até o usuário regerar.
 - Privilégios do usuário MySQL: ALL nos dois bancos em produção. Segundo usuário MySQL só para DELETE da auditoria: não confirmado (não existe hoje).
+
+### 5.1 Alterações de banco pendentes de aplicação (tipo de veículo/carreta)
+
+`sql/schema.sql` contém 4 alterações que um banco já em produção ainda não tem e que precisam ser aplicadas seguindo a seção 10 (backup antes; **banco ANTES do código**, pois o código novo depende delas; sem janela com atendimento em andamento):
+
+1. Criação de `tb_tipo_veiculos`, com **26 linhas de seed**. O `schema.sql` **não inclui o seed**: as linhas precisam ser inseridas à parte.
+2. 25 colunas novas em `tb_atendimento`.
+3. Colunas `exige_pesagem` e `tem_pernoite` em `tb_cliente`.
+4. ENUM `tipo_documento` de `tb_rate_limit_vio_status` ampliado com o valor `crlv_reboque`.
+
+Observações:
+
+- Os scripts de criação de tabela e de adição de colunas **não são idempotentes** (reaplicar em banco já alterado falha); só a ampliação do ENUM pode ser repetida sem efeito. Antes de aplicar, conferir com `SHOW CREATE TABLE` o que já existe.
+- **Não há rollback pronto** para o banco. Rollback de código é possível sem reverter o banco, porque as colunas são aditivas; o rollback do banco em si é a restauração do dump feito antes da alteração (seção 13).
+- Os comandos exatos de aplicação em produção: `PENDENTE DE CONFIRMAÇÃO` (dependem de autorização de quem opera a hospedagem).
+- Definir no `.env` as variáveis novas da seção 4 conforme o comportamento desejado (ver o aviso sobre valores ausentes) e só então ligar `VEICULO_CARRETA_ATIVO=true`.
 
 ## 6. Permissões
 

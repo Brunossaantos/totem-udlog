@@ -10,6 +10,7 @@ use App\Rn\LgpdRn;
 use App\Rn\NotaFiscalRn;
 use App\Dao\AtendimentoNotaDao;
 use App\Dao\ClienteDao;
+use App\Dao\TipoVeiculoDao;
 use App\Dao\TotemDao;
 use App\Dao\EmpresaDao;
 use App\Dao\OrdemColetaPendenteBaixaDao;
@@ -170,6 +171,202 @@ class AtendimentoController
         Resposta::sucesso(['proxima_tela' => 'dados_encontrados', 'dados' => $ordemReal]);
     }
 
+    private ?TipoVeiculoDao $tipoVeiculoDao = null;
+
+    private function carretaAtiva(): bool
+    {
+        return ($_ENV['VEICULO_CARRETA_ATIVO'] ?? '') === 'true';
+    }
+
+    private function exigeCrlvReboque(array $atendimento): bool
+    {
+        return $this->carretaAtiva()
+            && in_array($atendimento['tipo'] ?? null, ['expedicao', 'recebimento'], true)
+            && (int) ($atendimento['exige_carreta'] ?? 0) === 1
+            && trim((string) ($atendimento['placa_reboque'] ?? '')) !== '';
+    }
+
+    private function tipoVeiculoDao(): TipoVeiculoDao
+    {
+        return $this->tipoVeiculoDao ??= new TipoVeiculoDao($this->pdo);
+    }
+
+    public function tiposVeiculo(): void
+    {
+        if (!$this->carretaAtiva() || $this->pdo === null) {
+            Resposta::sucesso(['ativo' => false, 'tipos' => []]);
+        }
+
+        try {
+            $tipos = $this->tipoVeiculoDao()->listarAtivos();
+        } catch (\Throwable $e) {
+            error_log('AtendimentoController::tiposVeiculo: falha ao listar tipos de veiculo');
+            Resposta::erro('Nao foi possivel carregar os tipos de veiculo agora', 500);
+        }
+
+        $lista = array_map(static fn (array $t): array => [
+            'id'         => (int) $t['id'],
+            'nome'         => (string) $t['tipo_veiculo'],
+            'qtd_placas'   => (int) $t['qtd_placas'],
+            'veiculo_tipo' => (string) ($t['veiculo_tipo_talent'] ?? ''),
+            'reboque_tipo' => (string) ($t['reboque_tipo_talent'] ?? ''),
+        ], $tipos);
+
+        try {
+            $tiposVeiculoTalent = $this->tipoVeiculoDao()->listarTiposVeiculoTalent();
+            $tiposReboqueTalent = $this->tipoVeiculoDao()->listarTiposReboqueTalent();
+        } catch (\Throwable $e) {
+            error_log('AtendimentoController::tiposVeiculo: falha ao listar tipos Talent');
+            Resposta::erro('Nao foi possivel carregar os tipos de veiculo agora', 500);
+        }
+
+        Resposta::sucesso([
+            'ativo' => true,
+            'tipos' => $lista,
+            'tipos_veiculo_talent' => $tiposVeiculoTalent,
+            'tipos_reboque_talent' => $tiposReboqueTalent,
+        ]);
+    }
+
+    private const ETAPAS_TIPO_TALENT = [
+        'expedicao'   => ['exp_crlv', 'exp_crlv_reboque', 'exp_aguarde_documentos'],
+        'recebimento' => ['rec_crlv', 'rec_crlv_reboque', 'rec_aguarde_documentos'],
+    ];
+
+    public function salvarTipoTalent(array $entrada, int $idTotem): void
+    {
+        if (!$this->carretaAtiva() || $this->pdo === null) {
+            Resposta::erro('Recurso indisponivel no momento', 409);
+        }
+
+        $idAtendimento = (int) ($entrada['id_atendimento'] ?? 0);
+        $veiculoTipo = $entrada['veiculo_tipo'] ?? null;
+        $reboqueTipo = $entrada['reboque_tipo'] ?? null;
+
+        if (!$idAtendimento || !is_string($veiculoTipo) || $veiculoTipo === '') {
+            Resposta::erro('Dados incompletos');
+        }
+        if ($reboqueTipo !== null && !is_string($reboqueTipo)) {
+            Resposta::erro('Tipo de reboque invalido');
+        }
+
+        $atendimento = $this->buscarAtendimentoDoTotem($idAtendimento, $idTotem);
+
+        if (!in_array($atendimento['tipo'], ['expedicao', 'recebimento'], true)) {
+            Resposta::erro('Atendimento nao encontrado', 404);
+        }
+
+        $etapas = self::ETAPAS_TIPO_TALENT[$atendimento['tipo']];
+        if ($atendimento['status'] !== 'em_andamento' || !in_array($atendimento['etapa_atual'], $etapas, true)) {
+            Resposta::erro('Atendimento nao esta na etapa esperada para informar o tipo de veiculo', 409);
+        }
+
+        $exigeCarreta = (int) ($atendimento['exige_carreta'] ?? 0) === 1;
+        if ($exigeCarreta && ($reboqueTipo === null || $reboqueTipo === '')) {
+            Resposta::erro('Informe o tipo da carreta');
+        }
+        if (!$exigeCarreta && $reboqueTipo !== null) {
+            Resposta::erro('Este veiculo nao possui carreta');
+        }
+
+        try {
+            $permitidosVeiculo = $this->tipoVeiculoDao()->listarTiposVeiculoTalent();
+            $permitidosReboque = $exigeCarreta ? $this->tipoVeiculoDao()->listarTiposReboqueTalent() : [];
+        } catch (\Throwable $e) {
+            error_log('AtendimentoController::salvarTipoTalent: falha ao consultar os tipos Talent');
+            Resposta::erro('Nao foi possivel salvar o tipo de veiculo agora', 500);
+        }
+        if (!in_array($veiculoTipo, $permitidosVeiculo, true)) {
+            Resposta::erro('Tipo de veiculo invalido');
+        }
+        if ($exigeCarreta && !in_array($reboqueTipo, $permitidosReboque, true)) {
+            Resposta::erro('Tipo de carreta invalido');
+        }
+
+        try {
+            $gravou = $this->atendimentoRn->salvarTipoTalent($idAtendimento, $veiculoTipo, $exigeCarreta ? $reboqueTipo : null, $etapas);
+        } catch (\Throwable $e) {
+            error_log('AtendimentoController::salvarTipoTalent: falha ao gravar (id_atendimento=' . $idAtendimento . ')');
+            Resposta::erro('Nao foi possivel salvar o tipo de veiculo agora', 500);
+        }
+        if (!$gravou) {
+            Resposta::erro('Atendimento nao esta na etapa esperada para informar o tipo de veiculo', 409);
+        }
+
+        Resposta::sucesso([
+            'veiculo_tipo' => $veiculoTipo,
+            'reboque_tipo' => $exigeCarreta ? $reboqueTipo : '',
+        ]);
+    }
+
+    public function salvarVeiculo(array $entrada, int $idTotem): void
+    {
+        if (!$this->carretaAtiva() || $this->pdo === null) {
+            Resposta::erro('Recurso indisponivel no momento', 409);
+        }
+
+        $idAtendimento = (int) ($entrada['id_atendimento'] ?? 0);
+        $idTipo = (int) ($entrada['id_tipo_veiculo'] ?? 0);
+        $placaReboqueBruta = $entrada['placa_reboque'] ?? null;
+
+        if (!$idAtendimento || !$idTipo || ($placaReboqueBruta !== null && !is_string($placaReboqueBruta))) {
+            Resposta::erro('Dados incompletos');
+        }
+
+        $atendimento = $this->buscarAtendimentoDoTotem($idAtendimento, $idTotem);
+
+        if (!in_array($atendimento['tipo'], ['expedicao', 'recebimento'], true)) {
+            Resposta::erro('Atendimento nao encontrado', 404);
+        }
+        if ($atendimento['status'] !== 'em_andamento') {
+            Resposta::erro('Atendimento nao esta em andamento');
+        }
+        $etapaVeiculo = $atendimento['tipo'] === 'expedicao' ? 'dados_encontrados' : 'rec_cnh';
+        if ($atendimento['etapa_atual'] !== $etapaVeiculo) {
+            Resposta::erro('Atendimento nao esta na etapa esperada para informar o veiculo');
+        }
+
+        try {
+            $tipo = $this->tipoVeiculoDao()->buscarAtivoPorId($idTipo);
+        } catch (\Throwable $e) {
+            error_log('AtendimentoController::salvarVeiculo: falha ao consultar o tipo de veiculo');
+            Resposta::erro('Nao foi possivel salvar o veiculo agora', 500);
+        }
+        if ($tipo === null) {
+            Resposta::erro('Tipo de veiculo invalido');
+        }
+
+        $placaReboque = null;
+        if ((int) $tipo['qtd_placas'] === 2) {
+            $placaReboque = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', (string) $placaReboqueBruta));
+            if (preg_match('/\A[A-Z]{3}[0-9][A-Z0-9][0-9]{2}\z/', $placaReboque) !== 1) {
+                Resposta::erro('Informe a placa da carreta no formato ABC1234 ou ABC1D23');
+            }
+            $placaVeiculo = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', (string) ($atendimento['placa'] ?? '')));
+            if ($placaReboque === $placaVeiculo) {
+                Resposta::erro('A placa da carreta deve ser diferente da placa do veiculo');
+            }
+        }
+
+        try {
+            $gravou = $this->atendimentoRn->salvarVeiculo($idAtendimento, $tipo, $placaReboque, $etapaVeiculo);
+        } catch (\Throwable $e) {
+            error_log('AtendimentoController::salvarVeiculo: falha ao gravar (id_atendimento=' . $idAtendimento . ')');
+            Resposta::erro('Nao foi possivel salvar o veiculo agora', 500);
+        }
+        if (!$gravou) {
+            Resposta::erro('Atendimento nao esta na etapa esperada para informar o veiculo', 409);
+        }
+
+        Resposta::sucesso([
+            'tipo_veiculo'  => (string) $tipo['tipo_veiculo'],
+            'exige_carreta' => $placaReboque !== null,
+            'placa_reboque' => $placaReboque,
+            'veiculo_tipo'  => (string) ($tipo['veiculo_tipo_talent'] ?? ''),
+            'reboque_tipo'  => $placaReboque !== null ? (string) ($tipo['reboque_tipo_talent'] ?? '') : '',
+        ]);
+    }
+
     public function salvarEtapa(array $entrada, int $idTotem): void
     {
         $idAtendimento = (int) ($entrada['id_atendimento'] ?? 0);
@@ -206,7 +403,51 @@ class AtendimentoController
                     return;
                 }
 
-                $this->atendimentoRn->salvarDadosMotorista($idAtendimento, $dados);
+                $anoCrlv = is_array($dados) ? (int) ($dados['crlv_ano'] ?? 0) : 0;
+                $motivoExercicio = $this->documentoRn !== null ? $this->documentoRn->crlvExercicioMotivo($anoCrlv) : null;
+                if ($motivoExercicio !== null) {
+                    $futuro = $motivoExercicio === 'crlv_exercicio_futuro';
+                    Resposta::erroComDados(
+                        $futuro
+                            ? 'CRLV: o exercicio ' . $anoCrlv . ' nao pode ser maior que o ano atual ' . $this->documentoRn->exercicioAtual()
+                            : 'CRLV vencido: o exercicio ' . $anoCrlv . ' e diferente do exercicio atual ' . $this->documentoRn->exercicioAtual(),
+                        $futuro ? 'CRLV_EXERCICIO_FUTURO' : 'CRLV_VENCIDO',
+                        ['exercicio_informado' => $anoCrlv, 'exercicio_atual' => $this->documentoRn->exercicioAtual()],
+                        422
+                    );
+                    return;
+                }
+
+                $tipoNovo = null;
+                $idTipoNovo = is_array($dados) ? (int) ($dados['id_tipo_veiculo'] ?? 0) : 0;
+                if ($idTipoNovo > 0) {
+                    if (!$this->carretaAtiva() || $this->pdo === null) {
+                        Resposta::erro('Recurso indisponivel no momento', 409);
+                    }
+                    try {
+                        $tipoNovo = $this->tipoVeiculoDao()->buscarAtivoPorId($idTipoNovo);
+                    } catch (\Throwable $e) {
+                        error_log('AtendimentoController::salvarEtapa(confirmacao): falha ao consultar o tipo de veiculo');
+                        Resposta::erro('Nao foi possivel salvar o tipo de veiculo agora', 500);
+                    }
+                    $qtdAtual = (int) ($atendimento['exige_carreta'] ?? 0) === 1 ? 2 : 1;
+                    if ($tipoNovo === null || (int) $tipoNovo['qtd_placas'] !== $qtdAtual) {
+                        Resposta::erro('Tipo de veiculo invalido');
+                    }
+                }
+
+                try {
+                    $gravouConfirmacao = $this->atendimentoRn->salvarConfirmacao($idAtendimento, is_array($dados) ? $dados : [], $tipoNovo, $etapaEsperadaConfirmacao);
+                } catch (\Throwable $e) {
+                    if ($tipoNovo === null) {
+                        throw $e;
+                    }
+                    error_log('AtendimentoController::salvarEtapa(confirmacao): falha ao gravar o tipo de veiculo (id_atendimento=' . $idAtendimento . ')');
+                    Resposta::erro('Nao foi possivel salvar o tipo de veiculo agora', 500);
+                }
+                if (!$gravouConfirmacao) {
+                    Resposta::erro('Atendimento nao esta na etapa esperada para confirmar os dados', 409);
+                }
                 break;
             case 'cliente':
                 $atendimento = $this->buscarAtendimentoDoTotem($idAtendimento, $idTotem);
@@ -261,7 +502,7 @@ class AtendimentoController
 
                 $ajudante = $this->atendimentoRn->normalizarAjudante($dados['nome'] ?? null, $dados['cpf'] ?? null);
                 if ($ajudante === null) {
-                    Resposta::erro('Dados do ajudante invalidos: informe o nome completo e o CPF com 11 digitos', 422);
+                    Resposta::erro('Dados do ajudante invalidos: informe o nome completo (ate 60 caracteres) e o CPF com 11 digitos', 422);
                     return;
                 }
                 if (!$this->atendimentoRn->salvarAjudante($idAtendimento, $ajudante['nome'], $ajudante['cpf'])) {
@@ -381,12 +622,19 @@ class AtendimentoController
     {
         $identificado = $avaliacao['estado'] === NotaFiscalRn::CLIENTE_IDENTIFICADO;
 
-        return [
+        $corpo = [
             'proxima_tela'   => $identificado ? 'rec_cnh' : 'rec_cliente',
             'etapa'          => $identificado ? 'rec_cnh' : 'cliente',
             'cliente_estado' => $avaliacao['estado'],
             'cliente_motivo' => $avaliacao['motivo'],
         ];
+
+        if ($identificado && is_array($avaliacao['cliente'] ?? null)) {
+            $corpo['cliente_nome'] = (string) ($avaliacao['cliente']['razao_social'] ?? '');
+            $corpo['cliente_cnpj'] = (string) ($avaliacao['cliente']['cnpj'] ?? '');
+        }
+
+        return $corpo;
     }
 
     private function concluirDentroDaTransacao(int $idAtendimento, int $idTotem, bool $exigeNumero): array
@@ -485,7 +733,7 @@ class AtendimentoController
     }
 
     private const SEQUENCIA_POS_DIGITALIZACAO_RECEBIMENTO = [
-        'cliente', 'rec_cnh', 'rec_crlv', 'rec_aguarde_documentos', 'rec_confirmacao', 'impressao',
+        'cliente', 'rec_cnh', 'rec_crlv', 'rec_crlv_reboque', 'rec_aguarde_documentos', 'rec_confirmacao', 'impressao',
     ];
 
     private function etapaEhAlvoOuPosterior(string $etapaAtual, string $etapaAlvo): bool
@@ -501,16 +749,18 @@ class AtendimentoController
     }
 
     private const SEQUENCIA_EXPEDICAO = [
-        'dados_encontrados'        => ['proxima_etapa' => 'exp_cnh', 'proxima_tela' => 'exp_cnh', 'gate' => null],
+        'dados_encontrados'        => ['proxima_etapa' => 'exp_cnh', 'proxima_tela' => 'exp_cnh', 'gate' => 'veiculo_escolhido'],
         'exp_cnh'                  => ['proxima_etapa' => 'exp_crlv', 'proxima_tela' => 'exp_crlv', 'gate' => 'upload_cnh'],
         'exp_crlv'                 => ['proxima_etapa' => 'exp_aguarde_documentos', 'proxima_tela' => 'exp_aguarde_documentos', 'gate' => 'upload_crlv'],
+        'exp_crlv_reboque'         => ['proxima_etapa' => 'exp_aguarde_documentos', 'proxima_tela' => 'exp_aguarde_documentos', 'gate' => 'upload_crlv'],
         'exp_aguarde_documentos'   => ['proxima_etapa' => 'exp_confirmacao', 'proxima_tela' => 'exp_confirma', 'gate' => 'ambos_aprovados'],
         'exp_confirmacao'          => ['proxima_etapa' => 'impressao', 'proxima_tela' => 'impressao', 'gate' => 'ambos_aprovados'],
     ];
 
     private const SEQUENCIA_RECEBIMENTO_DOCUMENTOS = [
-        'rec_cnh'                => ['proxima_etapa' => 'rec_crlv', 'proxima_tela' => 'rec_crlv', 'gate' => 'upload_cnh'],
+        'rec_cnh'                => ['proxima_etapa' => 'rec_crlv', 'proxima_tela' => 'rec_crlv', 'gate' => 'veiculo_escolhido'],
         'rec_crlv'               => ['proxima_etapa' => 'rec_aguarde_documentos', 'proxima_tela' => 'rec_aguarde_documentos', 'gate' => 'upload_crlv'],
+        'rec_crlv_reboque'       => ['proxima_etapa' => 'rec_aguarde_documentos', 'proxima_tela' => 'rec_aguarde_documentos', 'gate' => 'upload_crlv'],
         'rec_aguarde_documentos' => ['proxima_etapa' => 'rec_confirmacao', 'proxima_tela' => 'rec_confirma', 'gate' => 'ambos_aprovados'],
     ];
 
@@ -543,7 +793,18 @@ class AtendimentoController
             Resposta::erro('Atendimento nao esta em uma etapa valida para avancar');
         }
 
+        if ($this->exigeCrlvReboque($atendimento) && in_array($atendimento['etapa_atual'], ['exp_crlv', 'rec_crlv'], true)) {
+            $etapaReboque = $atendimento['tipo'] === 'expedicao' ? 'exp_crlv_reboque' : 'rec_crlv_reboque';
+            $transicao = ['proxima_etapa' => $etapaReboque, 'proxima_tela' => $etapaReboque, 'gate' => 'upload_crlv'];
+        }
+
         if (!$this->gateDeTransicaoLiberado($atendimento, $transicao['gate'])) {
+            if ($transicao['gate'] === 'veiculo_escolhido') {
+                Resposta::erro('Informe o tipo de veiculo antes de avancar');
+            }
+            if ($transicao['gate'] === 'ambos_aprovados' && !$this->tipoTalentSelecionado($atendimento)) {
+                Resposta::erro('Selecione o tipo do veiculo' . ((int) ($atendimento['exige_carreta'] ?? 0) === 1 ? ' e da carreta' : '') . ' antes de avancar');
+            }
             Resposta::erro('Nao foi possivel avancar a etapa agora — documentos pendentes');
         }
 
@@ -563,7 +824,7 @@ class AtendimentoController
         }
         $texto = static fn ($v): string => $v === null ? '' : (string) $v;
 
-        return [
+        $dados = [
             'placa' => $texto($a['placa'] ?? null),
             'motorista_nome' => $texto($a['motorista_nome'] ?? null),
             'motorista_cpf' => $texto($a['motorista_cpf'] ?? null),
@@ -575,6 +836,31 @@ class AtendimentoController
             'cliente_nome' => $texto($a['cliente_nome'] ?? null),
             'cliente_cnpj' => $texto($a['cliente_cnpj'] ?? null),
         ];
+
+        $diasCnh = $this->documentoRn !== null ? $this->documentoRn->cnhDiasVencidaTolerada((string) ($a['cnh_validade'] ?? '')) : null;
+        $dados['cnh_dias_vencida'] = (string) ($diasCnh ?? 0);
+        $dados['cnh_tolerancia_dias'] = (string) ($this->documentoRn !== null ? $this->documentoRn->cnhToleranciaDias() : 30);
+
+        if ($this->carretaAtiva() && (int) ($a['id_tipo_veiculo'] ?? 0) > 0) {
+            $dados['id_tipo_veiculo'] = (string) (int) $a['id_tipo_veiculo'];
+            $dados['exige_carreta'] = (int) ($a['exige_carreta'] ?? 0) === 1 ? '1' : '0';
+        }
+
+        if ($this->carretaAtiva()) {
+            $dados['veiculo_tipo_talent'] = $texto($a['veiculo_tipo_talent'] ?? null);
+            $dados['reboque_tipo_talent'] = $texto($a['reboque_tipo_talent'] ?? null);
+        }
+
+        if ($this->exigeCrlvReboque($a)) {
+            $dados['tipo_veiculo_nome'] = $texto($a['tipo_veiculo_nome'] ?? null);
+            $dados['reboque_placa'] = $texto($a['placa_reboque'] ?? null);
+            $dados['reboque_uf'] = $texto($a['crlv_reboque_uf'] ?? null);
+            $dados['reboque_ano'] = $texto($a['crlv_reboque_ano'] ?? null);
+            $dados['reboque_rntc'] = $texto($a['crlv_reboque_rntc'] ?? null);
+            $dados['reboque_tipo_veiculo'] = $texto($a['crlv_reboque_tipo_veiculo'] ?? null);
+        }
+
+        return $dados;
     }
 
     public function avancarEtapaExpedicao(array $entrada, int $idTotem): void
@@ -582,12 +868,28 @@ class AtendimentoController
         $this->avancarEtapaDocumentos($entrada, $idTotem);
     }
 
+    private function tipoTalentSelecionado(array $atendimento): bool
+    {
+        if (!$this->carretaAtiva()) {
+            return true;
+        }
+        if (trim((string) ($atendimento['veiculo_tipo_talent'] ?? '')) === '') {
+            return false;
+        }
+
+        return (int) ($atendimento['exige_carreta'] ?? 0) !== 1
+            || trim((string) ($atendimento['reboque_tipo_talent'] ?? '')) !== '';
+    }
+
     private function gateDeTransicaoLiberado(array $atendimento, ?string $gate): bool
     {
         return match ($gate) {
             null => true,
             'upload_cnh', 'upload_crlv' => true,
-            'ambos_aprovados' => $this->documentoRn->cnhAprovada($atendimento) && $this->documentoRn->crlvAprovado($atendimento),
+            'veiculo_escolhido' => !$this->carretaAtiva() || ($atendimento['id_tipo_veiculo'] ?? null) !== null,
+            'ambos_aprovados' => $this->tipoTalentSelecionado($atendimento)
+                && $this->documentoRn->cnhAprovada($atendimento) && $this->documentoRn->crlvAprovado($atendimento)
+                && (!$this->exigeCrlvReboque($atendimento) || $this->documentoRn->crlvAprovado($atendimento, 'crlv_reboque')),
             default => false,
         };
     }
@@ -607,7 +909,8 @@ class AtendimentoController
         if ($atendimento['etapa_atual'] !== $etapaEsperadaFinalizar) {
             Resposta::erro('Atendimento nao esta na etapa esperada para finalizar');
         }
-        if ($this->documentoRn === null || !$this->documentoRn->cnhAprovada($atendimento) || !$this->documentoRn->crlvAprovado($atendimento)) {
+        if ($this->documentoRn === null || !$this->documentoRn->cnhAprovada($atendimento) || !$this->documentoRn->crlvAprovado($atendimento)
+            || ($this->exigeCrlvReboque($atendimento) && !$this->documentoRn->crlvAprovado($atendimento, 'crlv_reboque'))) {
             Resposta::erro('Documentos obrigatorios pendentes/invalidos');
         }
         $ausentesFinal = [];

@@ -39,6 +39,13 @@ class DocumentoRn
     public function preencherManualCnh(array $atendimento, string $nome, string $cpfBruto, string $dataValidadeBruta): array
     {
         $nome = trim($nome);
+        if (mb_strlen($nome) > 60) {
+            return [
+                'ok' => false, 'pode_avancar' => false, 'motivo' => 'Nome do motorista deve ter no maximo 60 caracteres',
+                'origem' => $atendimento['cnh_origem_validacao'] ?? 'NAO_VALIDADO', 'status_revisao' => $atendimento['cnh_status_revisao'] ?? 'OK',
+                'aviso_trial' => false,
+            ];
+        }
         $cpf = CpfValidador::normalizarEValidar($cpfBruto);
         $dataValidade = $this->normalizarData($dataValidadeBruta);
 
@@ -49,11 +56,12 @@ class DocumentoRn
         return $avaliacao;
     }
 
-    public function preencherManualCrlv(array $atendimento, string $placaBruta, mixed $exercicioBruto, string $ufBruta, string $rntcBruto, string $tipoBruto): array
+    public function preencherManualCrlv(array $atendimento, string $placaBruta, mixed $exercicioBruto, string $ufBruta, string $rntcBruto, string $tipoBruto, string $documento = 'crlv'): array
     {
+        $prefixo = $documento === 'crlv_reboque' ? 'crlv_reboque' : 'crlv';
         $placa = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $placaBruta));
-        $origemAtual = $atendimento['crlv_origem_validacao'] ?? 'NAO_VALIDADO';
-        $statusRevisaoAtual = $atendimento['crlv_status_revisao'] ?? 'OK';
+        $origemAtual = $atendimento[$prefixo . '_origem_validacao'] ?? 'NAO_VALIDADO';
+        $statusRevisaoAtual = $atendimento[$prefixo . '_status_revisao'] ?? 'OK';
 
         try {
             $exercicioValidado = $this->validarExercicioCompleto($exercicioBruto, 'crlv_manual', 'exercicio');
@@ -75,8 +83,11 @@ class DocumentoRn
         $rntc = trim($rntcBruto);
         $tipo = trim($tipoBruto);
 
-        $avaliacao = $this->avaliarCrlv($atendimento, $placa, $exercicio, $uf, $rntc, $tipo, 'MANUAL');
+        $avaliacao = $this->avaliarCrlv($atendimento, $placa, $exercicio, $uf, $rntc, $tipo, 'MANUAL', true, $documento);
         $avaliacao['aviso_trial'] = false;
+        if (in_array($avaliacao['motivo_codigo'] ?? null, ['crlv_vencido', 'crlv_exercicio_futuro'], true)) {
+            $avaliacao['motivo_usuario'] = $avaliacao['motivo_codigo'];
+        }
         unset($avaliacao['motivo_codigo']);
 
         return $avaliacao;
@@ -99,8 +110,13 @@ class DocumentoRn
         if ($dataValidade === '') {
             return ['ok' => false, 'pode_avancar' => false, 'motivo_codigo' => 'campos_cnh_invalidos', 'motivo' => 'Data de validade da CNH nao informada', 'origem' => $origemAtual, 'status_revisao' => $statusRevisaoAtual];
         }
-        if ($this->dataVencida($dataValidade)) {
-            return ['ok' => false, 'pode_avancar' => false, 'motivo_codigo' => 'cnh_vencida', 'motivo' => 'CNH vencida', 'origem' => $origemAtual, 'status_revisao' => $statusRevisaoAtual];
+        if ($this->cnhVencidaAlemDaTolerancia($dataValidade)) {
+            $dias = $this->diasCnhVencida($dataValidade);
+            $tolerancia = $this->cnhToleranciaDias();
+            $motivoCnh = ($dias !== null && $tolerancia > 0)
+                ? 'CNH vencida ha ' . $dias . ' dias. De acordo com o art. 162, inciso V, do CTB, so e permitido circular com a CNH vencida por ate ' . $tolerancia . ' dias'
+                : 'CNH vencida';
+            return ['ok' => false, 'pode_avancar' => false, 'motivo_codigo' => 'cnh_vencida', 'motivo' => $motivoCnh, 'origem' => $origemAtual, 'status_revisao' => $statusRevisaoAtual];
         }
 
         $statusRevisao = $origem === 'MANUAL' ? 'PENDENTE_REVISAO' : 'OK';
@@ -108,20 +124,27 @@ class DocumentoRn
             $this->atendimentoDao->atualizarValidacaoCnh((int) $atendimento['id_atendimento'], $nome, $cpf, $dataValidade, $origem, $statusRevisao);
         }
 
-        return ['ok' => true, 'pode_avancar' => true, 'motivo' => 'CNH aprovada', 'origem' => $origem, 'status_revisao' => $statusRevisao];
+        $aprovada = ['ok' => true, 'pode_avancar' => true, 'motivo' => 'CNH aprovada', 'origem' => $origem, 'status_revisao' => $statusRevisao];
+        $diasTolerada = $this->cnhDiasVencidaTolerada($dataValidade);
+        if ($diasTolerada !== null) {
+            $aprovada['cnh_vencida_dias'] = $diasTolerada;
+        }
+
+        return $aprovada;
     }
 
-    private function avaliarCrlv(array $atendimento, string $placa, int $exercicio, string $uf, string $rntc, string $tipoVeiculo, string $origem, bool $persistir = true): array
+    private function avaliarCrlv(array $atendimento, string $placa, int $exercicio, string $uf, string $rntc, string $tipoVeiculo, string $origem, bool $persistir = true, string $documento = 'crlv'): array
     {
-        $origemAtual = $atendimento['crlv_origem_validacao'] ?? 'NAO_VALIDADO';
-        $statusRevisaoAtual = $atendimento['crlv_status_revisao'] ?? 'OK';
+        $prefixo = $documento === 'crlv_reboque' ? 'crlv_reboque' : 'crlv';
+        $origemAtual = $atendimento[$prefixo . '_origem_validacao'] ?? 'NAO_VALIDADO';
+        $statusRevisaoAtual = $atendimento[$prefixo . '_status_revisao'] ?? 'OK';
 
         if ($exercicio <= 0) {
             return ['ok' => false, 'pode_avancar' => false, 'motivo_codigo' => 'exercicio_invalido', 'motivo' => 'Exercicio do CRLV nao informado/invalido', 'origem' => $origemAtual, 'status_revisao' => $statusRevisaoAtual];
         }
 
         if (
-            $this->ehValorPlaceholder($placa) || $this->ehValorPlaceholder((string) $exercicio) || $this->ehValorPlaceholder($uf)
+            $this->ehValorPlaceholder($placa) || $this->ehValorPlaceholder((string) $exercicio)
             || $this->ehValorPlaceholder($rntc) || $this->ehValorPlaceholder($tipoVeiculo)
         ) {
             return ['ok' => false, 'pode_avancar' => false, 'motivo_codigo' => 'placeholder', 'motivo' => 'CRLV retornou dado placeholder (ambiente de demonstracao), sem dado real utilizavel', 'origem' => $origemAtual, 'status_revisao' => $statusRevisaoAtual];
@@ -131,15 +154,23 @@ class DocumentoRn
             return ['ok' => false, 'pode_avancar' => false, 'motivo_codigo' => 'uf_invalida', 'motivo' => 'UF do CRLV nao informada/invalida', 'origem' => $origemAtual, 'status_revisao' => $statusRevisaoAtual];
         }
 
-        $placaAtendimento = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) ($atendimento['placa'] ?? '')));
+        $campoPlacaEsperada = $documento === 'crlv_reboque' ? 'placa_reboque' : 'placa';
+        $placaAtendimento = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) ($atendimento[$campoPlacaEsperada] ?? '')));
         if ($placa === '' || $placa !== $placaAtendimento) {
-            return ['ok' => false, 'pode_avancar' => false, 'motivo_codigo' => 'placa_divergente', 'motivo' => 'Placa do CRLV nao confere com a placa do atendimento', 'origem' => $origemAtual, 'status_revisao' => $statusRevisaoAtual];
+            return ['ok' => false, 'pode_avancar' => false, 'motivo_codigo' => 'placa_divergente', 'motivo' => $documento === 'crlv_reboque' ? 'Placa do CRLV nao confere com a placa da carreta informada' : 'Placa do CRLV nao confere com a placa do atendimento', 'origem' => $origemAtual, 'status_revisao' => $statusRevisaoAtual];
         }
 
+        $motivoExercicio = $this->crlvExercicioMotivo($exercicio);
+        if ($motivoExercicio !== null) {
+            $textoMotivo = $motivoExercicio === 'crlv_exercicio_futuro'
+                ? 'Exercicio do CRLV (' . $exercicio . ') nao pode ser maior que o ano atual (' . $this->exercicioAtual() . ')'
+                : 'CRLV vencido: exercicio ' . $exercicio . ' diferente do exercicio atual ' . $this->exercicioAtual();
+            return ['ok' => false, 'pode_avancar' => false, 'motivo_codigo' => $motivoExercicio, 'motivo' => $textoMotivo, 'exercicio_informado' => $exercicio, 'exercicio_atual' => $this->exercicioAtual(), 'origem' => $origemAtual, 'status_revisao' => $statusRevisaoAtual];
+        }
 
         $statusRevisao = $origem === 'MANUAL' ? 'PENDENTE_REVISAO' : 'OK';
         if ($persistir) {
-            $this->atendimentoDao->atualizarValidacaoCrlv((int) $atendimento['id_atendimento'], $placa, $exercicio, $uf, $rntc, $tipoVeiculo, $origem, $statusRevisao);
+            $this->atendimentoDao->atualizarValidacaoCrlv((int) $atendimento['id_atendimento'], $placa, $exercicio, $uf, $rntc, $tipoVeiculo, $origem, $statusRevisao, $documento);
         }
 
         return ['ok' => true, 'pode_avancar' => true, 'motivo' => 'CRLV aprovado', 'origem' => $origem, 'status_revisao' => $statusRevisao];
@@ -159,7 +190,7 @@ class DocumentoRn
             return false;
         }
 
-        return !$this->dataVencida($dataValidade);
+        return !$this->cnhVencidaAlemDaTolerancia($dataValidade);
     }
 
     private function extrairCampoTexto(array $dadosBrutos, string $documento, string $campo): ?string
@@ -291,14 +322,15 @@ class DocumentoRn
         return checkdate($mes, $dia, $ano);
     }
 
-    public function crlvAprovado(array $atendimento): bool
+    public function crlvAprovado(array $atendimento, string $documento = 'crlv'): bool
     {
-        if (($atendimento['crlv_origem_validacao'] ?? 'NAO_VALIDADO') === 'NAO_VALIDADO') {
+        $prefixo = $documento === 'crlv_reboque' ? 'crlv_reboque' : 'crlv';
+        if (($atendimento[$prefixo . '_origem_validacao'] ?? 'NAO_VALIDADO') === 'NAO_VALIDADO') {
             return false;
         }
 
-        $exercicio = (int) ($atendimento['crlv_ano'] ?? 0);
-        $uf = strtoupper(trim((string) ($atendimento['crlv_uf'] ?? '')));
+        $exercicio = (int) ($atendimento[$prefixo . '_ano'] ?? 0);
+        $uf = strtoupper(trim((string) ($atendimento[$prefixo . '_uf'] ?? '')));
 
         return $exercicio > 0 && in_array($uf, self::UFS_VALIDAS, true);
     }
@@ -325,7 +357,7 @@ class DocumentoRn
         $avaliacao = $this->avaliarCnh($atendimento, $nome, (string) $cpf, (string) $dataValidade, 'VIO_API_BR', false);
         $avaliacao['aviso_trial'] = false;
 
-        if (!$avaliacao['pode_avancar'] || $dataValidade === null || $this->dataVencida($dataValidade)) {
+        if (!$avaliacao['pode_avancar'] || $dataValidade === null || $this->cnhVencidaAlemDaTolerancia($dataValidade)) {
             return $avaliacao;
         }
 
@@ -350,11 +382,12 @@ class DocumentoRn
         return $avaliacao;
     }
 
-    public function avaliarResultadoVioApiBrCrlv(array $atendimento, array $resultado): array
+    public function avaliarResultadoVioApiBrCrlv(array $atendimento, array $resultado, string $documento = 'crlv'): array
     {
+        $documento = $documento === 'crlv_reboque' ? 'crlv_reboque' : 'crlv';
         $motivoCodigo = null;
         if (!$this->respostaVioApiBrAprovavel($resultado, null, $motivoCodigo)) {
-            return $this->respostaVioApiBrNaoAprovada($atendimento, 'crlv', $motivoCodigo ?? 'leitura_failed');
+            return $this->respostaVioApiBrNaoAprovada($atendimento, $documento, $motivoCodigo ?? 'leitura_failed');
         }
 
         $dados = $resultado['dados_leitura'];
@@ -373,7 +406,7 @@ class DocumentoRn
             $renavamBruto = $this->extrairCampoTexto($dados, 'crlv_vio_api', self::CAMPO_REAL_CRLV_RENAVAM);
         } catch (DocumentoVioTipoInvalidoException $e) {
             $this->logErroTipoVio($atendimento, 'crlv', $e);
-            return $this->respostaVioApiBrNaoAprovada($atendimento, 'crlv', $codigoExcecao);
+            return $this->respostaVioApiBrNaoAprovada($atendimento, $documento, $codigoExcecao);
         }
 
         $placa = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $placaBruta ?? ''));
@@ -383,29 +416,29 @@ class DocumentoRn
         $tipo = trim($tipoBruto ?? '');
         $renavam = trim($renavamBruto ?? '');
 
-        $avaliacao = $this->avaliarCrlv($atendimento, $placa, $exercicio, $uf, $rntc, $tipo, 'VIO_API_BR', false);
+        $avaliacao = $this->avaliarCrlv($atendimento, $placa, $exercicio, $uf, $rntc, $tipo, 'VIO_API_BR', false, $documento);
         $avaliacao['aviso_trial'] = false;
 
         if (!$avaliacao['pode_avancar']) {
             return $avaliacao;
         }
 
-        $tentativaId = $atendimento['crlv_tentativa_id'] ?? null;
+        $tentativaId = $atendimento[$documento . '_tentativa_id'] ?? null;
         if (!is_string($tentativaId) || $tentativaId === '') {
-            return $this->respostaVioApiBrNaoAprovada($atendimento, 'crlv');
+            return $this->respostaVioApiBrNaoAprovada($atendimento, $documento);
         }
 
         try {
             $gravou = $this->atendimentoDao->executarEmTransacao(fn(): bool =>
-                $this->atendimentoDao->atualizarValidacaoCrlvVioApiBr((int) $atendimento['id_atendimento'], $tentativaId, $placa, $exercicio, $uf, $rntc, $tipo)
+                $this->atendimentoDao->atualizarValidacaoCrlvVioApiBr((int) $atendimento['id_atendimento'], $tentativaId, $placa, $exercicio, $uf, $rntc, $tipo, $documento)
             );
         } catch (\Throwable $e) {
             error_log('DocumentoRn: falha atomica VIO_API_BR (crlv) [' . get_class($e) . ']');
-            return $this->respostaVioApiBrNaoAprovada($atendimento, 'crlv');
+            return $this->respostaVioApiBrNaoAprovada($atendimento, $documento);
         }
 
         if (!$gravou) {
-            return $this->respostaVioApiBrNaoAprovada($atendimento, 'crlv');
+            return $this->respostaVioApiBrNaoAprovada($atendimento, $documento);
         }
 
         return $avaliacao;
@@ -463,6 +496,65 @@ class DocumentoRn
             'origem' => $atendimento["{$tipo}_origem_validacao"] ?? 'NAO_VALIDADO',
             'status_revisao' => $atendimento["{$tipo}_status_revisao"] ?? 'OK',
         ];
+    }
+
+    public function exercicioAtual(): int
+    {
+        return (int) (new \DateTimeImmutable('today'))->format('Y');
+    }
+
+    public function crlvExercicioMotivo(int $exercicio): ?string
+    {
+        $atual = $this->exercicioAtual();
+        if ($exercicio > $atual) {
+            return 'crlv_exercicio_futuro';
+        }
+        if ($exercicio < $atual && ($_ENV['CRLV_VALIDA_EXERCICIO'] ?? '') !== 'false') {
+            return 'crlv_vencido';
+        }
+
+        return null;
+    }
+
+    public function cnhToleranciaDias(): int
+    {
+        $bruto = $_ENV['CNH_TOLERANCIA_DIAS'] ?? null;
+        if ($bruto === null || $bruto === '') {
+            return 30;
+        }
+
+        return preg_match('/\A\d{1,3}\z/D', (string) $bruto) === 1 ? (int) $bruto : 30;
+    }
+
+    private function diasCnhVencida(?string $dataValidadeIso): ?int
+    {
+        if ($dataValidadeIso === null || $dataValidadeIso === '') {
+            return null;
+        }
+
+        try {
+            $data = (new \DateTimeImmutable($dataValidadeIso))->setTime(0, 0);
+        } catch (\Throwable $e) {
+            return null;
+        }
+
+        $hoje = new \DateTimeImmutable('today');
+
+        return $data >= $hoje ? 0 : (int) $data->diff($hoje)->days;
+    }
+
+    public function cnhVencidaAlemDaTolerancia(?string $dataValidadeIso): bool
+    {
+        $dias = $this->diasCnhVencida($dataValidadeIso);
+
+        return $dias === null || $dias > $this->cnhToleranciaDias();
+    }
+
+    public function cnhDiasVencidaTolerada(?string $dataValidadeIso): ?int
+    {
+        $dias = $this->diasCnhVencida($dataValidadeIso);
+
+        return ($dias !== null && $dias > 0 && $dias <= $this->cnhToleranciaDias()) ? $dias : null;
     }
 
     private function dataVencida(?string $dataValidadeIso): bool

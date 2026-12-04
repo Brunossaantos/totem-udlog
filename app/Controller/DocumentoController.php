@@ -46,14 +46,18 @@ class DocumentoController
     private const RATE_LIMIT_STATUS_JANELA_SEGUNDOS = 5;
     private const RATE_LIMIT_STATUS_MAX_CHAMADAS = 20;
 
+    private const TIPOS_DOCUMENTO = ['cnh', 'crlv', 'crlv_reboque'];
+
     private const ETAPAS_PERMITIDAS_PROCESSAMENTO = [
         'expedicao' => [
-            'cnh' => ['exp_cnh', 'exp_crlv', 'exp_aguarde_documentos'],
-            'crlv' => ['exp_crlv', 'exp_aguarde_documentos'],
+            'cnh' => ['exp_cnh', 'exp_crlv', 'exp_crlv_reboque', 'exp_aguarde_documentos'],
+            'crlv' => ['exp_crlv', 'exp_crlv_reboque', 'exp_aguarde_documentos'],
+            'crlv_reboque' => ['exp_crlv_reboque', 'exp_aguarde_documentos'],
         ],
         'recebimento' => [
-            'cnh' => ['rec_cnh', 'rec_crlv', 'rec_aguarde_documentos'],
-            'crlv' => ['rec_crlv', 'rec_aguarde_documentos'],
+            'cnh' => ['rec_cnh', 'rec_crlv', 'rec_crlv_reboque', 'rec_aguarde_documentos'],
+            'crlv' => ['rec_crlv', 'rec_crlv_reboque', 'rec_aguarde_documentos'],
+            'crlv_reboque' => ['rec_crlv_reboque', 'rec_aguarde_documentos'],
         ],
     ];
 
@@ -63,7 +67,7 @@ class DocumentoController
         $tipo = $entrada['tipo'] ?? null;
         $imagemQrBase64 = $entrada['imagem_qr_base64'] ?? null;
 
-        if (!$idAtendimento || !in_array($tipo, ['cnh', 'crlv'], true) || !is_string($imagemQrBase64) || $imagemQrBase64 === '') {
+        if (!$idAtendimento || !in_array($tipo, self::TIPOS_DOCUMENTO, true) || !is_string($imagemQrBase64) || $imagemQrBase64 === '') {
             Resposta::erro('Dados incompletos');
         }
 
@@ -75,7 +79,7 @@ class DocumentoController
 
         $jaAprovado = $tipo === 'cnh'
             ? $this->documentoRn->cnhAprovada($atendimento)
-            : $this->documentoRn->crlvAprovado($atendimento);
+            : $this->documentoRn->crlvAprovado($atendimento, $tipo);
 
         if ($jaAprovado) {
             Resposta::sucesso($this->respostaStatusAtual($atendimento, $tipo));
@@ -173,7 +177,7 @@ class DocumentoController
         $idAtendimento = (int) ($entrada['id_atendimento'] ?? 0);
         $tipo = $entrada['tipo'] ?? null;
 
-        if (!$idAtendimento || !in_array($tipo, ['cnh', 'crlv'], true)) {
+        if (!$idAtendimento || !in_array($tipo, self::TIPOS_DOCUMENTO, true)) {
             Resposta::erro('Dados incompletos');
         }
 
@@ -246,7 +250,7 @@ class DocumentoController
             try {
                 $avaliacao = $tipo === 'cnh'
                     ? $this->documentoRn->avaliarResultadoVioApiBrCnh($atendimento, $resultado)
-                    : $this->documentoRn->avaliarResultadoVioApiBrCrlv($atendimento, $resultado);
+                    : $this->documentoRn->avaliarResultadoVioApiBrCrlv($atendimento, $resultado, $tipo);
                 if (($avaliacao['pode_avancar'] ?? null) !== true) {
                     $motivoReprovacao = $avaliacao['motivo_codigo'] ?? 'motivo_indisponivel';
                     $this->logVioReprovado($idAtendimento, $tipo, $resultado, $motivoReprovacao);
@@ -268,6 +272,8 @@ class DocumentoController
         return match ($codigo) {
             'placa_divergente' => 'placa_divergente',
             'cnh_vencida' => 'cnh_vencida',
+            'crlv_vencido' => 'crlv_vencido',
+            'crlv_exercicio_futuro' => 'crlv_exercicio_futuro',
             'leitura_failed', 'vio_result_ausente', 'qr_type_inesperado', 'paginas_divergentes', 'excecao_avaliacao' => 'documento_ilegivel',
             'placeholder', 'uf_invalida', 'exercicio_invalido', 'tipo_invalido_campo', 'campos_cnh_invalidos' => 'dados_invalidos',
             default => null,
@@ -304,7 +310,7 @@ class DocumentoController
         $idAtendimento = (int) ($entrada['id_atendimento'] ?? 0);
         $tipo = $entrada['tipo'] ?? null;
 
-        if (!$idAtendimento || !in_array($tipo, ['cnh', 'crlv'], true)) {
+        if (!$idAtendimento || !in_array($tipo, self::TIPOS_DOCUMENTO, true)) {
             Resposta::erro('Dados incompletos');
         }
 
@@ -332,14 +338,14 @@ class DocumentoController
                 $rntc = (string) ($entrada['rntc'] ?? '');
                 $tipoVeiculo = (string) ($entrada['tipo_veiculo'] ?? '');
 
-                $origemAtualCrlv = $atendimento['crlv_origem_validacao'] ?? 'NAO_VALIDADO';
+                $origemAtualCrlv = $atendimento["{$tipo}_origem_validacao"] ?? 'NAO_VALIDADO';
                 $ehOrigemVioAtual = in_array($origemAtualCrlv, ['VIO_TRIAL', 'VIO_VALIDADO', 'VIO_CACHE', 'VIO_API_BR'], true);
 
                 if ($rntc === '' && $ehOrigemVioAtual) {
-                    $rntc = trim((string) ($atendimento['crlv_rntc'] ?? ''));
+                    $rntc = trim((string) ($atendimento["{$tipo}_rntc"] ?? ''));
                 }
                 if ($tipoVeiculo === '' && $ehOrigemVioAtual) {
-                    $tipoVeiculo = trim((string) ($atendimento['crlv_tipo_veiculo'] ?? ''));
+                    $tipoVeiculo = trim((string) ($atendimento["{$tipo}_tipo_veiculo"] ?? ''));
                 }
 
                 $exercicioAusente = $exercicioBruto === null
@@ -349,7 +355,7 @@ class DocumentoController
                     Resposta::erro('Dados incompletos');
                 }
 
-                $resultado = $this->documentoRn->preencherManualCrlv($atendimento, $placa, $exercicioBruto, $uf, $rntc, $tipoVeiculo);
+                $resultado = $this->documentoRn->preencherManualCrlv($atendimento, $placa, $exercicioBruto, $uf, $rntc, $tipoVeiculo, $tipo);
             }
 
             $this->atendimentoDao->marcarProcessamentoConcluido($idAtendimento, $tipo);
@@ -371,6 +377,9 @@ class DocumentoController
         if ($atendimento['status'] !== 'em_andamento') {
             Resposta::erro('Atendimento nao esta em andamento');
         }
+        if ($tipo === 'crlv_reboque' && !$this->documentoReboqueAplicavel($atendimento)) {
+            Resposta::erro('Documento nao se aplica a este atendimento');
+        }
 
         $etapasPermitidas = self::ETAPAS_PERMITIDAS_PROCESSAMENTO[$atendimento['tipo']][$tipo] ?? [];
         if (!in_array($atendimento['etapa_atual'], $etapasPermitidas, true)) {
@@ -378,6 +387,14 @@ class DocumentoController
         }
 
         return $atendimento;
+    }
+
+    private function documentoReboqueAplicavel(array $atendimento): bool
+    {
+        return ($_ENV['VEICULO_CARRETA_ATIVO'] ?? '') === 'true'
+            && in_array($atendimento['tipo'] ?? null, ['expedicao', 'recebimento'], true)
+            && (int) ($atendimento['exige_carreta'] ?? 0) === 1
+            && trim((string) ($atendimento['placa_reboque'] ?? '')) !== '';
     }
 
     private function respostaStatusAtual(array $atendimento, string $tipo): array

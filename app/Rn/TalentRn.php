@@ -10,12 +10,14 @@ class TalentRn
     private const TIMEOUT_INDETERMINADO_SEGUNDOS = 60;
 
     private const FORMATO_ANEXO_ATIVO = 'anexos';
+    private const TIPO_TALENT_MAX = 30;
 
     public function __construct(
         private TalentClient $talentClient,
         private AtendimentoDao $atendimentoDao,
         private string $caminhoBase,
-        private ?AnexoOrdemColetaLeitor $leitorAnexoOrdemColeta = null
+        private ?AnexoOrdemColetaLeitor $leitorAnexoOrdemColeta = null,
+        private ?\Closure $consultaPesagem = null
     ) {}
 
     public function processarCheckin(array $atendimento, array $empresa, array $notas): array
@@ -87,7 +89,11 @@ class TalentRn
         $placa = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) ($atendimento['placa'] ?? '')));
         $uf = strtoupper(trim((string) ($atendimento['crlv_uf'] ?? '')));
         $rntc = trim((string) ($atendimento['crlv_rntc'] ?? ''));
-        $tipoVeiculo = trim((string) ($atendimento['crlv_tipo_veiculo'] ?? ''));
+        $carretaAtiva = ($_ENV['VEICULO_CARRETA_ATIVO'] ?? '') === 'true';
+        $tipoVeiculo = trim((string) ($atendimento[$carretaAtiva ? 'veiculo_tipo_talent' : 'crlv_tipo_veiculo'] ?? ''));
+        if ($carretaAtiva && mb_strlen($tipoVeiculo) > self::TIPO_TALENT_MAX) {
+            throw new \RuntimeException('veiculo_invalido');
+        }
         if ($placa === '' || !in_array($uf, DocumentoRn::UFS_VALIDAS, true) || $rntc === '' || $tipoVeiculo === '') {
             throw new \RuntimeException('veiculo_invalido');
         }
@@ -106,6 +112,16 @@ class TalentRn
             'motorista' => ['cpf' => $cpfMotorista, 'nome' => $nomeMotorista],
         ];
 
+        $anoVeiculo = (int) ($atendimento['crlv_ano'] ?? 0);
+        if ($anoVeiculo >= 1000 && $anoVeiculo <= 9999) {
+            $payload['veiculo']['anoLicenciamento'] = $anoVeiculo;
+        }
+
+        $reboque = $this->montarReboque($atendimento);
+        if ($reboque !== null) {
+            $payload['reboque'] = $reboque;
+        }
+
         if (!empty($atendimento['possui_ajudante']) && trim((string) ($atendimento['ajudante_nome'] ?? '')) !== '') {
             $payload['ajudantes'] = [[
                 'cpf' => preg_replace('/\D/', '', (string) ($atendimento['ajudante_cpf'] ?? '')),
@@ -113,11 +129,63 @@ class TalentRn
             ]];
         }
 
+        if (($_ENV['TALENT_ENVIAR_PESAGEM_PERNOITE'] ?? '') !== 'false') {
+            $payload['exigePesagem'] = $this->clienteExigePesagem($cnpjDepositante);
+            $payload['temPernoite'] = false;
+        }
+
         $payload['doctos'] = $this->montarDoctos($atendimento, $notas);
 
         $payload[self::FORMATO_ANEXO_ATIVO] = $this->montarAnexos($atendimento, $notas);
 
         return $payload;
+    }
+
+    private function clienteExigePesagem(string $cnpjDepositante): bool
+    {
+        $resultado = null;
+        if ($this->consultaPesagem !== null) {
+            try {
+                $resultado = ($this->consultaPesagem)($cnpjDepositante);
+            } catch (\Throwable $e) {
+                $resultado = null;
+            }
+        }
+
+        return $resultado === null ? true : (bool) $resultado;
+    }
+
+    private function montarReboque(array $atendimento): ?array
+    {
+        if (($_ENV['VEICULO_CARRETA_ATIVO'] ?? '') !== 'true' || (int) ($atendimento['exige_carreta'] ?? 0) !== 1) {
+            return null;
+        }
+
+        $placa = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) ($atendimento['placa_reboque'] ?? '')));
+        $uf = strtoupper(trim((string) ($atendimento['crlv_reboque_uf'] ?? '')));
+        if ($placa === '' || !in_array($uf, DocumentoRn::UFS_VALIDAS, true)) {
+            throw new \RuntimeException('reboque_invalido');
+        }
+
+        $reboque = ['placa' => $placa, 'uf' => $uf];
+
+        $rntc = trim((string) ($atendimento['crlv_reboque_rntc'] ?? ''));
+        if ($rntc !== '') {
+            $reboque['rntc'] = $rntc;
+        }
+
+        $tipo = trim((string) ($atendimento['reboque_tipo_talent'] ?? ''));
+        if ($tipo === '' || mb_strlen($tipo) > self::TIPO_TALENT_MAX) {
+            throw new \RuntimeException('reboque_invalido');
+        }
+        $reboque['tipo'] = $tipo;
+
+        $ano = (int) ($atendimento['crlv_reboque_ano'] ?? 0);
+        if ($ano > 0) {
+            $reboque['anoLicenciamento'] = $ano;
+        }
+
+        return $reboque;
     }
 
     private function montarDoctos(array $atendimento, array $notas): array

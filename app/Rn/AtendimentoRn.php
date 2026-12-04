@@ -133,6 +133,8 @@ class AtendimentoRn
         }
         if ($texto($dados['motorista_nome'] ?? null) === '') {
             $ausentes['motorista_nome'] = 'nome do motorista';
+        } elseif (mb_strlen($texto($dados['motorista_nome'] ?? null)) > 60) {
+            $ausentes['motorista_nome'] = 'nome do motorista (maximo de 60 caracteres)';
         }
         if (\Util\CpfValidador::normalizarEValidar(is_scalar($dados['motorista_cpf'] ?? null) ? (string) $dados['motorista_cpf'] : null) === null) {
             $ausentes['motorista_cpf'] = 'CPF';
@@ -208,7 +210,7 @@ class AtendimentoRn
         if ($nomeLimpo === '' && $cpfBruto === '') {
             return ['nome' => null, 'cpf' => null];
         }
-        if ($nomeLimpo === '' || mb_strlen($nomeLimpo, 'UTF-8') > 150 || preg_match('/[\x00-\x1F\x7F]/', $nomeLimpo) === 1) {
+        if ($nomeLimpo === '' || mb_strlen($nomeLimpo, 'UTF-8') > 60 || preg_match('/[\x00-\x1F\x7F]/', $nomeLimpo) === 1) {
             return null;
         }
         $cpfDigitos = (string) preg_replace('/\D/', '', $cpfBruto);
@@ -222,6 +224,35 @@ class AtendimentoRn
     public function salvarAjudante(int $idAtendimento, ?string $nome, ?string $cpf): bool
     {
         return $this->atendimentoDao->salvarAjudanteSeEditavel($idAtendimento, $nome, $cpf);
+    }
+
+    public function salvarConfirmacao(int $idAtendimento, array $dados, ?array $tipoNovo, string $etapaEsperada): bool
+    {
+        return (bool) $this->atendimentoDao->executarEmTransacao(function () use ($idAtendimento, $dados, $tipoNovo, $etapaEsperada): bool {
+            if ($tipoNovo !== null) {
+                if (!$this->atendimentoDao->atualizarTipoVeiculoEscolhido($idAtendimento, $tipoNovo, $etapaEsperada)) {
+                    return false;
+                }
+            } else {
+                $linha = $this->atendimentoDao->buscarPorIdParaUpdate($idAtendimento);
+                if ($linha === null || $linha['status'] !== 'em_andamento' || $linha['etapa_atual'] !== $etapaEsperada) {
+                    return false;
+                }
+            }
+            $this->salvarDadosMotorista($idAtendimento, $dados);
+
+            return true;
+        });
+    }
+
+    public function salvarVeiculo(int $idAtendimento, array $tipo, ?string $placaReboque, string $etapaEsperada): bool
+    {
+        return $this->atendimentoDao->salvarVeiculoEscolhido($idAtendimento, $tipo, $placaReboque, $etapaEsperada);
+    }
+
+    public function salvarTipoTalent(int $idAtendimento, string $veiculoTipo, ?string $reboqueTipo, array $etapasPermitidas): bool
+    {
+        return $this->atendimentoDao->salvarTipoTalent($idAtendimento, $veiculoTipo, $reboqueTipo, $etapasPermitidas);
     }
 
     public function cancelar(int $idAtendimento): bool
