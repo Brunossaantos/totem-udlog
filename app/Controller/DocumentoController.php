@@ -271,6 +271,7 @@ class DocumentoController
     {
         return match ($codigo) {
             'placa_divergente' => 'placa_divergente',
+            'placa_reboque_igual_cavalo' => 'placa_reboque_igual_cavalo',
             'cnh_vencida' => 'cnh_vencida',
             'crlv_vencido' => 'crlv_vencido',
             'crlv_exercicio_futuro' => 'crlv_exercicio_futuro',
@@ -340,6 +341,11 @@ class DocumentoController
 
                 $origemAtualCrlv = $atendimento["{$tipo}_origem_validacao"] ?? 'NAO_VALIDADO';
                 $ehOrigemVioAtual = in_array($origemAtualCrlv, ['VIO_TRIAL', 'VIO_VALIDADO', 'VIO_CACHE', 'VIO_API_BR'], true);
+
+                if ($ehOrigemVioAtual && $this->documentoRn->crlvAprovado($atendimento, $tipo)) {
+                    Resposta::erro('Documento ja validado automaticamente; nao e possivel preencher manualmente', 409);
+                    return;
+                }
 
                 if ($rntc === '' && $ehOrigemVioAtual) {
                     $rntc = trim((string) ($atendimento["{$tipo}_rntc"] ?? ''));

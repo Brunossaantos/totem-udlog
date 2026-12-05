@@ -163,7 +163,8 @@ class TalentRn
 
         $placa = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) ($atendimento['placa_reboque'] ?? '')));
         $uf = strtoupper(trim((string) ($atendimento['crlv_reboque_uf'] ?? '')));
-        if ($placa === '' || !in_array($uf, DocumentoRn::UFS_VALIDAS, true)) {
+        if ($placa === '' || !in_array($uf, DocumentoRn::UFS_VALIDAS, true)
+            || DocumentoRn::placaReboqueIgualCavalo($placa, $atendimento['placa'] ?? null)) {
             throw new \RuntimeException('reboque_invalido');
         }
 

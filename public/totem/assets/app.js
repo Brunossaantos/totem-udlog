@@ -1917,6 +1917,7 @@ function resolverTelaDocumentos(proximaTela) {
 
 const MENSAGENS_REPROVACAO_DOCUMENTO = {
     placa_divergente: 'A placa do documento é diferente da placa informada no atendimento.',
+    placa_reboque_igual_cavalo: 'A placa da carreta não pode ser igual à placa do cavalo. Confira o CRLV da carreta.',
     cnh_vencida: 'A CNH está vencida há mais de 30 dias. De acordo com o art. 162, inciso V, do Código de Trânsito Brasileiro (CTB), só é permitido circular com a CNH vencida por até 30 dias.',
     crlv_vencido: 'O CRLV está vencido.',
     crlv_exercicio_futuro: 'O exercício do CRLV é maior que o ano atual.',

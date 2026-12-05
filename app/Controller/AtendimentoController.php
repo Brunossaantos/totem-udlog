@@ -886,6 +886,12 @@ class AtendimentoController
             return;
         }
 
+        if ($this->exigeCrlvReboque($atendimento)
+            && \App\Rn\DocumentoRn::placaReboqueIgualCavalo($atendimento['placa_reboque'] ?? null, $atendimento['placa'] ?? null)) {
+            Resposta::erro(\App\Rn\DocumentoRn::MENSAGEM_PLACA_REBOQUE_IGUAL_CAVALO, 422);
+            return;
+        }
+
         if ($this->totemDao === null || $this->empresaDao === null) {
             Resposta::erro('Nao foi possivel processar o check-in agora', 500);
         }

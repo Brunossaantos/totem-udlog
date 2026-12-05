@@ -28,7 +28,17 @@ class DocumentoRn
     private const MENSAGEM_NAO_APROVADO_CNH = 'CNH nao aprovada automaticamente pela validacao. Preencha manualmente.';
     private const MENSAGEM_NAO_APROVADO_CRLV = 'CRLV nao aprovado automaticamente pela validacao. Preencha manualmente.';
 
+    public const MENSAGEM_PLACA_REBOQUE_IGUAL_CAVALO = 'A placa da carreta nao pode ser igual a placa do cavalo. Confira o CRLV da carreta';
+
     private const EXERCICIO_CRLV_MAXIMO_ARMAZENAVEL = 32767;
+
+    public static function placaReboqueIgualCavalo(mixed $placaReboque, mixed $placaCavalo): bool
+    {
+        $r = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) $placaReboque));
+        $c = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) $placaCavalo));
+
+        return $r !== '' && $r === $c;
+    }
 
     private const PADRAO_PLACA = '/\A[A-Z]{3}[0-9][A-Z0-9][0-9]{2}\z/';
 
@@ -87,7 +97,7 @@ class DocumentoRn
 
         $avaliacao = $this->avaliarCrlv($atendimento, $placa, $exercicio, $uf, $rntc, $tipo, 'MANUAL', true, $documento);
         $avaliacao['aviso_trial'] = false;
-        if (in_array($avaliacao['motivo_codigo'] ?? null, ['crlv_vencido', 'crlv_exercicio_futuro'], true)) {
+        if (in_array($avaliacao['motivo_codigo'] ?? null, ['crlv_vencido', 'crlv_exercicio_futuro', 'placa_reboque_igual_cavalo'], true)) {
             $avaliacao['motivo_usuario'] = $avaliacao['motivo_codigo'];
         }
         unset($avaliacao['motivo_codigo']);
@@ -159,6 +169,9 @@ class DocumentoRn
         if ($documento === 'crlv_reboque') {
             if (preg_match(self::PADRAO_PLACA, $placa) !== 1) {
                 return ['ok' => false, 'pode_avancar' => false, 'motivo_codigo' => 'placa_invalida', 'motivo' => 'Placa da carreta nao informada/invalida no CRLV. Use o formato ABC1234 ou ABC1D23', 'origem' => $origemAtual, 'status_revisao' => $statusRevisaoAtual];
+            }
+            if (self::placaReboqueIgualCavalo($placa, $atendimento['placa'] ?? null)) {
+                return ['ok' => false, 'pode_avancar' => false, 'motivo_codigo' => 'placa_reboque_igual_cavalo', 'motivo' => self::MENSAGEM_PLACA_REBOQUE_IGUAL_CAVALO, 'origem' => $origemAtual, 'status_revisao' => $statusRevisaoAtual];
             }
         } else {
             $placaAtendimento = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) ($atendimento['placa'] ?? '')));

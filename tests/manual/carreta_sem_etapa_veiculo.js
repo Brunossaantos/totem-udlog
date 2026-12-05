@@ -242,6 +242,9 @@ const acoes = () => chamadas.map((c) => c.acao);
     }
     await pg.setViewport({ width: 768, height: 1366 });
 
+    ok(/MENSAGENS_REPROVACAO_DOCUMENTO = \{[^}]*placa_reboque_igual_cavalo: '[^']*carreta[^']*cavalo[^']*'/.test(fonte), 'QR: motivo placa_reboque_igual_cavalo tem mensagem legivel no modal de reprovacao');
+    const msgIgual = await pg.evaluate(() => (typeof MENSAGENS_REPROVACAO_DOCUMENTO !== 'undefined' ? MENSAGENS_REPROVACAO_DOCUMENTO.placa_reboque_igual_cavalo : null));
+    ok(typeof msgIgual === 'string' && msgIgual.includes('placa da carreta'), 'QR: mensagem carregada no app.js em execucao (' + msgIgual + ')');
     ok(erros.length === 0, 'sem excecoes na pagina ' + erros.join(';'));
     const { execFileSync } = require('child_process');
     try { execFileSync(process.execPath, ['--check', path.join(A, 'app.js')]); ok(true, 'sintaxe'); } catch (e) { ok(false, 'node --check app.js'); }
