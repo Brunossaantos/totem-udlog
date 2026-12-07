@@ -138,14 +138,14 @@ try {
     hdSecao('4. exercicio do CRLV (manual): vencido / futuro / CRLV_VALIDA_EXERCICIO');
     // ============================================================
     $a = $novo('expedicao', 'exp_crlv_reboque');
-    $r = $manual($a, ['exercicio' => $ano - 1]);
-    carAfirmar('exercicio anterior ao atual (reboque), default ATIVO -> pode_avancar=false com motivo_usuario crlv_vencido', ($dados($r)['pode_avancar'] ?? null) === false && ($dados($r)['motivo_usuario'] ?? null) === 'crlv_vencido' && ($dados($r)['exercicio_informado'] ?? null) === $ano - 1 && ($dados($r)['exercicio_atual'] ?? null) === $ano);
+    $r = $manual($a, ['exercicio' => $ano - 2]);
+    carAfirmar('exercicio anterior ao atual (reboque), default ATIVO -> pode_avancar=false com motivo_usuario crlv_vencido', ($dados($r)['pode_avancar'] ?? null) === false && ($dados($r)['motivo_usuario'] ?? null) === 'crlv_vencido' && ($dados($r)['exercicio_informado'] ?? null) === $ano - 2 && ($dados($r)['exercicio_atual'] ?? null) === $ano);
     carAfirmar('exercicio vencido nao gravou crlv_reboque_*', carRow($amb, $a['id'])['crlv_reboque_ano'] === null);
-    $r = $manual($a, ['exercicio' => $ano - 1], ['CRLV_VALIDA_EXERCICIO' => 'false']);
-    carAfirmar('CRLV_VALIDA_EXERCICIO=false: exercicio anterior ACEITO', ($dados($r)['pode_avancar'] ?? null) === true && (int) carRow($amb, $a['id'])['crlv_reboque_ano'] === $ano - 1);
+    $r = $manual($a, ['exercicio' => $ano - 2], ['CRLV_VALIDA_EXERCICIO' => 'false']);
+    carAfirmar('CRLV_VALIDA_EXERCICIO=false: exercicio anterior ACEITO', ($dados($r)['pode_avancar'] ?? null) === true && (int) carRow($amb, $a['id'])['crlv_reboque_ano'] === $ano - 2);
     $a = $novo('expedicao', 'exp_crlv_reboque', 'CAV6F78');
     foreach (['true', 'FALSE', '0', ''] as $v) {
-        $r = $manual($a, ['exercicio' => $ano - 1], ['CRLV_VALIDA_EXERCICIO' => $v]);
+        $r = $manual($a, ['exercicio' => $ano - 2], ['CRLV_VALIDA_EXERCICIO' => $v]);
         carAfirmar('CRLV_VALIDA_EXERCICIO=' . var_export($v, true) . ' (so o literal "false" desliga) -> vencido barrado', ($dados($r)['pode_avancar'] ?? null) === false && ($dados($r)['motivo_usuario'] ?? null) === 'crlv_vencido');
     }
     $r = $manual($a, ['exercicio' => $ano + 1]);
@@ -157,9 +157,9 @@ try {
     $r = $manual($a, ['exercicio' => (string) $ano]);
     carAfirmar('exercicio como string numerica aceito', ($dados($r)['pode_avancar'] ?? null) === true);
     $aV = $novo('expedicao', 'exp_crlv', 'CAV7G89', ['crlv_origem_validacao' => 'NAO_VALIDADO']);
-    $r = carDoc($amb, 'preencher-manual', ['id_atendimento' => $aV['id'], 'tipo' => 'crlv', 'placa' => 'CAV7G89', 'exercicio' => $ano - 1, 'uf' => 'SP', 'rntc' => '12345678', 'tipo_veiculo' => 'CAMINHAO']);
+    $r = carDoc($amb, 'preencher-manual', ['id_atendimento' => $aV['id'], 'tipo' => 'crlv', 'placa' => 'CAV7G89', 'exercicio' => $ano - 2, 'uf' => 'SP', 'rntc' => '12345678', 'tipo_veiculo' => 'CAMINHAO']);
     carAfirmar('CRLV do VEICULO tambem barra exercicio vencido (regra vale para o fluxo antigo, sem depender da flag de carreta)', ($dados($r)['pode_avancar'] ?? null) === false && ($dados($r)['motivo_usuario'] ?? null) === 'crlv_vencido');
-    $r = carDoc($amb, 'preencher-manual', ['id_atendimento' => $aV['id'], 'tipo' => 'crlv', 'placa' => 'CAV7G89', 'exercicio' => $ano - 1, 'uf' => 'SP', 'rntc' => '12345678', 'tipo_veiculo' => 'CAMINHAO'], ['VEICULO_CARRETA_ATIVO' => 'false']);
+    $r = carDoc($amb, 'preencher-manual', ['id_atendimento' => $aV['id'], 'tipo' => 'crlv', 'placa' => 'CAV7G89', 'exercicio' => $ano - 2, 'uf' => 'SP', 'rntc' => '12345678', 'tipo_veiculo' => 'CAMINHAO'], ['VEICULO_CARRETA_ATIVO' => 'false']);
     carAfirmar('(g) flag de carreta false: exercicio vencido do CRLV do veiculo continua barrado (regra independente da flag)', ($dados($r)['pode_avancar'] ?? null) === false);
     $r = carDoc($amb, 'preencher-manual', ['id_atendimento' => $aV['id'], 'tipo' => 'crlv', 'placa' => 'CAV7G89', 'exercicio' => $ano, 'uf' => 'SP', 'rntc' => '12345678', 'tipo_veiculo' => 'CAMINHAO'], ['VEICULO_CARRETA_ATIVO' => 'false']);
     carAfirmar('(g) flag false: CRLV do veiculo normal (exercicio atual) aprovado, grava crlv_*, nao crlv_reboque_*', ($dados($r)['pode_avancar'] ?? null) === true && (int) carRow($amb, $aV['id'])['crlv_ano'] === $ano && carRow($amb, $aV['id'])['crlv_reboque_ano'] === null);
@@ -170,12 +170,12 @@ try {
     $conf = static fn (int $anoCrlv): array => ['motorista_nome' => 'JOAO DA SILVA', 'motorista_cpf' => '11144477735', 'cnh_validade' => '31/12/2035', 'crlv_ano' => $anoCrlv, 'crlv_uf' => 'SP', 'crlv_rntc' => '12345678', 'crlv_tipo_veiculo' => 'CAMINHAO'];
     $aC = carAtendimento($amb, 'expedicao', 'exp_confirmacao', 'CNF1A23', ['ordem_coleta' => 'OC-X', 'exige_carreta' => 0]);
     $antesC = carRow($amb, $aC['id']);
-    $r = carAt($amb, 'salvar-etapa', ['id_atendimento' => $aC['id'], 'etapa' => 'confirmacao', 'dados' => $conf($ano - 1)]);
-    carAfirmar('confirmacao com crlv_ano anterior -> 422 CRLV_VENCIDO com exercicio_informado/exercicio_atual', $r['status'] === 422 && ($r['json']['codigo'] ?? null) === 'CRLV_VENCIDO' && ($r['json']['dados']['exercicio_informado'] ?? null) === $ano - 1 && ($r['json']['dados']['exercicio_atual'] ?? null) === $ano);
+    $r = carAt($amb, 'salvar-etapa', ['id_atendimento' => $aC['id'], 'etapa' => 'confirmacao', 'dados' => $conf($ano - 2)]);
+    carAfirmar('confirmacao com crlv_ano anterior -> 422 CRLV_VENCIDO com exercicio_informado/exercicio_atual', $r['status'] === 422 && ($r['json']['codigo'] ?? null) === 'CRLV_VENCIDO' && ($r['json']['dados']['exercicio_informado'] ?? null) === $ano - 2 && ($r['json']['dados']['exercicio_atual'] ?? null) === $ano);
     carAfirmar('422 CRLV_VENCIDO: nada gravado', carRow($amb, $aC['id']) === $antesC);
     $r = carAt($amb, 'salvar-etapa', ['id_atendimento' => $aC['id'], 'etapa' => 'confirmacao', 'dados' => $conf($ano + 1)]);
     carAfirmar('confirmacao com crlv_ano futuro -> 422 CRLV_EXERCICIO_FUTURO', $r['status'] === 422 && ($r['json']['codigo'] ?? null) === 'CRLV_EXERCICIO_FUTURO' && carRow($amb, $aC['id']) === $antesC);
-    $r = carAt($amb, 'salvar-etapa', ['id_atendimento' => $aC['id'], 'etapa' => 'confirmacao', 'dados' => $conf($ano - 1)], ['CRLV_VALIDA_EXERCICIO' => 'false']);
+    $r = carAt($amb, 'salvar-etapa', ['id_atendimento' => $aC['id'], 'etapa' => 'confirmacao', 'dados' => $conf($ano - 2)], ['CRLV_VALIDA_EXERCICIO' => 'false']);
     carAfirmar('CRLV_VALIDA_EXERCICIO=false: confirmacao com exercicio anterior aceita (200)', $r['status'] === 200);
     $aC2 = carAtendimento($amb, 'expedicao', 'exp_confirmacao', 'CNF2B34', ['ordem_coleta' => 'OC-X']);
     $r = carAt($amb, 'salvar-etapa', ['id_atendimento' => $aC2['id'], 'etapa' => 'confirmacao', 'dados' => $conf($ano + 1)], ['CRLV_VALIDA_EXERCICIO' => 'false']);
@@ -215,7 +215,7 @@ try {
         'placa do CRLV da carreta vazia' => [$vio('', $ano), [], 'dados_invalidos'],
         'placa do CRLV da carreta fora do formato (ABC12)' => [$vio('ABC12', $ano), [], 'dados_invalidos'],
         'placa do CRLV da carreta fora do formato (1234567)' => [$vio('1234567', $ano), [], 'dados_invalidos'],
-        'exercicio anterior (default ATIVO)' => [$vio('REB1A23', $ano - 1), [], 'crlv_vencido'],
+        'exercicio anterior (default ATIVO)' => [$vio('REB1A23', $ano - 2), [], 'crlv_vencido'],
         'exercicio futuro' => [$vio('REB1A23', $ano + 1), [], 'crlv_exercicio_futuro'],
         'exercicio futuro com CRLV_VALIDA_EXERCICIO=false' => [$vio('REB1A23', $ano + 1), ['CRLV_VALIDA_EXERCICIO' => 'false'], 'crlv_exercicio_futuro'],
     ];
@@ -231,8 +231,8 @@ try {
     }
     $ax = $novo('expedicao', 'exp_crlv_reboque', 'CAV9J10');
     carRunnerDoc($amb, 'iniciar-processamento', ['id_atendimento' => $ax['id'], 'tipo' => 'crlv_reboque'], null, ['CRLV_VALIDA_EXERCICIO' => 'false']);
-    $r = carRunnerDoc($amb, 'status-processamento', ['id_atendimento' => $ax['id'], 'tipo' => 'crlv_reboque'], $vio('REB1A23', $ano - 1), ['CRLV_VALIDA_EXERCICIO' => 'false']);
-    carAfirmar('VIO: exercicio anterior com CRLV_VALIDA_EXERCICIO=false -> aprovado', ($dados($r)['pode_avancar'] ?? null) === true && (int) carRow($amb, $ax['id'])['crlv_reboque_ano'] === $ano - 1);
+    $r = carRunnerDoc($amb, 'status-processamento', ['id_atendimento' => $ax['id'], 'tipo' => 'crlv_reboque'], $vio('REB1A23', $ano - 2), ['CRLV_VALIDA_EXERCICIO' => 'false']);
+    carAfirmar('VIO: exercicio anterior com CRLV_VALIDA_EXERCICIO=false -> aprovado', ($dados($r)['pode_avancar'] ?? null) === true && (int) carRow($amb, $ax['id'])['crlv_reboque_ano'] === $ano - 2);
 
     // CRLV do veiculo continua exigindo a placa do veiculo e usa crlv_*
     $av = $novo('expedicao', 'exp_crlv', 'CAV9K11');

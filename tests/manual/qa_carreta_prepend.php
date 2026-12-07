@@ -51,6 +51,12 @@ foreach ($qaPares as $qaChave => $qaValor) {
     $_ENV[$qaChave] = $qaValor;
     $_SERVER[$qaChave] = $qaValor;
 }
+$qaHoje = getenv('QA_CARRETA_HOJE');
+if ($qaHoje !== false && preg_match('/\A\d{4}-\d{2}-\d{2}\z/', $qaHoje) === 1) {
+    require_once __DIR__ . '/../../util/Relogio.php';
+    \Util\Relogio::fixar(new \DateTimeImmutable($qaHoje));
+}
+unset($qaHoje);
 if (!function_exists('getallheaders')) {
     function getallheaders(): array
     {

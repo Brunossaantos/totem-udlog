@@ -117,6 +117,10 @@ function carApiIniciar(array $amb, string $script, string $acao, ?string $token,
         $e['HTTP_AUTHORIZATION'] = 'Bearer ' . $token;
     }
     $base = ['TALENT_CHECKIN_ATIVO' => 'false', 'VEICULO_CARRETA_ATIVO' => 'true', 'CRLV_VALIDA_EXERCICIO' => 'true', 'CNH_TOLERANCIA_DIAS' => '30'];
+    if (isset($env['QA_HOJE'])) {
+        $e['QA_CARRETA_HOJE'] = (string) $env['QA_HOJE'];
+        unset($env['QA_HOJE']);
+    }
     foreach ($env + $base as $k => $v) {
         $e['QA_CARRETA_ENV_' . $k] = (string) $v === '' ? '__VAZIO__' : (string) $v;
     }
@@ -172,6 +176,10 @@ function carRunnerDoc(array $amb, string $acao, array $entrada, ?array $resultad
     $cfg = base64_encode(json_encode(['acao' => $acao, 'id_totem' => $amb['totem'], 'entrada' => $entrada, 'vio' => $resultadoVio], JSON_THROW_ON_ERROR));
     $base = ['TALENT_CHECKIN_ATIVO' => 'false', 'VEICULO_CARRETA_ATIVO' => 'true', 'CRLV_VALIDA_EXERCICIO' => 'true', 'CNH_TOLERANCIA_DIAS' => '30'];
     $vars = ['QA_CARRETA_DB' => $amb['banco'], 'QA_CARRETA_STORAGE' => $amb['storage'], 'QA_CARRETA_TALENT_URL' => $amb['talent_url'] ?? 'http://127.0.0.1:9'];
+    if (isset($env['QA_HOJE'])) {
+        $vars['QA_CARRETA_HOJE'] = (string) $env['QA_HOJE'];
+        unset($env['QA_HOJE']);
+    }
     foreach ($env + $base as $k => $v) {
         $vars['QA_CARRETA_ENV_' . $k] = (string) $v === '' ? '__VAZIO__' : (string) $v;
     }

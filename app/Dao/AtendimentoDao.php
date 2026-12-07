@@ -179,6 +179,88 @@ class AtendimentoDao
         ]);
     }
 
+    public function buscarPorIdParaAtualizar(int $id): ?array
+    {
+        $this->pdo->exec('SET SESSION innodb_lock_wait_timeout = 5');
+        $stmt = $this->pdo->prepare('SELECT * FROM tb_atendimento WHERE id_atendimento = :id FOR UPDATE');
+        $stmt->execute(['id' => $id]);
+        return $stmt->fetch() ?: null;
+    }
+
+    private const WHERE_MANUAL_CNH = "
+        WHERE id_atendimento = :id AND status = 'em_andamento'
+          AND cnh_status_processamento NOT IN ('ENVIANDO', 'PROCESSANDO_LEITURA', 'PROCESSANDO_COMPARACAO')
+          AND NOT (
+                cnh_origem_validacao IN ('VIO_TRIAL', 'VIO_VALIDADO', 'VIO_CACHE', 'VIO_API_BR')
+                AND COALESCE(motorista_nome, '') <> '' AND COALESCE(motorista_cpf, '') <> '' AND cnh_validade >= :limite_validade
+              )
+    ";
+
+    public function atualizarValidacaoCnhManual(int $id, string $nome, string $cpf, string $dataValidade, string $limiteValidadeAprovada): bool
+    {
+        $stmt = $this->pdo->prepare("
+            UPDATE tb_atendimento
+            SET motorista_nome = :nome, motorista_cpf = :cpf, cnh_validade = :cnh_validade,
+                cnh_origem_validacao = 'MANUAL', cnh_status_revisao = 'PENDENTE_REVISAO', cnh_validado_em = NOW(),
+                cnh_snapshot_nome = NULL, cnh_snapshot_cpf = NULL, cnh_snapshot_validade = NULL,
+                cnh_status_processamento = 'CONCLUIDO'
+            " . self::WHERE_MANUAL_CNH);
+        $stmt->execute(['nome' => $nome, 'cpf' => $cpf, 'cnh_validade' => $dataValidade, 'id' => $id, 'limite_validade' => $limiteValidadeAprovada]);
+
+        if ($stmt->rowCount() > 0) {
+            return true;
+        }
+
+        $vigente = $this->pdo->prepare('SELECT 1 FROM tb_atendimento ' . self::WHERE_MANUAL_CNH);
+        $vigente->execute(['id' => $id, 'limite_validade' => $limiteValidadeAprovada]);
+        return $vigente->fetchColumn() !== false;
+    }
+
+    public function atualizarValidacaoCrlvManual(int $id, string $placa, int $exercicio, string $uf, string $rntc, string $tipoVeiculo, string $documento = 'crlv'): bool
+    {
+        $p = $this->prefixoCrlv($documento);
+        $setPlacaReboque = $documento === 'crlv_reboque' ? 'placa_reboque = :placa_reboque, ' : '';
+        $extraWhere = $documento === 'crlv_reboque' ? " AND COALESCE(placa_reboque, '') <> ''" : '';
+        $where = "
+            WHERE id_atendimento = :id AND status = 'em_andamento'
+              AND {$p}_status_processamento NOT IN ('ENVIANDO', 'PROCESSANDO_LEITURA', 'PROCESSANDO_COMPARACAO')
+              AND NOT (
+                    {$p}_origem_validacao IN ('VIO_TRIAL', 'VIO_VALIDADO', 'VIO_CACHE', 'VIO_API_BR')
+                    AND COALESCE({$p}_ano, 0) > 0 AND COALESCE({$p}_uf, '') <> ''{$extraWhere}
+                  )
+        ";
+
+        $stmt = $this->pdo->prepare("
+            UPDATE tb_atendimento
+            SET {$setPlacaReboque}{$p}_ano = :crlv_ano, {$p}_uf = :crlv_uf, {$p}_rntc = :crlv_rntc,
+                {$p}_tipo_veiculo = :crlv_tipo_veiculo, {$p}_origem_validacao = 'MANUAL',
+                {$p}_status_revisao = 'PENDENTE_REVISAO', {$p}_validado_em = NOW(),
+                {$p}_snapshot_placa = NULL, {$p}_snapshot_exercicio = NULL,
+                {$p}_snapshot_uf = NULL, {$p}_snapshot_rntc = NULL,
+                {$p}_snapshot_tipo_veiculo = NULL,
+                {$p}_status_processamento = 'CONCLUIDO'
+            " . $where);
+        $params = [
+            'crlv_ano' => $exercicio,
+            'crlv_uf' => $uf,
+            'crlv_rntc' => $rntc !== '' ? $rntc : null,
+            'crlv_tipo_veiculo' => $tipoVeiculo !== '' ? $tipoVeiculo : null,
+            'id' => $id,
+        ];
+        if ($documento === 'crlv_reboque') {
+            $params['placa_reboque'] = $placa;
+        }
+        $stmt->execute($params);
+
+        if ($stmt->rowCount() > 0) {
+            return true;
+        }
+
+        $vigente = $this->pdo->prepare('SELECT 1 FROM tb_atendimento ' . $where);
+        $vigente->execute(['id' => $id]);
+        return $vigente->fetchColumn() !== false;
+    }
+
     public function atualizarValidacaoCnhVioApiBr(int $id, string $tentativaId, string $nome, string $cpf, string $dataValidade): bool
     {
         $stmt = $this->pdo->prepare("

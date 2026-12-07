@@ -2498,8 +2498,8 @@ function abrirAlertaCrlvVencido(opc) {
     } else {
         titulo = `${nomeDoc} vencido`;
         linha1 = o.exercicioInformado
-            ? `O exercício ${verbo} no ${nomeDoc} (<strong>${escapeHtml(o.exercicioInformado)}</strong>) é diferente do exercício atual (<strong>${atual}</strong>), por isso o documento é considerado vencido.`
-            : `O exercício do ${nomeDoc} é diferente do exercício atual (<strong>${atual}</strong>), por isso o documento é considerado vencido.`;
+            ? `O exercício ${verbo} no ${nomeDoc} (<strong>${escapeHtml(o.exercicioInformado)}</strong>) está fora do prazo de licenciamento (exercício atual: <strong>${atual}</strong>), por isso o documento é considerado vencido.`
+            : `O exercício do ${nomeDoc} está fora do prazo de licenciamento (exercício atual: <strong>${atual}</strong>), por isso o documento é considerado vencido.`;
         linha2 = 'Não é possível continuar com este documento vencido. Procure um atendente no guichê da Portaria.';
     }
     crlvVencidoAcao = typeof o.aoCorrigir === 'function' ? o.aoCorrigir : null;

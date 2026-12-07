@@ -306,6 +306,11 @@ class DocumentoController
         error_log($linha);
     }
 
+    private const STATUS_PROCESSAMENTO_EM_CURSO = ['ENVIANDO', 'PROCESSANDO_LEITURA', 'PROCESSANDO_COMPARACAO'];
+    private const ORIGENS_VIO = ['VIO_TRIAL', 'VIO_VALIDADO', 'VIO_CACHE', 'VIO_API_BR'];
+    private const MENSAGEM_JA_VALIDADO = 'Documento ja validado automaticamente; nao e possivel preencher manualmente';
+    private const MENSAGEM_EM_VALIDACAO = 'Documento em validacao automatica; aguarde a conclusao antes de preencher manualmente';
+
     public function preencherManual(array $entrada, int $idTotem): void
     {
         $idAtendimento = (int) ($entrada['id_atendimento'] ?? 0);
@@ -315,68 +320,103 @@ class DocumentoController
             Resposta::erro('Dados incompletos');
         }
 
-        $atendimento = $this->validarAtendimentoParaProcessamento($idAtendimento, $idTotem, $tipo);
+        $this->validarAtendimentoParaProcessamento($idAtendimento, $idTotem, $tipo);
 
         if ($this->documentoRn === null) {
             Resposta::erro('Nao foi possivel processar o preenchimento manual agora', 500);
         }
 
         try {
-            if ($tipo === 'cnh') {
-                $nome = trim((string) ($entrada['nome'] ?? ''));
-                $cpf = (string) ($entrada['cpf'] ?? '');
-                $validade = (string) ($entrada['validade'] ?? '');
-
-                if ($nome === '' || $cpf === '' || $validade === '') {
-                    Resposta::erro('Dados incompletos');
-                }
-
-                $resultado = $this->documentoRn->preencherManualCnh($atendimento, $nome, $cpf, $validade);
-            } else {
-                $placa = (string) ($entrada['placa'] ?? '');
-                $exercicioBruto = $entrada['exercicio'] ?? null;
-                $uf = (string) ($entrada['uf'] ?? '');
-                $rntc = (string) ($entrada['rntc'] ?? '');
-                $tipoVeiculo = (string) ($entrada['tipo_veiculo'] ?? '');
-
-                $origemAtualCrlv = $atendimento["{$tipo}_origem_validacao"] ?? 'NAO_VALIDADO';
-                $ehOrigemVioAtual = in_array($origemAtualCrlv, ['VIO_TRIAL', 'VIO_VALIDADO', 'VIO_CACHE', 'VIO_API_BR'], true);
-
-                if ($ehOrigemVioAtual && $this->documentoRn->crlvAprovado($atendimento, $tipo)) {
-                    Resposta::erro('Documento ja validado automaticamente; nao e possivel preencher manualmente', 409);
-                    return;
-                }
-
-                if ($rntc === '' && $ehOrigemVioAtual) {
-                    $rntc = trim((string) ($atendimento["{$tipo}_rntc"] ?? ''));
-                }
-                if ($tipoVeiculo === '' && $ehOrigemVioAtual) {
-                    $tipoVeiculo = trim((string) ($atendimento["{$tipo}_tipo_veiculo"] ?? ''));
-                }
-
-                $exercicioAusente = $exercicioBruto === null
-                    || (is_string($exercicioBruto) && trim($exercicioBruto) === '');
-
-                if ($placa === '' || $exercicioAusente || $uf === '') {
-                    Resposta::erro('Dados incompletos');
-                }
-
-                $resultado = $this->documentoRn->preencherManualCrlv($atendimento, $placa, $exercicioBruto, $uf, $rntc, $tipoVeiculo, $tipo);
-            }
-
-            $this->atendimentoDao->marcarProcessamentoConcluido($idAtendimento, $tipo);
+            $saida = $this->atendimentoDao->executarEmTransacao(
+                fn (): array => $this->preencherManualTravado($entrada, $idTotem, $idAtendimento, $tipo)
+            );
         } catch (\Throwable $e) {
             $this->logFalhaTecnica("preencher-manual id_atendimento={$idAtendimento} tipo={$tipo}", $e);
             Resposta::erro('Nao foi possivel processar o preenchimento manual agora', 500);
         }
 
-        Resposta::sucesso($resultado);
+        if (isset($saida['erro'])) {
+            Resposta::erro($saida['erro'][0], $saida['erro'][1]);
+            return;
+        }
+
+        Resposta::sucesso($saida['resultado']);
+    }
+
+    private function preencherManualTravado(array $entrada, int $idTotem, int $idAtendimento, string $tipo): array
+    {
+        $atendimento = $this->atendimentoDao->buscarPorIdParaAtualizar($idAtendimento);
+        if (!$atendimento || (int) $atendimento['id_totem'] !== $idTotem) {
+            return ['erro' => ['Atendimento nao encontrado', 404]];
+        }
+        $this->validarLinhaParaProcessamento($atendimento, $tipo);
+
+        $origemAtual = $atendimento["{$tipo}_origem_validacao"] ?? 'NAO_VALIDADO';
+        $ehOrigemVioAtual = in_array($origemAtual, self::ORIGENS_VIO, true);
+        $jaAprovadoVio = $ehOrigemVioAtual && ($tipo === 'cnh'
+            ? $this->documentoRn->cnhAprovada($atendimento)
+            : $this->documentoRn->crlvAprovado($atendimento, $tipo));
+
+        if ($jaAprovadoVio) {
+            return ['erro' => [self::MENSAGEM_JA_VALIDADO, 409]];
+        }
+
+        $statusProcessamento = $atendimento["{$tipo}_status_processamento"] ?? 'PENDENTE';
+        if (in_array($statusProcessamento, self::STATUS_PROCESSAMENTO_EM_CURSO, true)) {
+            return ['erro' => [self::MENSAGEM_EM_VALIDACAO, 409]];
+        }
+
+        if ($tipo === 'cnh') {
+            $nome = trim((string) ($entrada['nome'] ?? ''));
+            $cpf = (string) ($entrada['cpf'] ?? '');
+            $validade = (string) ($entrada['validade'] ?? '');
+
+            if ($nome === '' || $cpf === '' || $validade === '') {
+                return ['erro' => ['Dados incompletos', 400]];
+            }
+
+            $resultado = $this->documentoRn->preencherManualCnh($atendimento, $nome, $cpf, $validade);
+        } else {
+            $placa = (string) ($entrada['placa'] ?? '');
+            $exercicioBruto = $entrada['exercicio'] ?? null;
+            $uf = (string) ($entrada['uf'] ?? '');
+            $rntc = (string) ($entrada['rntc'] ?? '');
+            $tipoVeiculo = (string) ($entrada['tipo_veiculo'] ?? '');
+
+            if ($rntc === '' && $ehOrigemVioAtual) {
+                $rntc = trim((string) ($atendimento["{$tipo}_rntc"] ?? ''));
+            }
+            if ($tipoVeiculo === '' && $ehOrigemVioAtual) {
+                $tipoVeiculo = trim((string) ($atendimento["{$tipo}_tipo_veiculo"] ?? ''));
+            }
+
+            $exercicioAusente = $exercicioBruto === null
+                || (is_string($exercicioBruto) && trim($exercicioBruto) === '');
+
+            if ($placa === '' || $exercicioAusente || $uf === '') {
+                return ['erro' => ['Dados incompletos', 400]];
+            }
+
+            $resultado = $this->documentoRn->preencherManualCrlv($atendimento, $placa, $exercicioBruto, $uf, $rntc, $tipoVeiculo, $tipo);
+        }
+
+        if (!empty($resultado['conflito_estado'])) {
+            return ['erro' => [self::MENSAGEM_JA_VALIDADO, 409]];
+        }
+
+        return ['resultado' => $resultado];
     }
 
     private function validarAtendimentoParaProcessamento(int $idAtendimento, int $idTotem, string $tipo): array
     {
         $atendimento = $this->buscarAtendimentoDoTotem($idAtendimento, $idTotem);
+        $this->validarLinhaParaProcessamento($atendimento, $tipo);
 
+        return $atendimento;
+    }
+
+    private function validarLinhaParaProcessamento(array $atendimento, string $tipo): void
+    {
         if (!in_array($atendimento['tipo'], ['expedicao', 'recebimento'], true)) {
             Resposta::erro('Atendimento nao encontrado', 404);
         }
@@ -391,8 +431,6 @@ class DocumentoController
         if (!in_array($atendimento['etapa_atual'], $etapasPermitidas, true)) {
             Resposta::erro('Atendimento nao esta na etapa esperada para esse documento');
         }
-
-        return $atendimento;
     }
 
     private function documentoReboqueAplicavel(array $atendimento): bool

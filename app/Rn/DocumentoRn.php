@@ -5,7 +5,10 @@ namespace App\Rn;
 use App\Dao\AtendimentoDao;
 use App\Dao\VioCacheDao;
 use Util\CpfValidador;
+use Util\LicenciamentoCrlv;
 use Util\LogSistema;
+use Util\Placa;
+use Util\Relogio;
 
 class DocumentoRn
 {
@@ -34,10 +37,7 @@ class DocumentoRn
 
     public static function placaReboqueIgualCavalo(mixed $placaReboque, mixed $placaCavalo): bool
     {
-        $r = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) $placaReboque));
-        $c = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) $placaCavalo));
-
-        return $r !== '' && $r === $c;
+        return Placa::equivalentes($placaReboque, $placaCavalo);
     }
 
     private const PADRAO_PLACA = '/\A[A-Z]{3}[0-9][A-Z0-9][0-9]{2}\z/';
@@ -133,7 +133,14 @@ class DocumentoRn
 
         $statusRevisao = $origem === 'MANUAL' ? 'PENDENTE_REVISAO' : 'OK';
         if ($persistir) {
-            $this->atendimentoDao->atualizarValidacaoCnh((int) $atendimento['id_atendimento'], $nome, $cpf, $dataValidade, $origem, $statusRevisao);
+            if ($origem === 'MANUAL') {
+                $gravou = $this->atendimentoDao->atualizarValidacaoCnhManual((int) $atendimento['id_atendimento'], $nome, $cpf, $dataValidade, $this->cnhLimiteValidadeAprovada());
+                if (!$gravou) {
+                    return ['ok' => false, 'pode_avancar' => false, 'motivo_codigo' => 'conflito_estado', 'conflito_estado' => true, 'motivo' => 'Documento ja validado automaticamente; nao e possivel preencher manualmente', 'origem' => $origemAtual, 'status_revisao' => $statusRevisaoAtual];
+                }
+            } else {
+                $this->atendimentoDao->atualizarValidacaoCnh((int) $atendimento['id_atendimento'], $nome, $cpf, $dataValidade, $origem, $statusRevisao);
+            }
         }
 
         $aprovada = ['ok' => true, 'pode_avancar' => true, 'motivo' => 'CNH aprovada', 'origem' => $origem, 'status_revisao' => $statusRevisao];
@@ -180,17 +187,35 @@ class DocumentoRn
             }
         }
 
-        $motivoExercicio = $this->crlvExercicioMotivo($exercicio);
+        $motivoExercicio = $this->crlvExercicioMotivo($exercicio, $placa);
         if ($motivoExercicio !== null) {
-            $textoMotivo = $motivoExercicio === 'crlv_exercicio_futuro'
-                ? 'Exercicio do CRLV (' . $exercicio . ') nao pode ser maior que o ano atual (' . $this->exercicioAtual() . ')'
-                : 'CRLV vencido: exercicio ' . $exercicio . ' diferente do exercicio atual ' . $this->exercicioAtual();
-            return ['ok' => false, 'pode_avancar' => false, 'motivo_codigo' => $motivoExercicio, 'motivo' => $textoMotivo, 'exercicio_informado' => $exercicio, 'exercicio_atual' => $this->exercicioAtual(), 'origem' => $origemAtual, 'status_revisao' => $statusRevisaoAtual];
+            $prazo = LicenciamentoCrlv::prazo($this->exercicioAtual(), $placa);
+            $final = Placa::digitoFinal($placa);
+            if ($motivoExercicio === 'crlv_exercicio_futuro') {
+                $textoMotivo = 'Exercicio do CRLV (' . $exercicio . ') nao pode ser maior que o ano atual (' . $this->exercicioAtual() . ')';
+            } elseif ($prazo !== null && $exercicio === $this->exercicioAtual() - 1) {
+                $textoMotivo = 'CRLV vencido: exercicio ' . $exercicio . ' com prazo de licenciamento ate ' . substr($prazo, 8, 2) . '/' . substr($prazo, 5, 2) . '/' . substr($prazo, 0, 4) . ' (placa final ' . $final . ')';
+            } else {
+                $textoMotivo = 'CRLV vencido: exercicio ' . $exercicio . ' fora do prazo de licenciamento (exercicio atual ' . $this->exercicioAtual() . ')';
+            }
+            $reprovacao = ['ok' => false, 'pode_avancar' => false, 'motivo_codigo' => $motivoExercicio, 'motivo' => $textoMotivo, 'exercicio_informado' => $exercicio, 'exercicio_atual' => $this->exercicioAtual(), 'origem' => $origemAtual, 'status_revisao' => $statusRevisaoAtual];
+            if ($motivoExercicio === 'crlv_vencido' && $prazo !== null && $exercicio === $this->exercicioAtual() - 1) {
+                $reprovacao['prazo_licenciamento'] = $prazo;
+                $reprovacao['final_placa'] = $final;
+            }
+            return $reprovacao;
         }
 
         $statusRevisao = $origem === 'MANUAL' ? 'PENDENTE_REVISAO' : 'OK';
         if ($persistir) {
-            $this->atendimentoDao->atualizarValidacaoCrlv((int) $atendimento['id_atendimento'], $placa, $exercicio, $uf, $rntc, $tipoVeiculo, $origem, $statusRevisao, $documento);
+            if ($origem === 'MANUAL') {
+                $gravou = $this->atendimentoDao->atualizarValidacaoCrlvManual((int) $atendimento['id_atendimento'], $placa, $exercicio, $uf, $rntc, $tipoVeiculo, $documento);
+                if (!$gravou) {
+                    return ['ok' => false, 'pode_avancar' => false, 'motivo_codigo' => 'conflito_estado', 'conflito_estado' => true, 'motivo' => 'Documento ja validado automaticamente; nao e possivel preencher manualmente', 'origem' => $origemAtual, 'status_revisao' => $statusRevisaoAtual];
+                }
+            } else {
+                $this->atendimentoDao->atualizarValidacaoCrlv((int) $atendimento['id_atendimento'], $placa, $exercicio, $uf, $rntc, $tipoVeiculo, $origem, $statusRevisao, $documento);
+            }
         }
 
         return ['ok' => true, 'pode_avancar' => true, 'motivo' => 'CRLV aprovado', 'origem' => $origem, 'status_revisao' => $statusRevisao];
@@ -524,20 +549,17 @@ class DocumentoRn
 
     public function exercicioAtual(): int
     {
-        return (int) (new \DateTimeImmutable('today'))->format('Y');
+        return (int) Relogio::hoje()->format('Y');
     }
 
-    public function crlvExercicioMotivo(int $exercicio): ?string
+    public function crlvExercicioMotivo(int $exercicio, ?string $placa = null): ?string
     {
-        $atual = $this->exercicioAtual();
-        if ($exercicio > $atual) {
-            return 'crlv_exercicio_futuro';
-        }
-        if ($exercicio < $atual && ($_ENV['CRLV_VALIDA_EXERCICIO'] ?? '') !== 'false') {
-            return 'crlv_vencido';
-        }
+        return LicenciamentoCrlv::motivo($exercicio, $placa, Relogio::hoje(), ($_ENV['CRLV_VALIDA_EXERCICIO'] ?? '') !== 'false');
+    }
 
-        return null;
+    private function cnhLimiteValidadeAprovada(): string
+    {
+        return (new \DateTimeImmutable('today'))->modify('-' . $this->cnhToleranciaDias() . ' days')->format('Y-m-d');
     }
 
     public function cnhToleranciaDias(): int

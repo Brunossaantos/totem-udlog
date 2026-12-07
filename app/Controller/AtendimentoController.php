@@ -374,13 +374,13 @@ class AtendimentoController
                 }
 
                 $anoCrlv = is_array($dados) ? (int) ($dados['crlv_ano'] ?? 0) : 0;
-                $motivoExercicio = $this->documentoRn !== null ? $this->documentoRn->crlvExercicioMotivo($anoCrlv) : null;
+                $motivoExercicio = $this->documentoRn !== null ? $this->documentoRn->crlvExercicioMotivo($anoCrlv, (string) ($atendimento['placa'] ?? '')) : null;
                 if ($motivoExercicio !== null) {
                     $futuro = $motivoExercicio === 'crlv_exercicio_futuro';
                     Resposta::erroComDados(
                         $futuro
                             ? 'CRLV: o exercicio ' . $anoCrlv . ' nao pode ser maior que o ano atual ' . $this->documentoRn->exercicioAtual()
-                            : 'CRLV vencido: o exercicio ' . $anoCrlv . ' e diferente do exercicio atual ' . $this->documentoRn->exercicioAtual(),
+                            : 'CRLV vencido: o exercicio ' . $anoCrlv . ' esta fora do prazo de licenciamento (exercicio atual ' . $this->documentoRn->exercicioAtual() . ')',
                         $futuro ? 'CRLV_EXERCICIO_FUTURO' : 'CRLV_VENCIDO',
                         ['exercicio_informado' => $anoCrlv, 'exercicio_atual' => $this->documentoRn->exercicioAtual()],
                         422
