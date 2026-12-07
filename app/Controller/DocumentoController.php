@@ -309,7 +309,13 @@ class DocumentoController
     private const STATUS_PROCESSAMENTO_EM_CURSO = ['ENVIANDO', 'PROCESSANDO_LEITURA', 'PROCESSANDO_COMPARACAO'];
     private const ORIGENS_VIO = ['VIO_TRIAL', 'VIO_VALIDADO', 'VIO_CACHE', 'VIO_API_BR'];
     private const MENSAGEM_JA_VALIDADO = 'Documento ja validado automaticamente; nao e possivel preencher manualmente';
+    private const MENSAGEM_ENVIO_TALENT_INICIADO = 'Envio ao Talent ja iniciado; nao e possivel alterar o CRLV da carreta';
     private const MENSAGEM_EM_VALIDACAO = 'Documento em validacao automatica; aguarde a conclusao antes de preencher manualmente';
+
+    private const ETAPAS_RETOMADA_CONFIRMACAO = [
+        'expedicao' => ['crlv_reboque' => 'exp_confirmacao'],
+        'recebimento' => ['crlv_reboque' => 'rec_confirmacao'],
+    ];
 
     public function preencherManual(array $entrada, int $idTotem): void
     {
@@ -320,7 +326,7 @@ class DocumentoController
             Resposta::erro('Dados incompletos');
         }
 
-        $this->validarAtendimentoParaProcessamento($idAtendimento, $idTotem, $tipo);
+        $this->validarAtendimentoParaProcessamento($idAtendimento, $idTotem, $tipo, true);
 
         if ($this->documentoRn === null) {
             Resposta::erro('Nao foi possivel processar o preenchimento manual agora', 500);
@@ -349,7 +355,7 @@ class DocumentoController
         if (!$atendimento || (int) $atendimento['id_totem'] !== $idTotem) {
             return ['erro' => ['Atendimento nao encontrado', 404]];
         }
-        $this->validarLinhaParaProcessamento($atendimento, $tipo);
+        $this->validarLinhaParaProcessamento($atendimento, $tipo, true);
 
         $origemAtual = $atendimento["{$tipo}_origem_validacao"] ?? 'NAO_VALIDADO';
         $ehOrigemVioAtual = in_array($origemAtual, self::ORIGENS_VIO, true);
@@ -364,6 +370,10 @@ class DocumentoController
         $statusProcessamento = $atendimento["{$tipo}_status_processamento"] ?? 'PENDENTE';
         if (in_array($statusProcessamento, self::STATUS_PROCESSAMENTO_EM_CURSO, true)) {
             return ['erro' => [self::MENSAGEM_EM_VALIDACAO, 409]];
+        }
+
+        if ($tipo === 'crlv_reboque' && ($atendimento['talent_checkin_status'] ?? 'NAO_ENVIADO') !== 'NAO_ENVIADO') {
+            return ['erro' => [self::MENSAGEM_ENVIO_TALENT_INICIADO, 409]];
         }
 
         if ($tipo === 'cnh') {
@@ -401,21 +411,27 @@ class DocumentoController
         }
 
         if (!empty($resultado['conflito_estado'])) {
+            if ($tipo === 'crlv_reboque') {
+                $atual = $this->atendimentoDao->buscarPorIdParaAtualizar($idAtendimento);
+                if ($atual && ($atual['talent_checkin_status'] ?? 'NAO_ENVIADO') !== 'NAO_ENVIADO') {
+                    return ['erro' => [self::MENSAGEM_ENVIO_TALENT_INICIADO, 409]];
+                }
+            }
             return ['erro' => [self::MENSAGEM_JA_VALIDADO, 409]];
         }
 
         return ['resultado' => $resultado];
     }
 
-    private function validarAtendimentoParaProcessamento(int $idAtendimento, int $idTotem, string $tipo): array
+    private function validarAtendimentoParaProcessamento(int $idAtendimento, int $idTotem, string $tipo, bool $retomadaConfirmacao = false): array
     {
         $atendimento = $this->buscarAtendimentoDoTotem($idAtendimento, $idTotem);
-        $this->validarLinhaParaProcessamento($atendimento, $tipo);
+        $this->validarLinhaParaProcessamento($atendimento, $tipo, $retomadaConfirmacao);
 
         return $atendimento;
     }
 
-    private function validarLinhaParaProcessamento(array $atendimento, string $tipo): void
+    private function validarLinhaParaProcessamento(array $atendimento, string $tipo, bool $retomadaConfirmacao = false): void
     {
         if (!in_array($atendimento['tipo'], ['expedicao', 'recebimento'], true)) {
             Resposta::erro('Atendimento nao encontrado', 404);
@@ -428,6 +444,9 @@ class DocumentoController
         }
 
         $etapasPermitidas = self::ETAPAS_PERMITIDAS_PROCESSAMENTO[$atendimento['tipo']][$tipo] ?? [];
+        if ($retomadaConfirmacao && isset(self::ETAPAS_RETOMADA_CONFIRMACAO[$atendimento['tipo']][$tipo])) {
+            $etapasPermitidas[] = self::ETAPAS_RETOMADA_CONFIRMACAO[$atendimento['tipo']][$tipo];
+        }
         if (!in_array($atendimento['etapa_atual'], $etapasPermitidas, true)) {
             Resposta::erro('Atendimento nao esta na etapa esperada para esse documento');
         }

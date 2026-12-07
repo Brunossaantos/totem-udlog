@@ -274,7 +274,7 @@ try {
         return carAtendimento($amb, $tipo, $etapa, $placa, $extra);
     };
     $trk = ['veiculo_tipo_talent' => 'TRUCK', 'exige_carreta' => 0];
-    $car = ['veiculo_tipo_talent' => 'CAVALO', 'reboque_tipo_talent' => 'CARRETA', 'exige_carreta' => 1, 'placa_reboque' => 'REB4D56'];
+    $car = ['veiculo_tipo_talent' => 'CAVALO', 'reboque_tipo_talent' => 'CARRETA', 'exige_carreta' => 1, 'placa_reboque' => 'REB4D56', 'crlv_reboque_ano' => 2026, 'crlv_reboque_uf' => 'MG', 'crlv_reboque_origem_validacao' => 'MANUAL'];
     $leg = ['id_tipo_veiculo' => $T['TRUCK'], 'tipo_veiculo_nome' => 'TRUCK', 'veiculo_tipo_talent' => 'TRUCK', 'exige_carreta' => 0];
     $sal = static fn (array $at, array $dados, array $env = [], ?string $tk = null) => carAt($amb, 'salvar-etapa', ['id_atendimento' => $at['id'], 'etapa' => 'confirmacao', 'dados' => $dados], $env, $tk);
 

@@ -221,8 +221,9 @@ class AtendimentoDao
         $p = $this->prefixoCrlv($documento);
         $setPlacaReboque = $documento === 'crlv_reboque' ? 'placa_reboque = :placa_reboque, ' : '';
         $extraWhere = $documento === 'crlv_reboque' ? " AND COALESCE(placa_reboque, '') <> ''" : '';
+        $somenteNaoEnviado = $documento === 'crlv_reboque' ? " AND talent_checkin_status = 'NAO_ENVIADO'" : '';
         $where = "
-            WHERE id_atendimento = :id AND status = 'em_andamento'
+            WHERE id_atendimento = :id AND status = 'em_andamento'{$somenteNaoEnviado}
               AND {$p}_status_processamento NOT IN ('ENVIANDO', 'PROCESSANDO_LEITURA', 'PROCESSANDO_COMPARACAO')
               AND NOT (
                     {$p}_origem_validacao IN ('VIO_TRIAL', 'VIO_VALIDADO', 'VIO_CACHE', 'VIO_API_BR')

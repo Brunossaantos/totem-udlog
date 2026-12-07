@@ -2309,11 +2309,14 @@ async function confirmarDados() {
     } catch (e) {
         const dadosErro = e && e.dados;
         if (e.status === 422 && (e.codigo === 'CRLV_VENCIDO' || e.codigo === 'CRLV_EXERCICIO_FUTURO')) {
+            const ehCarretaErro = !!dadosErro && dadosErro.documento === 'crlv_reboque';
             abrirAlertaCrlvVencido({
-                doc: 'crlv', origem: 'confirmacao', motivo: e.codigo === 'CRLV_EXERCICIO_FUTURO' ? 'futuro' : 'vencido',
+                doc: ehCarretaErro ? 'crlv_reboque' : 'crlv', origem: 'confirmacao', motivo: e.codigo === 'CRLV_EXERCICIO_FUTURO' ? 'futuro' : 'vencido',
                 exercicioInformado: dadosErro && dadosErro.exercicio_informado,
                 exercicioAtual: dadosErro && dadosErro.exercicio_atual,
-                aoCorrigir: () => { const campo = document.getElementById('confCrlvAno'); if (campo) { campo.focus(); if (typeof campo.select === 'function') campo.select(); } },
+                aoCorrigir: ehCarretaErro
+                    ? () => preencherDocumentoManualmente(state.tipo === 'expedicao' ? 'exp' : 'rec', 'crlv_reboque')
+                    : () => { const campo = document.getElementById('confCrlvAno'); if (campo) { campo.focus(); if (typeof campo.select === 'function') campo.select(); } },
             });
             return;
         }

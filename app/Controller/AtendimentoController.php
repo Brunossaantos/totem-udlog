@@ -388,6 +388,31 @@ class AtendimentoController
                     return;
                 }
 
+                if ($this->exigeCrlvReboque($atendimento)) {
+                    if ($this->documentoRn === null || !$this->documentoRn->crlvAprovado($atendimento, 'crlv_reboque')) {
+                        Resposta::erro('Documentos obrigatorios pendentes/invalidos');
+                        return;
+                    }
+                    if (\App\Rn\DocumentoRn::placaReboqueIgualCavalo($atendimento['placa_reboque'] ?? null, $atendimento['placa'] ?? null)) {
+                        Resposta::erro(\App\Rn\DocumentoRn::MENSAGEM_PLACA_REBOQUE_IGUAL_CAVALO, 422);
+                        return;
+                    }
+                    $anoReboque = (int) ($atendimento['crlv_reboque_ano'] ?? 0);
+                    $motivoReboque = $this->documentoRn->crlvExercicioMotivo($anoReboque, (string) ($atendimento['placa_reboque'] ?? ''));
+                    if ($motivoReboque !== null) {
+                        $futuroReboque = $motivoReboque === 'crlv_exercicio_futuro';
+                        Resposta::erroComDados(
+                            $futuroReboque
+                                ? 'CRLV da carreta: o exercicio ' . $anoReboque . ' nao pode ser maior que o ano atual ' . $this->documentoRn->exercicioAtual()
+                                : 'CRLV da carreta vencido: o exercicio ' . $anoReboque . ' esta fora do prazo de licenciamento (exercicio atual ' . $this->documentoRn->exercicioAtual() . ')',
+                            $futuroReboque ? 'CRLV_EXERCICIO_FUTURO' : 'CRLV_VENCIDO',
+                            ['exercicio_informado' => $anoReboque, 'exercicio_atual' => $this->documentoRn->exercicioAtual(), 'documento' => 'crlv_reboque'],
+                            422
+                        );
+                        return;
+                    }
+                }
+
                 $gravouConfirmacao = $this->atendimentoRn->salvarConfirmacao($idAtendimento, is_array($dados) ? $dados : [], $etapaEsperadaConfirmacao);
                 if (!$gravouConfirmacao) {
                     Resposta::erro('Atendimento nao esta na etapa esperada para confirmar os dados', 409);
@@ -698,7 +723,7 @@ class AtendimentoController
         'exp_crlv'                 => ['proxima_etapa' => 'exp_aguarde_documentos', 'proxima_tela' => 'exp_aguarde_documentos', 'gate' => 'upload_crlv'],
         'exp_crlv_reboque'         => ['proxima_etapa' => 'exp_aguarde_documentos', 'proxima_tela' => 'exp_aguarde_documentos', 'gate' => 'upload_crlv'],
         'exp_aguarde_documentos'   => ['proxima_etapa' => 'exp_confirmacao', 'proxima_tela' => 'exp_confirma', 'gate' => 'ambos_aprovados'],
-        'exp_confirmacao'          => ['proxima_etapa' => 'impressao', 'proxima_tela' => 'impressao', 'gate' => 'ambos_aprovados'],
+        'exp_confirmacao'          => ['proxima_etapa' => 'exp_confirmacao', 'proxima_tela' => 'exp_confirma', 'gate' => 'ambos_aprovados'],
     ];
 
     private const SEQUENCIA_RECEBIMENTO_DOCUMENTOS = [
@@ -706,6 +731,7 @@ class AtendimentoController
         'rec_crlv'               => ['proxima_etapa' => 'rec_aguarde_documentos', 'proxima_tela' => 'rec_aguarde_documentos', 'gate' => 'upload_crlv'],
         'rec_crlv_reboque'       => ['proxima_etapa' => 'rec_aguarde_documentos', 'proxima_tela' => 'rec_aguarde_documentos', 'gate' => 'upload_crlv'],
         'rec_aguarde_documentos' => ['proxima_etapa' => 'rec_confirmacao', 'proxima_tela' => 'rec_confirma', 'gate' => 'ambos_aprovados'],
+        'rec_confirmacao'        => ['proxima_etapa' => 'rec_confirmacao', 'proxima_tela' => 'rec_confirma', 'gate' => 'ambos_aprovados'],
     ];
 
     public function avancarEtapaDocumentos(array $entrada, int $idTotem): void
@@ -752,7 +778,9 @@ class AtendimentoController
             Resposta::erro('Nao foi possivel avancar a etapa agora — documentos pendentes');
         }
 
-        $this->atendimentoRn->atualizarEtapa($idAtendimento, $transicao['proxima_etapa']);
+        if ($transicao['proxima_etapa'] !== $atendimento['etapa_atual']) {
+            $this->atendimentoRn->atualizarEtapa($idAtendimento, $transicao['proxima_etapa']);
+        }
         $resposta = ['proxima_tela' => $transicao['proxima_tela'], 'etapa' => $transicao['proxima_etapa']];
         if (in_array($transicao['proxima_etapa'], ['exp_confirmacao', 'rec_confirmacao'], true)) {
             $resposta['dados_confirmacao'] = $this->dadosParaConfirmacao($atendimento);
