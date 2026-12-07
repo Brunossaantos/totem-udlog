@@ -514,6 +514,28 @@ class AtendimentoDao
         return $stmt->rowCount() > 0;
     }
 
+    public function reabrirCrlvVencidoParaReescaneio(int $id, string $documento, int $anoGravado, string $etapaConfirmacao): bool
+    {
+        $p = $this->prefixoCrlv($documento);
+
+        $stmt = $this->pdo->prepare("
+            UPDATE tb_atendimento
+            SET {$p}_ano = NULL, {$p}_uf = NULL, {$p}_origem_validacao = 'NAO_VALIDADO',
+                {$p}_status_revisao = 'OK', {$p}_validado_em = NULL,
+                {$p}_snapshot_placa = NULL, {$p}_snapshot_exercicio = NULL,
+                {$p}_snapshot_uf = NULL, {$p}_snapshot_rntc = NULL,
+                {$p}_snapshot_tipo_veiculo = NULL,
+                {$p}_status_processamento = 'PENDENTE'
+            WHERE id_atendimento = :id AND status = 'em_andamento'
+              AND etapa_atual = :etapa AND talent_checkin_status = 'NAO_ENVIADO'
+              AND {$p}_ano = :ano AND {$p}_origem_validacao <> 'NAO_VALIDADO'
+              AND {$p}_status_processamento NOT IN ('ENVIANDO', 'PROCESSANDO_LEITURA', 'PROCESSANDO_COMPARACAO')
+        ");
+        $stmt->execute(['id' => $id, 'etapa' => $etapaConfirmacao, 'ano' => $anoGravado]);
+
+        return $stmt->rowCount() > 0;
+    }
+
     public function gravarIdExternoVioApiBr(int $id, string $documento, string $tentativaId, string $idExterno): bool
     {
         $c = $this->colunasVioApiBr($documento);

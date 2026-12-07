@@ -71,15 +71,30 @@ class DocumentoController
             Resposta::erro('Dados incompletos');
         }
 
-        $atendimento = $this->validarAtendimentoParaProcessamento($idAtendimento, $idTotem, $tipo);
+        $atendimento = $this->validarAtendimentoParaProcessamento($idAtendimento, $idTotem, $tipo, false, true);
 
         if ($this->documentoRn === null) {
             Resposta::erro('Nao foi possivel validar o documento agora', 500);
         }
 
+        $emConfirmacao = in_array($atendimento['etapa_atual'], ['exp_confirmacao', 'rec_confirmacao'], true);
+        if ($emConfirmacao && ($atendimento['talent_checkin_status'] ?? 'NAO_ENVIADO') !== 'NAO_ENVIADO') {
+            Resposta::erro(self::MENSAGEM_ENVIO_TALENT_INICIADO_CRLV, 409);
+        }
+
         $jaAprovado = $tipo === 'cnh'
             ? $this->documentoRn->cnhAprovada($atendimento)
             : $this->documentoRn->crlvAprovado($atendimento, $tipo);
+
+        $anoVencidoParaReabrir = null;
+        if ($jaAprovado && $emConfirmacao && $tipo !== 'cnh') {
+            $anoGravado = (int) ($atendimento["{$tipo}_ano"] ?? 0);
+            $placaDoc = $tipo === 'crlv_reboque' ? ($atendimento['placa_reboque'] ?? null) : ($atendimento['placa'] ?? null);
+            if ($this->documentoRn->crlvExercicioMotivo($anoGravado, (string) $placaDoc) === 'crlv_vencido') {
+                $anoVencidoParaReabrir = $anoGravado;
+                $jaAprovado = false;
+            }
+        }
 
         if ($jaAprovado) {
             Resposta::sucesso($this->respostaStatusAtual($atendimento, $tipo));
@@ -92,6 +107,15 @@ class DocumentoController
             $this->logFalhaTecnica("iniciar-processamento (jpeg qr) id_atendimento={$idAtendimento} tipo={$tipo}", $e);
             Resposta::erro('Imagem do QR invalida');
             return;
+        }
+
+        if ($anoVencidoParaReabrir !== null) {
+            $reabriu = $this->atendimentoDao->reabrirCrlvVencidoParaReescaneio($idAtendimento, $tipo, $anoVencidoParaReabrir, $atendimento['etapa_atual']);
+            if (!$reabriu) {
+                $atual = $this->buscarAtendimentoDoTotem($idAtendimento, $idTotem);
+                Resposta::sucesso($this->respostaStatusAtual($atual, $tipo));
+                return;
+            }
         }
 
         $tentativaId = bin2hex(random_bytes(16));
@@ -181,7 +205,7 @@ class DocumentoController
             Resposta::erro('Dados incompletos');
         }
 
-        $this->validarAtendimentoParaProcessamento($idAtendimento, $idTotem, $tipo);
+        $this->validarAtendimentoParaProcessamento($idAtendimento, $idTotem, $tipo, false, true);
 
         $this->verificarRateLimitStatus($idAtendimento, $tipo);
 
@@ -310,11 +334,17 @@ class DocumentoController
     private const ORIGENS_VIO = ['VIO_TRIAL', 'VIO_VALIDADO', 'VIO_CACHE', 'VIO_API_BR'];
     private const MENSAGEM_JA_VALIDADO = 'Documento ja validado automaticamente; nao e possivel preencher manualmente';
     private const MENSAGEM_ENVIO_TALENT_INICIADO = 'Envio ao Talent ja iniciado; nao e possivel alterar o CRLV da carreta';
+    private const MENSAGEM_ENVIO_TALENT_INICIADO_CRLV = 'Envio ao Talent ja iniciado; nao e possivel reescanear o CRLV';
     private const MENSAGEM_EM_VALIDACAO = 'Documento em validacao automatica; aguarde a conclusao antes de preencher manualmente';
 
     private const ETAPAS_RETOMADA_CONFIRMACAO = [
         'expedicao' => ['crlv_reboque' => 'exp_confirmacao'],
         'recebimento' => ['crlv_reboque' => 'rec_confirmacao'],
+    ];
+
+    private const ETAPAS_REESCANEIO_CONFIRMACAO = [
+        'expedicao' => ['crlv' => 'exp_confirmacao', 'crlv_reboque' => 'exp_confirmacao'],
+        'recebimento' => ['crlv' => 'rec_confirmacao', 'crlv_reboque' => 'rec_confirmacao'],
     ];
 
     public function preencherManual(array $entrada, int $idTotem): void
@@ -423,15 +453,15 @@ class DocumentoController
         return ['resultado' => $resultado];
     }
 
-    private function validarAtendimentoParaProcessamento(int $idAtendimento, int $idTotem, string $tipo, bool $retomadaConfirmacao = false): array
+    private function validarAtendimentoParaProcessamento(int $idAtendimento, int $idTotem, string $tipo, bool $retomadaConfirmacao = false, bool $reescaneioConfirmacao = false): array
     {
         $atendimento = $this->buscarAtendimentoDoTotem($idAtendimento, $idTotem);
-        $this->validarLinhaParaProcessamento($atendimento, $tipo, $retomadaConfirmacao);
+        $this->validarLinhaParaProcessamento($atendimento, $tipo, $retomadaConfirmacao, $reescaneioConfirmacao);
 
         return $atendimento;
     }
 
-    private function validarLinhaParaProcessamento(array $atendimento, string $tipo, bool $retomadaConfirmacao = false): void
+    private function validarLinhaParaProcessamento(array $atendimento, string $tipo, bool $retomadaConfirmacao = false, bool $reescaneioConfirmacao = false): void
     {
         if (!in_array($atendimento['tipo'], ['expedicao', 'recebimento'], true)) {
             Resposta::erro('Atendimento nao encontrado', 404);
@@ -446,6 +476,9 @@ class DocumentoController
         $etapasPermitidas = self::ETAPAS_PERMITIDAS_PROCESSAMENTO[$atendimento['tipo']][$tipo] ?? [];
         if ($retomadaConfirmacao && isset(self::ETAPAS_RETOMADA_CONFIRMACAO[$atendimento['tipo']][$tipo])) {
             $etapasPermitidas[] = self::ETAPAS_RETOMADA_CONFIRMACAO[$atendimento['tipo']][$tipo];
+        }
+        if ($reescaneioConfirmacao && isset(self::ETAPAS_REESCANEIO_CONFIRMACAO[$atendimento['tipo']][$tipo])) {
+            $etapasPermitidas[] = self::ETAPAS_REESCANEIO_CONFIRMACAO[$atendimento['tipo']][$tipo];
         }
         if (!in_array($atendimento['etapa_atual'], $etapasPermitidas, true)) {
             Resposta::erro('Atendimento nao esta na etapa esperada para esse documento');

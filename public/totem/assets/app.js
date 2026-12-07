@@ -1427,6 +1427,11 @@ async function expCapturarQr(tipo) {
             expLimparFrameQr();
             const tentativa = ++state.exp.qrTentativas[tipo];
             if (tentativa >= 3) {
+                if (state.exp.retomadaConfirmacao === tipo && tipo === 'crlv') {
+                    state.exp.motivos[tipo] = 'documento_ilegivel';
+                    abrirModalReprovacaoDocumento('exp', tipo);
+                    return;
+                }
                 ir('exp_' + tipo + '_manual');
                 return;
             }
@@ -1492,6 +1497,7 @@ function telaExpAguardeDocumentos() {
 }
 
 async function processarAguardeDocumentosExp() {
+    if (state.exp.retomadaConfirmacao) { await processarReescaneioConfirmacao('exp'); return; }
     state.exp.cnhAoAtualizar = (status) => {
         const el = document.getElementById('expAguardeCnhStatus');
         if (el) el.textContent = 'CNH: ' + rotuloStatusProcessamento(status.status_processamento);
@@ -1955,25 +1961,69 @@ function abrirModalReprovacaoDocumento(prefixo, doc) {
     const msg = est && MENSAGENS_REPROVACAO_DOCUMENTO[est.motivos[doc]];
     if (!msg || !state.idAtendimento || typeof state.tela !== 'string' || state.tela.indexOf(prefixo + '_') !== 0) return false;
     if (modalReprovacaoAberto()) return true;
+    const podeReescanear = podeReescanearDocumento(prefixo, doc);
     if (ehMotivoExercicioCrlv(est.motivos[doc])) {
-        abrirAlertaCrlvVencido({ doc, origem: 'qr', motivo: est.motivos[doc] === 'crlv_exercicio_futuro' ? 'futuro' : 'vencido', aoCorrigir: () => preencherDocumentoManualmente(prefixo, doc) });
+        abrirAlertaCrlvVencido({
+            doc, origem: 'qr', motivo: est.motivos[doc] === 'crlv_exercicio_futuro' ? 'futuro' : 'vencido',
+            aoCorrigir: () => preencherDocumentoManualmente(prefixo, doc),
+            aoReescanear: podeReescanear ? () => reescanearDocumento(prefixo, doc) : null,
+        });
         return true;
     }
     est.reprovacaoAberta = doc;
     const nome = doc === 'cnh' ? 'CNH não aprovada' : (doc === 'crlv_reboque' ? 'CRLV da carreta não aprovado' : 'CRLV não aprovado');
-    const podeReescanear = est.qrTentativas[doc] + 1 < MAX_TENTATIVAS_DOCUMENTO;
+    const semManual = est.retomadaConfirmacao === doc && doc === 'crlv';
     abrirModal(`
         <div class="modal-reprovacao-doc" data-doc="${doc}">
             <div class="titulo">${nome}</div>
             <div class="subtitulo">${msg}</div>
             <div class="modal-reprovacao-botoes">
                 ${podeReescanear ? `<button type="button" class="btn-primario" onclick="reescanearDocumento('${prefixo}', '${doc}')">Escanear novamente</button>` : ''}
-                <button type="button" class="${podeReescanear ? 'btn-fantasma' : 'btn-primario'}" onclick="preencherDocumentoManualmente('${prefixo}', '${doc}')">Preencher manualmente</button>
+                ${semManual ? '' : `<button type="button" class="${podeReescanear ? 'btn-fantasma' : 'btn-primario'}" onclick="preencherDocumentoManualmente('${prefixo}', '${doc}')">Preencher manualmente</button>`}
                 <button type="button" class="btn-alerta" onclick="cancelarPelaReprovacao('${prefixo}', '${doc}')">Cancelar atendimento</button>
             </div>
         </div>`);
     document.getElementById('modalCaixa').classList.add('modal-caixa-reprovacao');
     return true;
+}
+
+function podeReescanearDocumento(prefixo, doc) {
+    const est = state[prefixo];
+    return !!est && est.qrTentativas[doc] + 1 < MAX_TENTATIVAS_DOCUMENTO;
+}
+
+function reescanearDaConfirmacao(prefixo, doc) {
+    const est = state[prefixo];
+    if (!est || est.emAndamento || !podeReescanearDocumento(prefixo, doc)) return;
+    est.retomadaConfirmacao = doc;
+    reescanearDocumento(prefixo, doc);
+}
+
+async function processarReescaneioConfirmacao(prefixo) {
+    const est = state[prefixo];
+    const doc = est.retomadaConfirmacao;
+    const rotulo = doc === 'crlv_reboque' ? 'CRLV da carreta' : 'CRLV';
+    const idStatus = prefixo + (doc === 'crlv_reboque' ? 'AguardeReboqueStatus' : 'AguardeCrlvStatus');
+    est[doc + 'AoAtualizar'] = (status) => {
+        const el = document.getElementById(idStatus);
+        if (el) el.textContent = rotulo + ': ' + rotuloStatusProcessamento(status.status_processamento);
+    };
+    if (est[doc + 'UltimoStatus']) est[doc + 'AoAtualizar'](est[doc + 'UltimoStatus']);
+    const resultado = est[doc + 'Promise']
+        ? await comTimeout(est[doc + 'Promise'], PROCESSAMENTO_TIMEOUT_MS)
+        : await pollarAteTerminal(state.idAtendimento, doc, pollGeracao);
+    est[doc + 'AoAtualizar'] = null;
+    est[doc + 'Promise'] = null;
+    if (state.tela !== prefixo + '_aguarde_documentos') return;
+    if (resultado.pode_avancar) {
+        est[doc + 'Origem'] = resultado.origem || 'VIO_VALIDADO';
+        est.retomadaConfirmacao = null;
+        await tentarAvancarEtapaDocumentos(null, null, true);
+        return;
+    }
+    registrarMotivosReprovacao(prefixo, { [doc]: resultado });
+    if (!est.motivos[doc]) est.motivos[doc] = 'documento_ilegivel';
+    abrirModalReprovacaoDocumento(prefixo, doc);
 }
 
 function reescanearDocumento(prefixo, doc) {
@@ -1998,6 +2048,7 @@ function reescanearDocumento(prefixo, doc) {
 function preencherDocumentoManualmente(prefixo, doc) {
     const est = state[prefixo];
     if (!est) return;
+    est.retomadaConfirmacao = null;
     est.motivos[doc] = null;
     est.reprovacaoAberta = null;
     ir(prefixo + '_' + doc + '_manual');
@@ -2018,7 +2069,7 @@ function destinoDocumentoPendente(doc, telaManual) {
     ir(telaManual);
 }
 
-async function tentarAvancarEtapaDocumentos(telaManualCnh, telaManualCrlv) {
+async function tentarAvancarEtapaDocumentos(telaManualCnh, telaManualCrlv, semFallbackManual) {
     try {
         const avanco = await api('atendimento.php', 'avancar-etapa-documentos', { id_atendimento: state.idAtendimento }, { timeoutMs: 30000 });
         const destino = resolverTelaDocumentos(avanco.proxima_tela);
@@ -2034,9 +2085,14 @@ async function tentarAvancarEtapaDocumentos(telaManualCnh, telaManualCrlv) {
             state.dados = Object.assign({}, state.dados, vindos);
             if (!state.placa && avanco.dados_confirmacao.placa) state.placa = avanco.dados_confirmacao.placa;
         }
+        if (state[prefixoFluxoDocumentos()]) state[prefixoFluxoDocumentos()].retomadaConfirmacao = null;
         ir(destino);
         return true;
     } catch (e) {
+        if (semFallbackManual) {
+            mostrarErroTela(e.message || 'Não foi possível avançar agora.');
+            return false;
+        }
         const prefixoDoc = prefixoFluxoDocumentos();
         const exigeReboque = !!(state[prefixoDoc] && state[prefixoDoc].exigeCarreta);
         const [cnh, crlv, reboque] = await Promise.all([
@@ -2310,10 +2366,13 @@ async function confirmarDados() {
         const dadosErro = e && e.dados;
         if (e.status === 422 && (e.codigo === 'CRLV_VENCIDO' || e.codigo === 'CRLV_EXERCICIO_FUTURO')) {
             const ehCarretaErro = !!dadosErro && dadosErro.documento === 'crlv_reboque';
+            const prefixoConf = state.tipo === 'expedicao' ? 'exp' : 'rec';
+            const docConf = ehCarretaErro ? 'crlv_reboque' : 'crlv';
             abrirAlertaCrlvVencido({
-                doc: ehCarretaErro ? 'crlv_reboque' : 'crlv', origem: 'confirmacao', motivo: e.codigo === 'CRLV_EXERCICIO_FUTURO' ? 'futuro' : 'vencido',
+                doc: docConf, origem: 'confirmacao', motivo: e.codigo === 'CRLV_EXERCICIO_FUTURO' ? 'futuro' : 'vencido',
                 exercicioInformado: dadosErro && dadosErro.exercicio_informado,
                 exercicioAtual: dadosErro && dadosErro.exercicio_atual,
+                aoReescanear: podeReescanearDocumento(prefixoConf, docConf) ? () => reescanearDaConfirmacao(prefixoConf, docConf) : null,
                 aoCorrigir: ehCarretaErro
                     ? () => preencherDocumentoManualmente(state.tipo === 'expedicao' ? 'exp' : 'rec', 'crlv_reboque')
                     : () => { const campo = document.getElementById('confCrlvAno'); if (campo) { campo.focus(); if (typeof campo.select === 'function') campo.select(); } },
@@ -2503,16 +2562,23 @@ function abrirAlertaCrlvVencido(opc) {
         linha1 = o.exercicioInformado
             ? `O exercício ${verbo} no ${nomeDoc} (<strong>${escapeHtml(o.exercicioInformado)}</strong>) está fora do prazo de licenciamento (exercício atual: <strong>${atual}</strong>), por isso o documento é considerado vencido.`
             : `O exercício do ${nomeDoc} está fora do prazo de licenciamento (exercício atual: <strong>${atual}</strong>), por isso o documento é considerado vencido.`;
-        linha2 = 'Não é possível continuar com este documento vencido. Procure um atendente no guichê da Portaria.';
+        linha2 = typeof o.aoReescanear === 'function'
+            ? 'Se você tem o documento atualizado, escaneie-o novamente. Se preferir, dirija-se ao balcão da Portaria.'
+            : 'Para continuar, dirija-se ao balcão da Portaria.';
     }
-    crlvVencidoAcao = typeof o.aoCorrigir === 'function' ? o.aoCorrigir : null;
+    const reescanear = !futuro && typeof o.aoReescanear === 'function';
+    const acaoPrimaria = futuro ? o.aoCorrigir : (reescanear ? o.aoReescanear : null);
+    crlvVencidoAcao = typeof acaoPrimaria === 'function' ? acaoPrimaria : null;
+    const botaoPrimario = futuro
+        ? '<button type="button" class="btn-primario" id="btnCrlvCorrigir" onclick="corrigirDataCrlv()">Corrigir data do CRLV</button>'
+        : (reescanear ? '<button type="button" class="btn-primario" id="btnCrlvReescanear" onclick="corrigirDataCrlv()">Tenho o documento atualizado — escanear novamente</button>' : '');
     abrirModal(`
         <div class="modal-reprovacao-doc modal-alerta-crlv" role="alertdialog" aria-modal="true">
             <div class="titulo" style="color:#a32d2d">${titulo}</div>
             <div class="subtitulo">${linha1}</div>
             <div class="subtitulo" style="font-weight:700">${linha2}</div>
             <div class="modal-reprovacao-botoes">
-                <button type="button" class="btn-primario" id="btnCrlvCorrigir" onclick="corrigirDataCrlv()">Corrigir data do CRLV</button>
+                ${botaoPrimario}
                 <button type="button" class="btn-primario" id="btnCrlvEncerrar" style="background:#a32d2d;border-color:#a32d2d;color:#fff" onclick="encerrarPorCrlvVencido()">Encerrar e ir ao guichê da Portaria</button>
             </div>
         </div>`);
@@ -2531,10 +2597,12 @@ function encerrarPorCrlvVencido() {
 }
 function alertarCrlvVencidoManual(doc, resultado, prefixo) {
     const statusEl = document.getElementById(prefixo + 'ManualStatus');
-    if (statusEl) { statusEl.textContent = 'Corrija a data do exercício do CRLV para continuar.'; statusEl.classList.add('erro'); }
+    const futuro = !!resultado && resultado.motivo_usuario === 'crlv_exercicio_futuro';
+    if (statusEl) { statusEl.textContent = futuro ? 'Corrija a data do exercício do CRLV para continuar.' : 'O CRLV informado está vencido.'; statusEl.classList.add('erro'); }
     abrirAlertaCrlvVencido({
         doc, origem: 'manual',
-        motivo: resultado && resultado.motivo_usuario === 'crlv_exercicio_futuro' ? 'futuro' : 'vencido',
+        motivo: futuro ? 'futuro' : 'vencido',
+        aoReescanear: podeReescanearDocumento(prefixo, doc) ? () => reescanearDocumento(prefixo, doc) : null,
         exercicioInformado: resultado && resultado.exercicio_informado,
         exercicioAtual: resultado && resultado.exercicio_atual,
         aoCorrigir: () => {
@@ -4490,6 +4558,11 @@ async function recCapturarQr(tipo) {
             recLimparFrameQr();
             const tentativa = ++state.rec.qrTentativas[tipo];
             if (tentativa >= 3) {
+                if (state.rec.retomadaConfirmacao === tipo && tipo === 'crlv') {
+                    state.rec.motivos[tipo] = 'documento_ilegivel';
+                    abrirModalReprovacaoDocumento('rec', tipo);
+                    return;
+                }
                 ir('rec_' + tipo + '_manual');
                 return;
             }
@@ -4752,6 +4825,7 @@ function telaRecAguardeDocumentos() {
 }
 
 async function processarAguardeDocumentosRec() {
+    if (state.rec.retomadaConfirmacao) { await processarReescaneioConfirmacao('rec'); return; }
     state.rec.cnhAoAtualizar = (status) => {
         const el = document.getElementById('recAguardeCnhStatus');
         if (el) el.textContent = 'CNH: ' + rotuloStatusProcessamento(status.status_processamento);

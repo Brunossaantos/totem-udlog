@@ -200,8 +200,9 @@ try {
         carAfirmar('cavalo: preencher-manual crlv na confirmacao continua recusado (400, comportamento inalterado)', $r['status'] === 400);
         $r = carDoc($amb, 'preencher-manual', ['id_atendimento' => $y['id'], 'tipo' => 'cnh', 'nome' => 'JOAO DA SILVA', 'cpf' => '11144477735', 'validade' => '2035-12-31'], $dia);
         carAfirmar('CNH: preencher-manual na confirmacao continua recusado (400)', $r['status'] === 400);
+        $antesY = carRow($amb, $y['id']);
         $r = carDoc($amb, 'iniciar-processamento', ['id_atendimento' => $y['id'], 'tipo' => 'crlv_reboque', 'imagem_qr_base64' => 'AAAA'], $dia);
-        carAfirmar('QR (iniciar-processamento) crlv_reboque na confirmacao continua recusado (400)', $r['status'] === 400);
+        carAfirmar('QR (iniciar-processamento) crlv_reboque na confirmacao: etapa aceita para o reescaneio; imagem invalida -> 400 e nada alterado', $r['status'] === 400 && $erro($r) === 'Imagem do QR invalida' && carRow($amb, $y['id']) === $antesY);
 
         hdSecao('9. preencher-manual crlv_reboque bloqueado quando o envio ao Talent ja foi iniciado (guarda sob lock + CAS no UPDATE)');
         $msgTalent = 'Envio ao Talent ja iniciado; nao e possivel alterar o CRLV da carreta';

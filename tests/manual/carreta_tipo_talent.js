@@ -373,7 +373,7 @@ const continuar = async (pg) => { await pg.evaluate(() => document.getElementByI
         const lum = (rgb) => { const [r, g, b] = rgb.match(/\d+/g).map(Number).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
         const contraste = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
         const r = {};
-        abrirAlertaCrlvVencido({ doc: 'crlv', origem: 'manual', motivo: 'vencido', exercicioInformado: '2020', exercicioAtual: '2026', aoCorrigir: () => {} });
+        abrirAlertaCrlvVencido({ doc: 'crlv', origem: 'manual', motivo: 'futuro', exercicioInformado: '2030', exercicioAtual: '2026', aoCorrigir: () => {} });
         const enc = document.getElementById('btnCrlvEncerrar');
         const cor = document.getElementById('btnCrlvCorrigir');
         r.enc = { texto: enc.textContent, bg: getComputedStyle(enc).backgroundColor, cor: getComputedStyle(enc).color, borda: getComputedStyle(enc).borderTopColor, alt: Math.round(enc.getBoundingClientRect().height), contraste: contraste(getComputedStyle(enc).backgroundColor, getComputedStyle(enc).color) };
@@ -401,7 +401,7 @@ const continuar = async (pg) => { await pg.evaluate(() => document.getElementByI
     ok(al.enc.contraste >= 4.5 && al.enc.alt >= 72, `Alerta CRLV: contraste ${al.enc.contraste.toFixed(2)}:1 e altura ${al.enc.alt}px`);
     ok(al.enc.texto.length <= 36 && /Encerrar/.test(al.enc.texto) && /guichê/.test(al.enc.texto) && /Portaria/.test(al.enc.texto), `Alerta CRLV: texto curto e acao clara ("${al.enc.texto}")`);
     ok(!/c62828/i.test(al.html), 'Alerta CRLV: vermelho fora da paleta removido');
-    ok(al.corrigir.texto === 'Corrigir data do CRLV' && al.corrigir.bg === 'rgb(1, 121, 173)', 'Alerta CRLV: botao Corrigir data inalterado (azul)');
+    ok(al.corrigir.texto === 'Corrigir data do CRLV' && al.corrigir.bg === 'rgb(1, 121, 173)', 'Alerta CRLV (exercicio futuro): botao Corrigir data inalterado (azul)');
     ok(al.titulo === 'rgb(163, 45, 45)', 'Alerta CRLV: titulo #a32d2d');
     ok(al.aviso.borda === 'rgb(163, 45, 45)' && al.aviso.larg === '3px' && al.aviso.bg === 'rgb(255, 255, 255)' && al.aviso.cor === 'rgb(58, 58, 58)' && al.aviso.forte === 'rgb(163, 45, 45)', `CNH vencida (aviso): borda #a32d2d, fundo branco, texto #3A3A3A (${JSON.stringify(al.aviso)})`);
     ok(al.aviso.contraste >= 7 && al.aviso.contrasteForte >= 4.5, `CNH vencida (aviso): contraste ${al.aviso.contraste.toFixed(2)}:1 / destaque ${al.aviso.contrasteForte.toFixed(2)}:1`);
