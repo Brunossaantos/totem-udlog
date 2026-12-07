@@ -48,6 +48,8 @@ const ok = (c, t) => { if (c) passou++; else { falhou++; console.log('FALHA: ' +
 const acoes = () => chamadas.map((c) => c.acao);
 const APROVADO = { ok: true, pode_avancar: true, terminal: true, status_processamento: 'CONCLUIDO', origem: 'VIO_API_BR', motivo_usuario: null };
 const reprovado = (m) => ({ ok: false, pode_avancar: false, terminal: true, status_processamento: 'CONCLUIDO', origem: 'NAO_VALIDADO', motivo_usuario: m });
+const futuro422 = (doc, extra) => ({ status: 422, corpo: { sucesso: false, erro: 'CRLV exercicio futuro', codigo: 'CRLV_EXERCICIO_FUTURO', dados: Object.assign({ exercicio_informado: 2030, exercicio_atual: 2026 }, doc === 'crlv_reboque' ? { documento: 'crlv_reboque' } : {}, extra || {}) } });
+const vencidoGravadoValido422 = (extra) => ({ status: 422, corpo: { sucesso: false, erro: 'CRLV vencido', codigo: 'CRLV_VENCIDO', dados: Object.assign({ exercicio_informado: 2024, exercicio_atual: 2026 }, extra) } });
 const vencido422 = (doc) => ({ status: 422, corpo: { sucesso: false, erro: 'CRLV vencido', codigo: 'CRLV_VENCIDO', dados: Object.assign({ exercicio_informado: 2024, exercicio_atual: 2026 }, doc === 'crlv_reboque' ? { documento: 'crlv_reboque' } : {}) } });
 
 const modalInfo = (pg) => pg.evaluate(() => {
@@ -158,7 +160,18 @@ const botaoTexto = (m, re) => m.botoes.find((b) => re.test(b.texto));
             await preparar(pg, fluxo, doc);
             await pg.evaluate((fluxo, doc) => { state.tela = fluxo + '_aguarde_documentos'; state[fluxo].motivos[doc] = 'crlv_exercicio_futuro'; abrirModalReprovacaoDocumento(fluxo, doc); }, fluxo, doc);
             m = await modalInfo(pg);
-            ok(!!botaoTexto(m, /Corrigir data do CRLV/) && !botaoTexto(m, /Tenho o documento/), `${V} exercicio futuro: comportamento anterior mantido`);
+            ok(m.aberto && /maior que o exercício atual/.test(m.texto) && !!botaoTexto(m, /Tenho o documento atualizado/) && /escanear novamente/i.test(botaoTexto(m, /Tenho o documento/).texto) && !!botaoTexto(m, /guichê da Portaria/), `${V} QR: exercicio futuro oferece reescanear e balcao`);
+            ok(!/Corrigir data/.test(m.texto) && !/Preencher manualmente/.test(m.texto) && m.botoes.length === 2 && m.botoes.every((x) => x.h >= 64 && x.bg !== 'rgba(0, 0, 0, 0)'), `${V} QR: exercicio futuro sem corrigir data/manual, 2 botoes grandes solidos`);
+            ok(/dirija-se ao balcão/.test(m.texto), `${V} QR: exercicio futuro orienta o balcao`);
+            await pg.waitForSelector('#btnCrlvReescanear', { visible: true, timeout: 8000 });
+            await pg.evaluate(() => document.getElementById('btnCrlvReescanear').click());
+            await esperarCamera(pg, fluxo);
+            const rf = await pg.evaluate((fluxo, doc) => ({ tela: state.tela, ree: state[fluxo].reescaneio[doc], tent: state[fluxo].qrTentativas[doc] }), fluxo, doc);
+            ok(rf.tela === `${fluxo}_${doc}_qr` && rf.ree === true && rf.tent === 1, `${V} QR: futuro -> reescanear abre o QR do documento correto (${JSON.stringify(rf)})`);
+            await preparar(pg, fluxo, doc, { qrTentativas: { cnh: 0, crlv: 2, crlv_reboque: 2 } });
+            await pg.evaluate((fluxo, doc) => { state.tela = fluxo + '_aguarde_documentos'; state[fluxo].motivos[doc] = 'crlv_exercicio_futuro'; abrirModalReprovacaoDocumento(fluxo, doc); }, fluxo, doc);
+            m = await modalInfo(pg);
+            ok(m.botoes.length === 1 && /guichê/.test(m.botoes[0].texto) && /Para continuar, dirija-se ao balcão/.test(m.texto), `${V} QR: futuro com tentativas esgotadas -> so o balcao`);
 
             await preparar(pg, fluxo, doc);
             await pg.evaluate((fluxo, doc) => {
@@ -188,10 +201,18 @@ const botaoTexto = (m, re) => m.botoes.find((b) => re.test(b.texto));
             await preparar(pg, fluxo, doc);
             await pg.evaluate((fluxo, doc) => {
                 state.tela = fluxo + '_' + doc + '_manual';
+                const f = window[(fluxo === 'exp' ? 'telaExp' : 'telaRec') + (doc === 'crlv' ? 'CrlvManual' : 'CrlvReboqueManual')];
+                document.getElementById('tela').innerHTML = f();
                 alertarCrlvVencidoManual(doc, { motivo_usuario: 'crlv_exercicio_futuro' }, fluxo);
             }, fluxo, doc);
             m = await modalInfo(pg);
-            ok(!!botaoTexto(m, /Corrigir data do CRLV/), `${V} manual: exercicio futuro mantem Corrigir data`);
+            const statusFuturo = await pg.evaluate((fluxo) => document.getElementById(fluxo + 'ManualStatus').textContent, fluxo);
+            ok(!!botaoTexto(m, /Tenho o documento atualizado/) && !!botaoTexto(m, /guichê/) && !/Corrigir data/.test(m.texto) && m.botoes.length === 2, `${V} manual: exercicio futuro oferece reescanear e balcao, sem corrigir data`);
+            ok(statusFuturo === 'O exercício do CRLV é maior que o ano atual.', `${V} manual: texto de status do futuro neutro (${statusFuturo})`);
+            await pg.evaluate(() => document.getElementById('btnCrlvReescanear').click());
+            await esperarCamera(pg, fluxo);
+            const rm = await pg.evaluate((fluxo, doc) => ({ tela: state.tela, ree: state[fluxo].reescaneio[doc] }), fluxo, doc);
+            ok(rm.tela === `${fluxo}_${doc}_qr` && rm.ree === true, `${V} manual: futuro -> reescanear volta ao QR (${JSON.stringify(rm)})`);
 
             await preparar(pg, fluxo, doc);
             await pg.evaluate((fluxo, doc) => { document.getElementById('tela').innerHTML = ''; ir(fluxo + '_confirma'); }, fluxo, doc);
@@ -205,6 +226,7 @@ const botaoTexto = (m, re) => m.botoes.find((b) => re.test(b.texto));
             ok(/fora do prazo de licenciamento \(exercício atual: 2026\)/.test(m.texto), `${V} confirmacao: texto do exercicio mantido`);
 
             await pg.waitForSelector('#btnCrlvReescanear', { visible: true, timeout: 8000 });
+            ok(doc === 'crlv' ? await pg.evaluate(() => document.getElementById('confCrlvAno').value === '2024') : true, `${V} confirmacao: 422 vencido sem ano gravado valido nao mexe no campo`);
             await pg.evaluate(() => document.getElementById('btnCrlvReescanear').click());
             await esperarCamera(pg, fluxo);
             const r3 = await pg.evaluate((fluxo, doc) => ({ tela: state.tela, retomada: state[fluxo].retomadaConfirmacao || null, srcObj: !!(document.getElementById(fluxo + 'CamVideo') || {}).srcObject }), fluxo, doc);
@@ -254,6 +276,68 @@ const botaoTexto = (m, re) => m.botoes.find((b) => re.test(b.texto));
             await pg.waitForFunction(() => document.getElementById('modalFundo').classList.contains('aberto'), { polling: 100, timeout: 10000 });
             m = await modalInfo(pg);
             ok(m.aberto && /vencido/.test(m.texto) && !!botaoTexto(m, /Tenho o documento atualizado/) && !!botaoTexto(m, /guichê/), `${V} reescaneio ainda vencido: alerta com nova tentativa e balcao`);
+
+            await preparar(pg, fluxo, doc);
+            await pg.evaluate((fluxo) => { ir(fluxo + '_confirma'); }, fluxo);
+            await pg.waitForSelector('.conf-confirmar', { timeout: 8000 });
+            cfg.salvar = [futuro422(doc)];
+            await pg.evaluate(() => { document.getElementById('confCrlvAno').value = '2030'; });
+            await pg.evaluate(() => document.querySelector('.conf-confirmar').click());
+            await pg.waitForFunction(() => document.getElementById('modalFundo').classList.contains('aberto'), { polling: 100, timeout: 10000 });
+            m = await modalInfo(pg);
+            ok(m.aberto && /maior que o exercício atual/.test(m.texto) && !!botaoTexto(m, /Tenho o documento atualizado/) && !!botaoTexto(m, /guichê/) && !/Corrigir data/.test(m.texto) && m.botoes.length === 2, `${V} confirmacao: 422 futuro mostra reescanear e balcao, sem corrigir data`);
+            await pg.evaluate(() => document.getElementById('btnCrlvReescanear').click());
+            await esperarCamera(pg, fluxo);
+            const rcf = await pg.evaluate((fluxo, doc) => ({ tela: state.tela, retomada: state[fluxo].retomadaConfirmacao || null }), fluxo, doc);
+            ok(rcf.tela === `${fluxo}_${doc}_qr` && rcf.retomada === doc, `${V} confirmacao: futuro -> reescanear abre o QR do documento correto (${JSON.stringify(rcf)})`);
+
+            if (doc === 'crlv') {
+                for (const [rotulo, codigo422] of [['vencido', (e) => vencidoGravadoValido422(e)], ['futuro', (e) => futuro422('crlv', e)]]) {
+                    await preparar(pg, fluxo, doc);
+                    await pg.evaluate((fluxo) => { ir(fluxo + '_confirma'); }, fluxo);
+                    await pg.waitForSelector('.conf-confirmar', { timeout: 8000 });
+                    chamadas.length = 0;
+                    cfg.salvar = [codigo422({ ano_gravado_valido: true, ano_gravado: 2026 }), { status: 200, corpo: { sucesso: true, dados: {} } }];
+                    await pg.evaluate(() => { document.getElementById('confCrlvAno').value = '2030'; });
+                    await pg.evaluate(() => document.querySelector('.conf-confirmar').click());
+                    await pg.waitForFunction(() => document.getElementById('modalFundo').classList.contains('aberto'), { polling: 100, timeout: 10000 });
+                    m = await modalInfo(pg);
+                    const campoRest = await pg.evaluate(() => document.getElementById('confCrlvAno').value);
+                    ok(campoRest === '2026', `${V} ano editado ${rotulo} + gravado valido: campo restaurado para 2026 (${campoRest})`);
+                    ok(/O ano informado está fora do prazo\. Voltamos ao ano do documento: 2026\./.test(m.texto), `${V} ${rotulo}: mensagem curta e clara (${m.texto.trim()})`);
+                    ok(m.botoes.length === 1 && /Continuar/.test(m.botoes[0].texto) && m.botoes[0].h >= 64 && m.botoes[0].bg !== 'rgba(0, 0, 0, 0)' && !m.botoes[0].estoura && !m.rolagemH && m.caixaDentro, `${V} ${rotulo}: um botao Continuar grande e solido, sem estouro (${m.botoes.map((x) => x.texto + ':' + x.h)})`);
+                    ok(!/escanear novamente/i.test(m.texto) && !/guichê/.test(m.texto) && !/Corrigir data/.test(m.texto), `${V} ${rotulo}: sem reescaneio, sem balcao, sem corrigir data`);
+                    ok(!acoes().includes('iniciar-processamento') && !acoes().includes('status-processamento') && !acoes().includes('cancelar') && !acoes().includes('preencher-manual'), `${V} ${rotulo}: nenhuma chamada de reescaneio/cancelar/manual (${acoes()})`);
+                    await pg.evaluate(() => document.getElementById('btnAnoCrlvContinuar').click());
+                    const fechado = await pg.evaluate(() => !document.getElementById('modalFundo').classList.contains('aberto'));
+                    const telaAntes = await pg.evaluate(() => state.tela);
+                    ok(fechado && telaAntes === `${fluxo}_confirma`, `${V} ${rotulo}: Continuar fecha o aviso e permanece na confirmacao (${telaAntes})`);
+                    await pg.evaluate(() => document.querySelector('.conf-confirmar').click());
+                    await pg.waitForFunction((t) => state.tela === t, { polling: 100, timeout: 10000 }, fluxo + '_ajudante').catch(() => null);
+                    const sal = chamadas.filter((c) => c.acao === 'salvar-etapa');
+                    ok(sal.length === 2 && String(sal[1].corpo.dados.crlv_ano) === '2026' && (await pg.evaluate(() => state.tela)) === `${fluxo}_ajudante`, `${V} ${rotulo}: segundo envio leva o ano 2026 e segue para o ajudante`);
+                }
+
+                for (const forjado of [{ ano_gravado_valido: false, ano_gravado: 2026 }, { ano_gravado_valido: true }, { ano_gravado_valido: true, ano_gravado: '2026' }, { ano_gravado_valido: true, ano_gravado: 0 }, { ano_gravado_valido: 'true', ano_gravado: 2026 }]) {
+                    await preparar(pg, fluxo, doc);
+                    await pg.evaluate((fluxo) => { ir(fluxo + '_confirma'); }, fluxo);
+                    await pg.waitForSelector('.conf-confirmar', { timeout: 8000 });
+                    cfg.salvar = [vencidoGravadoValido422(forjado)];
+                    await pg.evaluate(() => document.querySelector('.conf-confirmar').click());
+                    await pg.waitForFunction(() => document.getElementById('modalFundo').classList.contains('aberto'), { polling: 100, timeout: 10000 });
+                    m = await modalInfo(pg);
+                    ok(!!botaoTexto(m, /Tenho o documento atualizado/) && !!botaoTexto(m, /guichê/) && !/Voltamos ao ano/.test(m.texto) && (await pg.evaluate(() => document.getElementById('confCrlvAno').value)) === '2024', `${V} indicacao incompleta/invalida (${JSON.stringify(forjado)}): segue o fluxo de reescaneio`);
+                }
+            } else {
+                await preparar(pg, fluxo, doc);
+                await pg.evaluate((fluxo) => { ir(fluxo + '_confirma'); }, fluxo);
+                await pg.waitForSelector('.conf-confirmar', { timeout: 8000 });
+                cfg.salvar = [vencidoGravadoValido422({ documento: 'crlv_reboque', ano_gravado_valido: true, ano_gravado: 2026 })];
+                await pg.evaluate(() => document.querySelector('.conf-confirmar').click());
+                await pg.waitForFunction(() => document.getElementById('modalFundo').classList.contains('aberto'), { polling: 100, timeout: 10000 });
+                m = await modalInfo(pg);
+                ok(!!botaoTexto(m, /Tenho o documento atualizado/) && !/Voltamos ao ano/.test(m.texto), `${V} carreta: ano vem do banco, a indicacao do cavalo nunca restaura campo (comportamento atual mantido)`);
+            }
 
             await preparar(pg, fluxo, doc, { qrTentativas: { cnh: 0, crlv: 2, crlv_reboque: 2 } });
             await pg.evaluate((fluxo, doc) => { ir(fluxo + '_confirma'); }, fluxo, doc);

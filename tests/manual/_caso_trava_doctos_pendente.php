@@ -45,7 +45,7 @@ $idAtendimento = (int) ($argv[2] ?? 0);
  */
 class TalentRnEspiao extends TalentRn
 {
-    public function processarCheckin(array $atendimento, array $empresa, array $notas): array
+    public function processarCheckin(array $atendimento, array $empresa, array $notas, ?callable $revalidar = null): array
     {
         echo "ESPIAO_PROCESSARCHECKIN_CHAMADO\n";
         throw new \RuntimeException('TalentRnEspiao: processarCheckin() NUNCA deveria ser chamado enquanto TALENT_DOCTOS_PENDENTE estiver ativo');

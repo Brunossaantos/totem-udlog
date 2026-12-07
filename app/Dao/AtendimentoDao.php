@@ -786,6 +786,36 @@ class AtendimentoDao
         return $stmt->rowCount() > 0;
     }
 
+    public function iniciarEnvioTalentRevalidando(int $id, string $tentativaId, callable $revalidar): array
+    {
+        return $this->executarEmTransacao(function () use ($id, $tentativaId, $revalidar): array {
+            $linha = $this->buscarPorIdParaAtualizar($id);
+            if ($linha === null || !in_array($linha['talent_checkin_status'], ['NAO_ENVIADO', 'ERRO_REPROCESSAVEL'], true)) {
+                return ['resultado' => 'CONFLITO', 'recusa' => null, 'atendimento' => null];
+            }
+
+            $recusa = $revalidar($linha);
+            if ($recusa !== null) {
+                return ['resultado' => 'RECUSADO', 'recusa' => $recusa, 'atendimento' => null];
+            }
+
+            $upd = $this->pdo->prepare("
+                UPDATE tb_atendimento
+                SET talent_checkin_status = 'ENVIANDO', talent_tentativa_id = :tentativa, talent_status_iniciado_em = NOW()
+                WHERE id_atendimento = :id AND talent_checkin_status IN ('NAO_ENVIADO', 'ERRO_REPROCESSAVEL')
+            ");
+            $upd->execute(['tentativa' => $tentativaId, 'id' => $id]);
+            if ($upd->rowCount() === 0) {
+                return ['resultado' => 'CONFLITO', 'recusa' => null, 'atendimento' => null];
+            }
+
+            $sel = $this->pdo->prepare('SELECT * FROM tb_atendimento WHERE id_atendimento = :id');
+            $sel->execute(['id' => $id]);
+
+            return ['resultado' => 'MARCADO', 'recusa' => null, 'atendimento' => $sel->fetch() ?: null];
+        });
+    }
+
     public function gravarResultadoEnvioTalent(int $id, string $tentativaId, string $statusFinal, ?string $senha, ?string $protocolo): bool
     {
         if ($statusFinal === 'ENVIADO') {

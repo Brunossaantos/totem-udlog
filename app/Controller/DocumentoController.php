@@ -90,7 +90,7 @@ class DocumentoController
         if ($jaAprovado && $emConfirmacao && $tipo !== 'cnh') {
             $anoGravado = (int) ($atendimento["{$tipo}_ano"] ?? 0);
             $placaDoc = $tipo === 'crlv_reboque' ? ($atendimento['placa_reboque'] ?? null) : ($atendimento['placa'] ?? null);
-            if ($this->documentoRn->crlvExercicioMotivo($anoGravado, (string) $placaDoc) === 'crlv_vencido') {
+            if (in_array($this->documentoRn->crlvExercicioMotivo($anoGravado, (string) $placaDoc), ['crlv_vencido', 'crlv_exercicio_futuro'], true)) {
                 $anoVencidoParaReabrir = $anoGravado;
                 $jaAprovado = false;
             }
@@ -113,6 +113,9 @@ class DocumentoController
             $reabriu = $this->atendimentoDao->reabrirCrlvVencidoParaReescaneio($idAtendimento, $tipo, $anoVencidoParaReabrir, $atendimento['etapa_atual']);
             if (!$reabriu) {
                 $atual = $this->buscarAtendimentoDoTotem($idAtendimento, $idTotem);
+                if (($atual['talent_checkin_status'] ?? 'NAO_ENVIADO') !== 'NAO_ENVIADO') {
+                    Resposta::erro(self::MENSAGEM_ENVIO_TALENT_INICIADO_CRLV, 409);
+                }
                 Resposta::sucesso($this->respostaStatusAtual($atual, $tipo));
                 return;
             }

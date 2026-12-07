@@ -1965,7 +1965,6 @@ function abrirModalReprovacaoDocumento(prefixo, doc) {
     if (ehMotivoExercicioCrlv(est.motivos[doc])) {
         abrirAlertaCrlvVencido({
             doc, origem: 'qr', motivo: est.motivos[doc] === 'crlv_exercicio_futuro' ? 'futuro' : 'vencido',
-            aoCorrigir: () => preencherDocumentoManualmente(prefixo, doc),
             aoReescanear: podeReescanear ? () => reescanearDocumento(prefixo, doc) : null,
         });
         return true;
@@ -2231,6 +2230,17 @@ function validarCamposObrigatoriosConfirma() {
     return vazios;
 }
 let modalConfirmaHtml = '';
+function abrirAvisoAnoCrlvRestaurado(ano) {
+    abrirModal(`
+        <div class="modal-reprovacao-doc modal-nao-continuar">
+            <div class="titulo">Ano do CRLV</div>
+            <div class="subtitulo">O ano informado está fora do prazo. Voltamos ao ano do documento: <strong>${escapeHtml(ano)}</strong>.</div>
+            <div class="modal-reprovacao-botoes">
+                <button type="button" class="btn-primario" id="btnAnoCrlvContinuar" onclick="fecharModal()">Continuar</button>
+            </div>
+        </div>`);
+    document.getElementById('modalCaixa').classList.add('modal-caixa-reprovacao');
+}
 function abrirModalConfirmaIncompleta(editaveis, atendimento) {
     const partes = [];
     if (editaveis.length) partes.push(`Preencha os campos obrigatórios: ${escapeHtml(editaveis.join(', '))}.`);
@@ -2366,6 +2376,14 @@ async function confirmarDados() {
         const dadosErro = e && e.dados;
         if (e.status === 422 && (e.codigo === 'CRLV_VENCIDO' || e.codigo === 'CRLV_EXERCICIO_FUTURO')) {
             const ehCarretaErro = !!dadosErro && dadosErro.documento === 'crlv_reboque';
+            const anoGravado = dadosErro ? dadosErro.ano_gravado : null;
+            const campoAno = document.getElementById('confCrlvAno');
+            if (!ehCarretaErro && dadosErro && dadosErro.ano_gravado_valido === true && campoAno
+                && Number.isInteger(anoGravado) && anoGravado >= 1000 && anoGravado <= 9999) {
+                campoAno.value = String(anoGravado);
+                abrirAvisoAnoCrlvRestaurado(anoGravado);
+                return;
+            }
             const prefixoConf = state.tipo === 'expedicao' ? 'exp' : 'rec';
             const docConf = ehCarretaErro ? 'crlv_reboque' : 'crlv';
             abrirAlertaCrlvVencido({
@@ -2373,9 +2391,6 @@ async function confirmarDados() {
                 exercicioInformado: dadosErro && dadosErro.exercicio_informado,
                 exercicioAtual: dadosErro && dadosErro.exercicio_atual,
                 aoReescanear: podeReescanearDocumento(prefixoConf, docConf) ? () => reescanearDaConfirmacao(prefixoConf, docConf) : null,
-                aoCorrigir: ehCarretaErro
-                    ? () => preencherDocumentoManualmente(state.tipo === 'expedicao' ? 'exp' : 'rec', 'crlv_reboque')
-                    : () => { const campo = document.getElementById('confCrlvAno'); if (campo) { campo.focus(); if (typeof campo.select === 'function') campo.select(); } },
             });
             return;
         }
@@ -2550,28 +2565,28 @@ function abrirAlertaCrlvVencido(opc) {
     const atual = escapeHtml(o.exercicioAtual || new Date().getFullYear());
     const futuro = o.motivo === 'futuro';
     const verbo = o.origem === 'qr' ? 'lido' : 'informado';
+    const reescanear = typeof o.aoReescanear === 'function';
+    const textoFinal = reescanear
+        ? 'Se você tem o documento atualizado, escaneie-o novamente. Se preferir, dirija-se ao balcão da Portaria.'
+        : 'Para continuar, dirija-se ao balcão da Portaria.';
     let titulo; let linha1; let linha2;
     if (futuro) {
         titulo = 'Exercício do CRLV inválido';
         linha1 = o.exercicioInformado
             ? `O exercício ${verbo} no ${nomeDoc} (<strong>${escapeHtml(o.exercicioInformado)}</strong>) não pode ser maior que o exercício atual (<strong>${atual}</strong>).`
             : `O exercício do ${nomeDoc} não pode ser maior que o exercício atual (<strong>${atual}</strong>).`;
-        linha2 = 'Corrija a data do exercício para continuar. Se o documento realmente indicar esta data, procure um atendente no guichê da Portaria.';
+        linha2 = textoFinal;
     } else {
         titulo = `${nomeDoc} vencido`;
         linha1 = o.exercicioInformado
             ? `O exercício ${verbo} no ${nomeDoc} (<strong>${escapeHtml(o.exercicioInformado)}</strong>) está fora do prazo de licenciamento (exercício atual: <strong>${atual}</strong>), por isso o documento é considerado vencido.`
             : `O exercício do ${nomeDoc} está fora do prazo de licenciamento (exercício atual: <strong>${atual}</strong>), por isso o documento é considerado vencido.`;
-        linha2 = typeof o.aoReescanear === 'function'
-            ? 'Se você tem o documento atualizado, escaneie-o novamente. Se preferir, dirija-se ao balcão da Portaria.'
-            : 'Para continuar, dirija-se ao balcão da Portaria.';
+        linha2 = textoFinal;
     }
-    const reescanear = !futuro && typeof o.aoReescanear === 'function';
-    const acaoPrimaria = futuro ? o.aoCorrigir : (reescanear ? o.aoReescanear : null);
-    crlvVencidoAcao = typeof acaoPrimaria === 'function' ? acaoPrimaria : null;
-    const botaoPrimario = futuro
-        ? '<button type="button" class="btn-primario" id="btnCrlvCorrigir" onclick="corrigirDataCrlv()">Corrigir data do CRLV</button>'
-        : (reescanear ? '<button type="button" class="btn-primario" id="btnCrlvReescanear" onclick="corrigirDataCrlv()">Tenho o documento atualizado — escanear novamente</button>' : '');
+    crlvVencidoAcao = reescanear ? o.aoReescanear : null;
+    const botaoPrimario = reescanear
+        ? '<button type="button" class="btn-primario" id="btnCrlvReescanear" onclick="corrigirDataCrlv()">Tenho o documento atualizado — escanear novamente</button>'
+        : '';
     abrirModal(`
         <div class="modal-reprovacao-doc modal-alerta-crlv" role="alertdialog" aria-modal="true">
             <div class="titulo" style="color:#a32d2d">${titulo}</div>
@@ -2598,17 +2613,13 @@ function encerrarPorCrlvVencido() {
 function alertarCrlvVencidoManual(doc, resultado, prefixo) {
     const statusEl = document.getElementById(prefixo + 'ManualStatus');
     const futuro = !!resultado && resultado.motivo_usuario === 'crlv_exercicio_futuro';
-    if (statusEl) { statusEl.textContent = futuro ? 'Corrija a data do exercício do CRLV para continuar.' : 'O CRLV informado está vencido.'; statusEl.classList.add('erro'); }
+    if (statusEl) { statusEl.textContent = futuro ? 'O exercício do CRLV é maior que o ano atual.' : 'O CRLV informado está vencido.'; statusEl.classList.add('erro'); }
     abrirAlertaCrlvVencido({
         doc, origem: 'manual',
         motivo: futuro ? 'futuro' : 'vencido',
         aoReescanear: podeReescanearDocumento(prefixo, doc) ? () => reescanearDocumento(prefixo, doc) : null,
         exercicioInformado: resultado && resultado.exercicio_informado,
         exercicioAtual: resultado && resultado.exercicio_atual,
-        aoCorrigir: () => {
-            const campo = document.getElementById(prefixo + 'ManualCrlvExercicio');
-            if (campo) { campo.focus(); if (typeof campo.select === 'function') campo.select(); }
-        },
     });
 }
 function telaBloqueado() {

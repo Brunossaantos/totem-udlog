@@ -377,12 +377,19 @@ class AtendimentoController
                 $motivoExercicio = $this->documentoRn !== null ? $this->documentoRn->crlvExercicioMotivo($anoCrlv, (string) ($atendimento['placa'] ?? '')) : null;
                 if ($motivoExercicio !== null) {
                     $futuro = $motivoExercicio === 'crlv_exercicio_futuro';
+                    $dadosExercicio = ['exercicio_informado' => $anoCrlv, 'exercicio_atual' => $this->documentoRn->exercicioAtual()];
+                    $anoGravado = (int) ($atendimento['crlv_ano'] ?? 0);
+                    if ($anoGravado > 0 && $anoGravado !== $anoCrlv && $this->documentoRn->crlvAprovado($atendimento)
+                        && $this->documentoRn->crlvExercicioMotivo($anoGravado, (string) ($atendimento['placa'] ?? '')) === null) {
+                        $dadosExercicio['ano_gravado_valido'] = true;
+                        $dadosExercicio['ano_gravado'] = $anoGravado;
+                    }
                     Resposta::erroComDados(
                         $futuro
                             ? 'CRLV: o exercicio ' . $anoCrlv . ' nao pode ser maior que o ano atual ' . $this->documentoRn->exercicioAtual()
                             : 'CRLV vencido: o exercicio ' . $anoCrlv . ' esta fora do prazo de licenciamento (exercicio atual ' . $this->documentoRn->exercicioAtual() . ')',
                         $futuro ? 'CRLV_EXERCICIO_FUTURO' : 'CRLV_VENCIDO',
-                        ['exercicio_informado' => $anoCrlv, 'exercicio_atual' => $this->documentoRn->exercicioAtual()],
+                        $dadosExercicio,
                         422
                     );
                     return;
@@ -865,24 +872,18 @@ class AtendimentoController
         };
     }
 
-    public function finalizar(array $entrada, int $idTotem): void
+    private function recusaPreRequisitosCheckin(array $atendimento): ?array
     {
-        $idAtendimento = (int) ($entrada['id_atendimento'] ?? 0);
-        $atendimento = $this->buscarAtendimentoDoTotem($idAtendimento, $idTotem);
-
-        if (!in_array($atendimento['tipo'], ['expedicao', 'recebimento'], true)) {
-            Resposta::erro('Atendimento nao encontrado', 404);
-        }
         if ($atendimento['status'] !== 'em_andamento') {
-            Resposta::erro('Atendimento nao esta em andamento');
+            return ['mensagem' => 'Atendimento nao esta em andamento', 'http' => 400];
         }
         $etapaEsperadaFinalizar = $atendimento['tipo'] === 'expedicao' ? 'exp_confirmacao' : 'rec_confirmacao';
         if ($atendimento['etapa_atual'] !== $etapaEsperadaFinalizar) {
-            Resposta::erro('Atendimento nao esta na etapa esperada para finalizar');
+            return ['mensagem' => 'Atendimento nao esta na etapa esperada para finalizar', 'http' => 400];
         }
         if ($this->documentoRn === null || !$this->documentoRn->cnhAprovada($atendimento) || !$this->documentoRn->crlvAprovado($atendimento)
             || ($this->exigeCrlvReboque($atendimento) && !$this->documentoRn->crlvAprovado($atendimento, 'crlv_reboque'))) {
-            Resposta::erro('Documentos obrigatorios pendentes/invalidos');
+            return ['mensagem' => 'Documentos obrigatorios pendentes/invalidos', 'http' => 400];
         }
         $ausentesFinal = [];
         if (trim((string) ($atendimento['crlv_rntc'] ?? '')) === '') {
@@ -892,13 +893,12 @@ class AtendimentoController
             $ausentesFinal['crlv_tipo_veiculo'] = 'tipo de veiculo';
         }
         if ($ausentesFinal !== []) {
-            Resposta::erroComDados(
-                'Nao e possivel continuar: preencha ' . implode(', ', array_values($ausentesFinal)),
-                'CONFIRMACAO_INCOMPLETA',
-                ['campos' => array_keys($ausentesFinal), 'rotulos' => array_values($ausentesFinal)],
-                422
-            );
-            return;
+            return [
+                'mensagem' => 'Nao e possivel continuar: preencha ' . implode(', ', array_values($ausentesFinal)),
+                'http' => 422,
+                'codigo' => 'CONFIRMACAO_INCOMPLETA',
+                'dados' => ['campos' => array_keys($ausentesFinal), 'rotulos' => array_values($ausentesFinal)],
+            ];
         }
 
         if (!$this->tipoTalentSelecionado($atendimento)) {
@@ -910,13 +910,37 @@ class AtendimentoController
                 $faltaReboque => 'o tipo da carreta',
                 default => 'o tipo do veiculo',
             };
-            Resposta::erro('Selecione ' . $alvo . ' antes de concluir', 422);
-            return;
+            return ['mensagem' => 'Selecione ' . $alvo . ' antes de concluir', 'http' => 422];
         }
 
         if ($this->exigeCrlvReboque($atendimento)
             && \App\Rn\DocumentoRn::placaReboqueIgualCavalo($atendimento['placa_reboque'] ?? null, $atendimento['placa'] ?? null)) {
-            Resposta::erro(\App\Rn\DocumentoRn::MENSAGEM_PLACA_REBOQUE_IGUAL_CAVALO, 422);
+            return ['mensagem' => \App\Rn\DocumentoRn::MENSAGEM_PLACA_REBOQUE_IGUAL_CAVALO, 'http' => 422];
+        }
+
+        return null;
+    }
+
+    private function emitirRecusaCheckin(array $recusa): void
+    {
+        if (isset($recusa['codigo'])) {
+            Resposta::erroComDados($recusa['mensagem'], $recusa['codigo'], $recusa['dados'] ?? [], $recusa['http']);
+            return;
+        }
+        Resposta::erro($recusa['mensagem'], $recusa['http']);
+    }
+
+    public function finalizar(array $entrada, int $idTotem): void
+    {
+        $idAtendimento = (int) ($entrada['id_atendimento'] ?? 0);
+        $atendimento = $this->buscarAtendimentoDoTotem($idAtendimento, $idTotem);
+
+        if (!in_array($atendimento['tipo'], ['expedicao', 'recebimento'], true)) {
+            Resposta::erro('Atendimento nao encontrado', 404);
+        }
+        $recusaInicial = $this->recusaPreRequisitosCheckin($atendimento);
+        if ($recusaInicial !== null) {
+            $this->emitirRecusaCheckin($recusaInicial);
             return;
         }
 
@@ -954,9 +978,17 @@ class AtendimentoController
             return;
         }
 
-        $resultado = $this->talentRn->processarCheckin($atendimento, $empresa, $notas);
+        $resultado = $this->talentRn->processarCheckin(
+            $atendimento,
+            $empresa,
+            $notas,
+            fn (array $linhaTravada): ?array => $this->recusaPreRequisitosCheckin($linhaTravada)
+        );
 
         switch ($resultado['status']) {
+            case 'PRE_REQUISITO_INVALIDO':
+                $this->emitirRecusaCheckin($resultado['recusa']);
+                return;
             case 'ENVIADO':
             case 'JA_ENVIADO':
                 if ($atendimento['tipo'] === 'expedicao') {

@@ -20,7 +20,7 @@ class TalentRn
         private ?\Closure $consultaPesagem = null
     ) {}
 
-    public function processarCheckin(array $atendimento, array $empresa, array $notas): array
+    public function processarCheckin(array $atendimento, array $empresa, array $notas, ?callable $revalidar = null): array
     {
         $idAtendimento = (int) $atendimento['id_atendimento'];
 
@@ -40,12 +40,22 @@ class TalentRn
         }
 
         $tentativaId = bin2hex(random_bytes(16));
-        if (!$this->atendimentoDao->iniciarEnvioTalent($idAtendimento, $tentativaId)) {
+        $linhaMarcada = null;
+        if ($revalidar !== null) {
+            $iniciou = $this->atendimentoDao->iniciarEnvioTalentRevalidando($idAtendimento, $tentativaId, $revalidar);
+            if ($iniciou['resultado'] === 'RECUSADO') {
+                return ['status' => 'PRE_REQUISITO_INVALIDO', 'senha' => null, 'protocolo' => null, 'erro_categoria' => null, 'recusa' => $iniciou['recusa']];
+            }
+            if ($iniciou['resultado'] !== 'MARCADO') {
+                return ['status' => 'EM_ANDAMENTO', 'senha' => null, 'protocolo' => null, 'erro_categoria' => null];
+            }
+            $linhaMarcada = $iniciou['atendimento'];
+        } elseif (!$this->atendimentoDao->iniciarEnvioTalent($idAtendimento, $tentativaId)) {
             return ['status' => 'EM_ANDAMENTO', 'senha' => null, 'protocolo' => null, 'erro_categoria' => null];
         }
 
         try {
-            $atual = $this->atendimentoDao->buscarPorId($idAtendimento) ?? $atual;
+            $atual = $linhaMarcada ?? $this->atendimentoDao->buscarPorId($idAtendimento) ?? $atual;
             $payload = $this->montarPayload($atual, $notas, $empresa);
         } catch (\Throwable $e) {
             $this->atendimentoDao->gravarResultadoEnvioTalent($idAtendimento, $tentativaId, 'ERRO_REPROCESSAVEL', null, null);

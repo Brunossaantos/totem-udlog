@@ -143,7 +143,7 @@ switch ($cenario) {
             {
             }
 
-            public function processarCheckin(array $atendimento, array $empresa, array $notas): array
+            public function processarCheckin(array $atendimento, array $empresa, array $notas, ?callable $revalidar = null): array
             {
                 return $this->retorno;
             }
