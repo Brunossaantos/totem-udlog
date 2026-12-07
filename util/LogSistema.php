@@ -237,6 +237,11 @@ final class LogSistema
         return $partes === [] ? null : implode(';', $partes);
     }
 
+    private static function detalheParaDedup(?string $detalhe): string
+    {
+        return preg_replace('/(?:\A|;)tentativa=\d+(?=;|\z)/D', '', (string) $detalhe) ?? (string) $detalhe;
+    }
+
     private static function rejeitar(string $motivo, ?string $alvo): void
     {
         $dominio = ['motivo' => $motivo];
@@ -259,7 +264,7 @@ final class LogSistema
             $segundos = LogCatalogo::JANELA_PADRAO;
         }
         $balde = intdiv(time(), $segundos) * $segundos;
-        $chaveLocal = implode('|', [$categoria, (string) $norm['tipo'], (string) $norm['id_totem'], (string) $norm['id_atendimento'], (string) $norm['detalhe'], $balde]);
+        $chaveLocal = implode('|', [$categoria, (string) $norm['tipo'], (string) $norm['id_totem'], (string) $norm['id_atendimento'], self::detalheParaDedup($norm['detalhe']), $balde]);
 
         if (isset(self::$fila[$chaveLocal])) {
             if (self::$fila[$chaveLocal]['ocorrencias'] < self::OCORRENCIAS_MAXIMAS_POR_ENTRADA) {
@@ -352,7 +357,7 @@ final class LogSistema
             $origem = $tipo === 'expedicao' ? 'EXPEDICAO' : ($tipo === 'recebimento' ? 'RECEBIMENTO' : 'API');
         }
 
-        $chave = sha1(implode('|', [$origem, $item['categoria'], (string) $item['id_totem'], (string) $item['id_atendimento'], (string) $item['detalhe']]));
+        $chave = sha1(implode('|', [$origem, $item['categoria'], (string) $item['id_totem'], (string) $item['id_atendimento'], self::detalheParaDedup($item['detalhe'])]));
         $ocorrencias = (int) $item['ocorrencias'];
 
         if ($dao->incrementarSeExistir($chave, $item['janela'], $ocorrencias)) {

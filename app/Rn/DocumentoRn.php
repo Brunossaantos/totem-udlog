@@ -6,6 +6,7 @@ use App\Dao\AtendimentoDao;
 use App\Dao\VioCacheDao;
 use Util\CpfValidador;
 use Util\LicenciamentoCrlv;
+use Util\LogMotivo;
 use Util\LogSistema;
 use Util\Placa;
 use Util\Relogio;
@@ -52,6 +53,8 @@ class DocumentoRn
     {
         $nome = trim($nome);
         if (mb_strlen($nome) > 60) {
+            LogMotivo::documentoReprovado($atendimento, 'cnh', 'manual', 'campos_cnh_invalidos');
+
             return [
                 'ok' => false, 'pode_avancar' => false, 'motivo' => 'Nome do motorista deve ter no maximo 60 caracteres',
                 'origem' => $atendimento['cnh_origem_validacao'] ?? 'NAO_VALIDADO', 'status_revisao' => $atendimento['cnh_status_revisao'] ?? 'OK',
@@ -63,6 +66,9 @@ class DocumentoRn
 
         $avaliacao = $this->avaliarCnh($atendimento, $nome, (string) $cpf, (string) $dataValidade, 'MANUAL');
         $avaliacao['aviso_trial'] = false;
+        if (empty($avaliacao['pode_avancar']) && empty($avaliacao['conflito_estado'])) {
+            LogMotivo::documentoReprovado($atendimento, 'cnh', 'manual', $avaliacao['motivo_codigo'] ?? null);
+        }
         unset($avaliacao['motivo_codigo']);
 
         return $avaliacao;
@@ -79,6 +85,7 @@ class DocumentoRn
             $exercicioValidado = $this->validarExercicioCompleto($exercicioBruto, 'crlv_manual', 'exercicio');
         } catch (DocumentoVioTipoInvalidoException $e) {
             $this->logErroTipoVio($atendimento, 'crlv', $e);
+            LogMotivo::documentoReprovado($atendimento, $prefixo, 'manual', 'exercicio_invalido');
 
             return [
                 'ok' => false,
@@ -97,10 +104,13 @@ class DocumentoRn
 
         $avaliacao = $this->avaliarCrlv($atendimento, $placa, $exercicio, $uf, $rntc, $tipo, 'MANUAL', true, $documento);
         $avaliacao['aviso_trial'] = false;
+        if (empty($avaliacao['pode_avancar']) && empty($avaliacao['conflito_estado'])) {
+            LogMotivo::documentoReprovado($atendimento, $prefixo, 'manual', $avaliacao['motivo_codigo'] ?? null, self::dadosExercicioParaLog($avaliacao));
+        }
         if (in_array($avaliacao['motivo_codigo'] ?? null, ['crlv_vencido', 'crlv_exercicio_futuro', 'placa_reboque_igual_cavalo'], true)) {
             $avaliacao['motivo_usuario'] = $avaliacao['motivo_codigo'];
         }
-        unset($avaliacao['motivo_codigo']);
+        unset($avaliacao['motivo_codigo'], $avaliacao['final_digito_log']);
 
         return $avaliacao;
     }
@@ -199,6 +209,9 @@ class DocumentoRn
                 $textoMotivo = 'CRLV vencido: exercicio ' . $exercicio . ' fora do prazo de licenciamento (exercicio atual ' . $this->exercicioAtual() . ')';
             }
             $reprovacao = ['ok' => false, 'pode_avancar' => false, 'motivo_codigo' => $motivoExercicio, 'motivo' => $textoMotivo, 'exercicio_informado' => $exercicio, 'exercicio_atual' => $this->exercicioAtual(), 'origem' => $origemAtual, 'status_revisao' => $statusRevisaoAtual];
+            if ($final !== null) {
+                $reprovacao['final_digito_log'] = (int) $final;
+            }
             if ($motivoExercicio === 'crlv_vencido' && $prazo !== null && $exercicio === $this->exercicioAtual() - 1) {
                 $reprovacao['prazo_licenciamento'] = $prazo;
                 $reprovacao['final_placa'] = $final;
@@ -219,6 +232,21 @@ class DocumentoRn
         }
 
         return ['ok' => true, 'pode_avancar' => true, 'motivo' => 'CRLV aprovado', 'origem' => $origem, 'status_revisao' => $statusRevisao];
+    }
+
+    public static function dadosExercicioParaLog(array $avaliacao): array
+    {
+        $dados = [];
+        foreach (['exercicio_informado', 'exercicio_atual'] as $chave) {
+            if (isset($avaliacao[$chave]) && is_int($avaliacao[$chave])) {
+                $dados[$chave] = $avaliacao[$chave];
+            }
+        }
+        if (isset($avaliacao['final_digito_log']) && is_int($avaliacao['final_digito_log'])) {
+            $dados['final_digito'] = $avaliacao['final_digito_log'];
+        }
+
+        return $dados;
     }
 
     public function cnhAprovada(array $atendimento): bool

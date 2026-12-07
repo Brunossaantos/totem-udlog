@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use PDO;
+use Util\LogMotivo;
 use Util\LogSistema;
 use Util\UploadHelper;
 use Util\Resposta;
@@ -129,6 +130,8 @@ class DocumentoController
             Resposta::sucesso($this->respostaStatusAtual($atual, $tipo));
             return;
         }
+
+        LogMotivo::documentoReescaneado($atendimento, $tipo, $anoVencidoParaReabrir !== null ? 'confirmacao' : 'qr');
 
         $chaveLock = "vio_api_br_validar_{$idAtendimento}_{$tipo}";
         $lockAdquirido = false;
@@ -269,10 +272,14 @@ class DocumentoController
         if ($resultado['estado_leitura'] === 'failed') {
             $this->logVioReprovado($idAtendimento, $tipo, $resultado, 'leitura_failed');
             $gravou = $this->atendimentoDao->gravarResultadoFinalVioApiBr($idAtendimento, $tipo, $tentativaId, 'CONCLUIDO');
+            if ($gravou) {
+                LogMotivo::documentoReprovado($atendimento, $tipo, 'qr', 'leitura_failed');
+            }
             return $gravou ? 'leitura_failed' : null;
         }
 
         $motivoReprovacao = null;
+        $dadosExercicio = [];
         if ($this->documentoRn !== null) {
             try {
                 $avaliacao = $tipo === 'cnh'
@@ -280,6 +287,7 @@ class DocumentoController
                     : $this->documentoRn->avaliarResultadoVioApiBrCrlv($atendimento, $resultado, $tipo);
                 if (($avaliacao['pode_avancar'] ?? null) !== true) {
                     $motivoReprovacao = $avaliacao['motivo_codigo'] ?? 'motivo_indisponivel';
+                    $dadosExercicio = DocumentoRn::dadosExercicioParaLog($avaliacao);
                     $this->logVioReprovado($idAtendimento, $tipo, $resultado, $motivoReprovacao);
                 }
             } catch (\Throwable $e) {
@@ -290,6 +298,9 @@ class DocumentoController
         }
 
         $gravou = $this->atendimentoDao->gravarResultadoFinalVioApiBr($idAtendimento, $tipo, $tentativaId, 'CONCLUIDO');
+        if ($gravou && $motivoReprovacao !== null) {
+            LogMotivo::documentoReprovado($atendimento, $tipo, 'qr', $motivoReprovacao, $dadosExercicio);
+        }
 
         return $gravou ? $motivoReprovacao : null;
     }

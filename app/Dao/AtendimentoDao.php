@@ -89,7 +89,8 @@ class AtendimentoDao
     public function buscarParaAbandonoParaUpdate(int $id): ?array
     {
         $stmt = $this->pdo->prepare("
-            SELECT a.id_atendimento, a.status, a.talent_checkin_status, a.pasta_documentos,
+            SELECT a.id_atendimento, a.id_totem, a.tipo, a.etapa_atual, a.status, a.talent_checkin_status, a.pasta_documentos,
+                   a.cnh_origem_validacao, a.crlv_origem_validacao, a.crlv_reboque_origem_validacao,
                    " . self::SQL_INATIVIDADE_SEGUNDOS . " AS inatividade_segundos
             FROM tb_atendimento a
             WHERE a.id_atendimento = :id

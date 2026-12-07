@@ -30,6 +30,30 @@ final class LogCatalogo
         'erro_http', 'resposta_ilegivel', 'erro_montagem_payload',
     ];
 
+    public const MOTIVOS_DOCUMENTO = [
+        'crlv_vencido', 'crlv_exercicio_futuro', 'placa_reboque_igual_cavalo', 'placa_divergente',
+        'cnh_vencida', 'leitura_failed', 'vio_result_ausente', 'qr_type_inesperado',
+        'paginas_divergentes', 'excecao_avaliacao', 'placeholder', 'placa_invalida',
+        'uf_invalida', 'exercicio_invalido', 'tipo_invalido_campo', 'campos_cnh_invalidos',
+        'persistencia_nao_vigente', 'motivo_indisponivel',
+    ];
+
+    public const DOCUMENTOS = ['cnh', 'crlv', 'crlv_reboque'];
+
+    public const FLUXOS_DOCUMENTO = ['qr', 'manual', 'confirmacao'];
+
+    public const ETAPAS = [
+        'placa', 'dados_encontrados', 'cliente', 'digitalizacao_notas', 'balcao_portaria',
+        'exp_cnh', 'exp_crlv', 'exp_crlv_reboque', 'exp_aguarde_documentos', 'exp_confirmacao',
+        'rec_cnh', 'rec_crlv', 'rec_crlv_reboque', 'rec_aguarde_documentos', 'rec_confirmacao',
+        'outra',
+    ];
+
+    public const ENCERRADO_POR = [
+        'motorista', 'inatividade', 'guiche_crlv', 'abandono_24h',
+        'talent_sem_registro', 'excesso_notas', 'nao_informado',
+    ];
+
     public const JOBS = [
         'abandonar_atendimentos', 'limpar_notas_quarentena', 'limpar_anexos_oc',
         'limpar_rate_limit_ocr', 'limpar_logs_gestao',
@@ -38,7 +62,17 @@ final class LogCatalogo
     public const DOMINIO = [
         'motivo' => ['enum', self::MOTIVOS],
         'categoria_erro' => ['enum', self::CATEGORIAS_ERRO_TALENT],
-        'documento' => ['enum', ['cnh', 'crlv']],
+        'documento' => ['enum', self::DOCUMENTOS],
+        'fluxo' => ['enum', self::FLUXOS_DOCUMENTO],
+        'tentativa' => ['int', 1, 999],
+        'motivo_codigo' => ['enum', self::MOTIVOS_DOCUMENTO],
+        'exercicio_informado' => ['int', 0, 32767],
+        'exercicio_atual' => ['int', 0, 9999],
+        'final_digito' => ['int', 0, 9],
+        'etapa' => ['enum', self::ETAPAS],
+        'encerrado_por' => ['enum', self::ENCERRADO_POR],
+        'ultimo_documento' => ['enum', self::DOCUMENTOS],
+        'ultimo_motivo' => ['enum', self::MOTIVOS_DOCUMENTO],
         'job' => ['enum', self::JOBS],
         'logs_apagados' => ['int', 0, 999999999],
         'auditoria_apagados' => ['int', 0, 999999999],
@@ -47,7 +81,7 @@ final class LogCatalogo
         'falhas' => ['int', 0, 99999],
     ];
 
-    public const ORDEM_DOMINIO = ['alvo', 'job', 'motivo', 'categoria_erro', 'documento', 'logs_apagados', 'auditoria_apagados', 'lotes', 'itens', 'falhas'];
+    public const ORDEM_DOMINIO = ['alvo', 'job', 'motivo', 'categoria_erro', 'documento', 'fluxo', 'tentativa', 'motivo_codigo', 'exercicio_informado', 'exercicio_atual', 'final_digito', 'etapa', 'encerrado_por', 'ultimo_documento', 'ultimo_motivo', 'logs_apagados', 'auditoria_apagados', 'lotes', 'itens', 'falhas'];
 
     public const CATEGORIAS = [
         'totem_nao_autorizado' => [
@@ -149,6 +183,21 @@ final class LogCatalogo
             'origem' => 'GESTAO', 'nivel' => 'ERRO',
             'mensagem' => 'Falha ao gravar a trilha de auditoria.',
             'janela' => 300, 'contexto' => ['excecao'],
+        ],
+        'documento_reprovado' => [
+            'origem' => 'por_tipo', 'nivel' => 'AVISO',
+            'mensagem' => 'Documento reprovado na validação.',
+            'janela' => 300, 'contexto' => ['id_atendimento', 'id_totem', 'tipo', 'documento', 'fluxo', 'tentativa', 'motivo_codigo', 'exercicio_informado', 'exercicio_atual', 'final_digito'],
+        ],
+        'documento_reescaneado' => [
+            'origem' => 'por_tipo', 'nivel' => 'INFO',
+            'mensagem' => 'Novo envio do documento após reprovação.',
+            'janela' => 300, 'contexto' => ['id_atendimento', 'id_totem', 'tipo', 'documento', 'fluxo', 'tentativa'],
+        ],
+        'atendimento_cancelado' => [
+            'origem' => 'por_tipo', 'nivel' => 'INFO',
+            'mensagem' => 'Atendimento encerrado antes da conclusão.',
+            'janela' => 300, 'contexto' => ['id_atendimento', 'id_totem', 'tipo', 'etapa', 'encerrado_por', 'ultimo_documento', 'ultimo_motivo'],
         ],
         'log_parametro_invalido' => [
             'origem' => 'API', 'nivel' => 'AVISO',

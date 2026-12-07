@@ -453,7 +453,7 @@ function mostrarInatividade() {
     idleTimerAbandono = setTimeout(() => {
         idleTimerAbandono = null;
         fecharAvisoInatividade();
-        cancelarESair();
+        cancelarESair('inatividade');
     }, IDLE_ABANDONO_MS);
 }
 
@@ -501,9 +501,10 @@ function confirmarCancelar() {
     `);
 }
 
-async function cancelarESair() {
+async function cancelarESair(origem) {
     if (state.idAtendimento && !(typeof imprGuicheAtivo === 'function' && imprGuicheAtivo())) {
-        try { await api('atendimento.php', 'cancelar', { id_atendimento: state.idAtendimento }); } catch (e) { }
+        const origemCancelamento = (origem === 'inatividade' || origem === 'guiche_crlv') ? origem : 'motorista';
+        try { await api('atendimento.php', 'cancelar', { id_atendimento: state.idAtendimento, origem: origemCancelamento }); } catch (e) { }
     }
     novoAtendimento();
 }
@@ -2608,7 +2609,7 @@ function corrigirDataCrlv() {
 function encerrarPorCrlvVencido() {
     crlvVencidoAcao = null;
     fecharModal();
-    cancelarESair();
+    cancelarESair('guiche_crlv');
 }
 function alertarCrlvVencidoManual(doc, resultado, prefixo) {
     const statusEl = document.getElementById(prefixo + 'ManualStatus');

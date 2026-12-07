@@ -4,6 +4,7 @@ namespace App\Rn;
 
 use App\Dao\AtendimentoDao;
 use App\Dao\AtendimentoNotaDao;
+use Util\LogMotivo;
 use Util\LogSistema;
 use Util\NotaArquivoStorage;
 
@@ -87,6 +88,7 @@ class AbandonoAtendimentoRn
 
             $this->atendimentoDao->confirmarTransacao();
             $confirmou = true;
+            LogMotivo::atendimentoEncerrado($atual, 'abandono_24h');
 
             $resultado['abandonados']++;
             $resultado['fotos_quarentenadas'] += $fotos;

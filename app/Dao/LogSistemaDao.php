@@ -38,6 +38,35 @@ class LogSistemaDao
         return is_string($tipo) ? $tipo : null;
     }
 
+    public function contarReprovacoesDocumento(int $idAtendimento, string $documento): int
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT COALESCE(SUM(contador), 0) FROM tb_log_sistema
+              WHERE id_atendimento = :id AND categoria = 'documento_reprovado'
+                AND (detalhe LIKE :qr OR detalhe LIKE :manual)"
+        );
+        $stmt->bindValue('id', $idAtendimento, PDO::PARAM_INT);
+        $stmt->bindValue('qr', 'documento=' . $documento . ';fluxo=qr;%');
+        $stmt->bindValue('manual', 'documento=' . $documento . ';fluxo=manual;%');
+        $stmt->execute();
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    public function detalheUltimaReprovacaoDocumento(int $idAtendimento): ?string
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT detalhe FROM tb_log_sistema
+              WHERE id_atendimento = :id AND categoria = 'documento_reprovado'
+              ORDER BY ultima_ocorrencia DESC, id_log DESC LIMIT 1"
+        );
+        $stmt->bindValue('id', $idAtendimento, PDO::PARAM_INT);
+        $stmt->execute();
+        $detalhe = $stmt->fetchColumn();
+
+        return is_string($detalhe) ? $detalhe : null;
+    }
+
     public function contarCriadosHoje(): int
     {
         self::$consultasDeTeto++;

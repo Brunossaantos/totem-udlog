@@ -16,7 +16,9 @@ use App\Dao\EmpresaDao;
 use App\Dao\OrdemColetaPendenteBaixaDao;
 use Util\CnpjValidador;
 use Util\LogCatalogo;
+use Util\LogMotivo;
 use Util\LogSistema;
+use Util\Placa;
 use Util\NotaArquivoStorage;
 use Util\Resposta;
 use Util\UploadHelper;
@@ -378,6 +380,7 @@ class AtendimentoController
                 if ($motivoExercicio !== null) {
                     $futuro = $motivoExercicio === 'crlv_exercicio_futuro';
                     $dadosExercicio = ['exercicio_informado' => $anoCrlv, 'exercicio_atual' => $this->documentoRn->exercicioAtual()];
+                    LogMotivo::documentoReprovado($atendimento, 'crlv', 'confirmacao', $motivoExercicio, $dadosExercicio + self::finalDigitoParaLog($atendimento['placa'] ?? null));
                     $anoGravado = (int) ($atendimento['crlv_ano'] ?? 0);
                     if ($anoGravado > 0 && $anoGravado !== $anoCrlv && $this->documentoRn->crlvAprovado($atendimento)
                         && $this->documentoRn->crlvExercicioMotivo($anoGravado, (string) ($atendimento['placa'] ?? '')) === null) {
@@ -401,6 +404,7 @@ class AtendimentoController
                         return;
                     }
                     if (\App\Rn\DocumentoRn::placaReboqueIgualCavalo($atendimento['placa_reboque'] ?? null, $atendimento['placa'] ?? null)) {
+                        LogMotivo::documentoReprovado($atendimento, 'crlv_reboque', 'confirmacao', 'placa_reboque_igual_cavalo');
                         Resposta::erro(\App\Rn\DocumentoRn::MENSAGEM_PLACA_REBOQUE_IGUAL_CAVALO, 422);
                         return;
                     }
@@ -408,6 +412,7 @@ class AtendimentoController
                     $motivoReboque = $this->documentoRn->crlvExercicioMotivo($anoReboque, (string) ($atendimento['placa_reboque'] ?? ''));
                     if ($motivoReboque !== null) {
                         $futuroReboque = $motivoReboque === 'crlv_exercicio_futuro';
+                        LogMotivo::documentoReprovado($atendimento, 'crlv_reboque', 'confirmacao', $motivoReboque, ['exercicio_informado' => $anoReboque, 'exercicio_atual' => $this->documentoRn->exercicioAtual()] + self::finalDigitoParaLog($atendimento['placa_reboque'] ?? null));
                         Resposta::erroComDados(
                             $futuroReboque
                                 ? 'CRLV da carreta: o exercicio ' . $anoReboque . ' nao pode ser maior que o ano atual ' . $this->documentoRn->exercicioAtual()
@@ -518,6 +523,10 @@ class AtendimentoController
         if (!$this->atendimentoRn->bloquear($idAtendimento)) {
             Resposta::erro('Atendimento ja concluido, nao pode mais ser bloqueado', 409);
             return;
+        }
+
+        if (($atendimento['status'] ?? null) === 'em_andamento') {
+            LogMotivo::atendimentoEncerrado($atendimento, 'excesso_notas');
         }
 
         Resposta::sucesso(['ok' => true]);
@@ -1021,6 +1030,7 @@ class AtendimentoController
             case 'SEM_REGISTRO_CANCELADO':
                 error_log('[AtendimentoController] checkin_talent_sem_registro_cancelado id_atendimento=' . $idAtendimento . ' categoria=resposta_ilegivel');
                 self::registrarFalhaCheckinNoLog('talent_indeterminado', $idAtendimento, $idTotem, $atendimento['tipo'], 'resposta_ilegivel');
+                LogMotivo::atendimentoEncerrado($atendimento, 'talent_sem_registro');
                 $this->quarentenarFotosDasNotas($idAtendimento, $atendimento);
                 Resposta::erroComDados(
                     'Nao foi possivel concluir seu check-in. Dirija-se ao guiche da portaria.',
@@ -1089,9 +1099,20 @@ class AtendimentoController
             return;
         }
 
+        if (($atendimento['status'] ?? null) === 'em_andamento') {
+            LogMotivo::atendimentoEncerrado($atendimento, LogMotivo::origemCancelamento($entrada['origem'] ?? null));
+        }
+
         $this->quarentenarFotosDasNotas($idAtendimento, $atendimento);
 
         Resposta::sucesso(['ok' => true]);
+    }
+
+    private static function finalDigitoParaLog(mixed $placa): array
+    {
+        $final = Placa::digitoFinal($placa);
+
+        return $final === null ? [] : ['final_digito' => (int) $final];
     }
 
     private function quarentenarFotosDasNotas(int $idAtendimento, array $atendimento): void
