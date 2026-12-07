@@ -34,7 +34,7 @@ try {
     $erro = static fn (array $r): string => (string) ($r['json']['erro'] ?? '');
     $dados = static fn (array $r): array => is_array($r['json']['dados'] ?? null) ? $r['json']['dados'] : [];
 
-    $reb = ['exige_carreta' => 1, 'veiculo_tipo_talent' => 'CAVALO', 'reboque_tipo_talent' => 'CARRETA'];
+    $reb = ['exige_carreta' => 1, 'veiculo_tipo_talent' => 'Cavalo Mecânico', 'reboque_tipo_talent' => 'Sider'];
     $rebComPlaca = $reb + ['placa_reboque' => 'REB1A23'];
     $novo = static fn (string $tipo, string $etapa, string $placa = 'CAV1A23', array $extra = []): array => carAtendimento($amb, $tipo, $etapa, $placa, $reb + $extra);
     $manual = static fn (array $at, array $c = [], array $env = [], ?string $tk = null, string $docTipo = 'crlv_reboque') => carDoc($amb, 'preencher-manual', array_replace([
@@ -310,7 +310,7 @@ try {
         $fx = talentCriarAtendimentoPronto($pdo, $dao, $idTotem, 'expedicao', 'FIN1A23', $cnpjCli, 'SP', true, '12345678', 'CAMINHAO', 'OC-FIN-1');
         $pdo->prepare('UPDATE tb_atendimento SET exige_carreta = 1, placa_reboque = :p, crlv_reboque_uf = :u, crlv_reboque_rntc = :r, crlv_reboque_ano = :a WHERE id_atendimento = :i')
             ->execute(['p' => 'REB1A23', 'u' => 'MG', 'r' => '87654321', 'a' => $ano, 'i' => $fx['id_atendimento']]);
-        $pdo->prepare("UPDATE tb_atendimento SET veiculo_tipo_talent = 'CAVALO', reboque_tipo_talent = 'CARRETA' WHERE id_atendimento = :i")->execute(['i' => $fx['id_atendimento']]);
+        $pdo->prepare("UPDATE tb_atendimento SET veiculo_tipo_talent = 'Cavalo Mecânico', reboque_tipo_talent = 'Sider' WHERE id_atendimento = :i")->execute(['i' => $fx['id_atendimento']]);
         $envFin = ['TALENT_CHECKIN_ATIVO' => 'true'];
         $r = carAt($amb, 'finalizar', ['id_atendimento' => $fx['id_atendimento']], $envFin);
         carAfirmar('finalizar com carreta e reboque NAO aprovado -> 400 documentos pendentes e ZERO chamada ao Talent', $r['status'] === 400 && str_contains($erro($r), 'Documentos obrigatorios') && count(carTalentCapturas($mock)) === 0);
@@ -322,11 +322,11 @@ try {
         $r = carAt($amb, 'finalizar', ['id_atendimento' => $fx['id_atendimento']], $envFin);
         $cap = carTalentCapturas($mock);
         carAfirmar('finalizar com reboque aprovado -> 200 (senha do mock) e 1 requisicao ao Talent local', $r['status'] === 200 && ($r['json']['dados']['senha'] ?? null) === 'SENHA-QA-1' && count($cap) === 1);
-        carAfirmar('corpo ao Talent traz reboque {placa,uf,rntc,tipo=CARRETA,anoLicenciamento inteiro}', ($cap[0]['reboque'] ?? null) === ['placa' => 'REB1A23', 'uf' => 'MG', 'rntc' => '87654321', 'tipo' => 'CARRETA', 'anoLicenciamento' => $ano]);
+        carAfirmar('corpo ao Talent traz reboque {placa,uf,rntc,tipo=Sider,anoLicenciamento inteiro}', ($cap[0]['reboque'] ?? null) === ['placa' => 'REB1A23', 'uf' => 'MG', 'rntc' => '87654321', 'tipo' => 'Sider', 'anoLicenciamento' => $ano]);
         carAfirmar('corpo ao Talent traz exigePesagem=false (tb_cliente.exige_pesagem=0 via rota real) e temPernoite=false', ($cap[0]['exigePesagem'] ?? null) === false && ($cap[0]['temPernoite'] ?? null) === false);
 
         $fy = talentCriarAtendimentoPronto($pdo, $dao, $idTotem, 'expedicao', 'FIN2B34', '45723174000110', 'SP', true, '12345678', 'CAMINHAO', 'OC-FIN-2');
-        $pdo->prepare("UPDATE tb_atendimento SET veiculo_tipo_talent = 'TRUCK' WHERE id_atendimento = :i")->execute(['i' => $fy['id_atendimento']]);
+        $pdo->prepare("UPDATE tb_atendimento SET veiculo_tipo_talent = 'Truck' WHERE id_atendimento = :i")->execute(['i' => $fy['id_atendimento']]);
         $r = carAt($amb, 'finalizar', ['id_atendimento' => $fy['id_atendimento']], $envFin);
         $cap = carTalentCapturas($mock);
         carAfirmar('(g) sem carreta (exige_carreta=0): 200, corpo SEM reboque; cliente inexistente -> exigePesagem=true (fallback)', $r['status'] === 200 && count($cap) === 2 && !array_key_exists('reboque', $cap[1]) && ($cap[1]['exigePesagem'] ?? null) === true);
@@ -337,13 +337,13 @@ try {
         carAfirmar('(g) flag false com exige_carreta=1 no banco: finalizar segue o fluxo antigo (sem reboque no corpo)', $r['status'] === 200 && count($cap) === 3 && !array_key_exists('reboque', $cap[2]));
 
         $fq = talentCriarAtendimentoPronto($pdo, $dao, $idTotem, 'expedicao', 'FIN4D56', $cnpjCli, 'SP', true, '12345678', 'CAMINHAO', 'OC-FIN-4');
-        $pdo->prepare("UPDATE tb_atendimento SET exige_carreta = 1, placa_reboque = NULL, veiculo_tipo_talent = 'CAVALO', reboque_tipo_talent = 'CARRETA', etapa_atual = 'exp_aguarde_documentos' WHERE id_atendimento = :i")->execute(['i' => $fq['id_atendimento']]);
+        $pdo->prepare("UPDATE tb_atendimento SET exige_carreta = 1, placa_reboque = NULL, veiculo_tipo_talent = 'Cavalo Mecânico', reboque_tipo_talent = 'Sider', etapa_atual = 'exp_aguarde_documentos' WHERE id_atendimento = :i")->execute(['i' => $fq['id_atendimento']]);
         $rq = carDoc($amb, 'preencher-manual', ['id_atendimento' => $fq['id_atendimento'], 'tipo' => 'crlv_reboque', 'placa' => 'cdr-2e34', 'exercicio' => $ano, 'uf' => 'GO', 'rntc' => '55512345', 'tipo_veiculo' => 'SEMIRREBOQUE']);
         $pdo->prepare("UPDATE tb_atendimento SET etapa_atual = 'exp_confirmacao' WHERE id_atendimento = :i")->execute(['i' => $fq['id_atendimento']]);
         carAfirmar('e2e CRLV da carreta: placa preenchida SO pelo CRLV manual (cdr-2e34 -> CDR2E34 em placa_reboque)', ($dados($rq)['pode_avancar'] ?? null) === true && carRow($amb, $fq['id_atendimento'])['placa_reboque'] === 'CDR2E34');
         $r = carAt($amb, 'finalizar', ['id_atendimento' => $fq['id_atendimento']], $envFin);
         $cap = carTalentCapturas($mock);
-        carAfirmar('e2e CRLV da carreta: finalizar 200 e reboque.placa no corpo ao Talent = placa do CRLV da carreta (CDR2E34), uf GO', $r['status'] === 200 && count($cap) === 4 && ($cap[3]['reboque']['placa'] ?? null) === 'CDR2E34' && ($cap[3]['reboque']['uf'] ?? null) === 'GO' && ($cap[3]['reboque']['rntc'] ?? null) === '55512345' && ($cap[3]['reboque']['tipo'] ?? null) === 'CARRETA');
+        carAfirmar('e2e CRLV da carreta: finalizar 200 e reboque.placa no corpo ao Talent = placa do CRLV da carreta (CDR2E34), uf GO', $r['status'] === 200 && count($cap) === 4 && ($cap[3]['reboque']['placa'] ?? null) === 'CDR2E34' && ($cap[3]['reboque']['uf'] ?? null) === 'GO' && ($cap[3]['reboque']['rntc'] ?? null) === '55512345' && ($cap[3]['reboque']['tipo'] ?? null) === 'Sider');
         carAfirmar('e2e CRLV da carreta: placa do veiculo no corpo continua a do cavalo (FIN4D56)', ($cap[3]['veiculo']['placa'] ?? null) === 'FIN4D56');
     }
 
@@ -395,7 +395,7 @@ try {
     carAfirmar('manual sobre origem MANUAL continua permitido (repreenchimento)', $r['status'] === 200 && ($dados($r)['pode_avancar'] ?? null) === true && carRow($amb, $aV['id'])['placa_reboque'] === 'ZZZ9Z99');
     $aVc = carAtendimento($amb, 'expedicao', 'exp_crlv', 'CAV2B11', $reb + ['crlv_origem_validacao' => 'VIO_API_BR', 'crlv_ano' => $ano, 'crlv_uf' => 'SP', 'crlv_rntc' => '12345678', 'crlv_tipo_veiculo' => 'CAMINHAO']);
     $antesVc = carRow($amb, $aVc['id']);
-    $r = carDoc($amb, 'preencher-manual', ['id_atendimento' => $aVc['id'], 'tipo' => 'crlv', 'placa' => 'CAV2B11', 'exercicio' => $ano, 'uf' => 'RJ', 'rntc' => '99999999', 'tipo_veiculo' => 'TRUCK']);
+    $r = carDoc($amb, 'preencher-manual', ['id_atendimento' => $aVc['id'], 'tipo' => 'crlv', 'placa' => 'CAV2B11', 'exercicio' => $ano, 'uf' => 'RJ', 'rntc' => '99999999', 'tipo_veiculo' => 'Truck']);
     carAfirmar('manual crlv (cavalo) sobre origem VIO aprovada -> 409 e nada alterado', $r['status'] === 409 && carRow($amb, $aVc['id']) === $antesVc);
     $aVn = carAtendimento($amb, 'expedicao', 'exp_crlv_reboque', 'CAV2C12', $reb + ['crlv_reboque_origem_validacao' => 'VIO_API_BR']);
     $r = $manual($aVn, ['placa' => 'ZZZ9Z99']);
@@ -409,7 +409,7 @@ try {
         $_ENV['STORAGE_PATH'] = $amb['storage'];
         $cnpjCli = '11222333000181';
         $fw = talentCriarAtendimentoPronto($pdo, $dao, $amb['totem'], 'expedicao', 'DUP1A23', $cnpjCli, 'SP', true, '12345678', 'CAMINHAO', 'OC-DUP-1');
-        $pdo->prepare("UPDATE tb_atendimento SET exige_carreta = 1, placa_reboque = 'DUP1A23', crlv_reboque_uf = 'MG', crlv_reboque_ano = :a, crlv_reboque_origem_validacao = 'MANUAL', veiculo_tipo_talent = 'CAVALO', reboque_tipo_talent = 'CARRETA' WHERE id_atendimento = :i")->execute(['a' => $ano, 'i' => $fw['id_atendimento']]);
+        $pdo->prepare("UPDATE tb_atendimento SET exige_carreta = 1, placa_reboque = 'DUP1A23', crlv_reboque_uf = 'MG', crlv_reboque_ano = :a, crlv_reboque_origem_validacao = 'MANUAL', veiculo_tipo_talent = 'Cavalo Mecânico', reboque_tipo_talent = 'Sider' WHERE id_atendimento = :i")->execute(['a' => $ano, 'i' => $fw['id_atendimento']]);
         $envFin = ['TALENT_CHECKIN_ATIVO' => 'true'];
         $r = carAt($amb, 'finalizar', ['id_atendimento' => $fw['id_atendimento']], $envFin);
         carAfirmar('finalizar com placa_reboque == placa do cavalo -> 422 com a mensagem fixa e ZERO chamada ao Talent', $r['status'] === 422 && $erro($r) === $msgIgual && count(carTalentCapturas($mock2)) === 0);

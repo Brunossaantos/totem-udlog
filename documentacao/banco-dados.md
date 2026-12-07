@@ -27,7 +27,7 @@ Quando o código e registros anteriores divergem, o código vence (ver "Divergê
 
 ### Propriedades do script
 
-- Só `CREATE TABLE` simples e um `ALTER TABLE tb_totem ADD CONSTRAINT fk_totem_criado_por`. Não tem `CREATE DATABASE`, `USE`, `DROP`, `IF NOT EXISTS`, `SET NAMES`, `SET FOREIGN_KEY_CHECKS`, triggers, views, procedures nem nenhum `INSERT` (sem seed). **[C]**
+- Só `CREATE TABLE` simples e um `ALTER TABLE tb_totem ADD CONSTRAINT fk_totem_criado_por`. Não tem `CREATE DATABASE`, `USE`, `DROP`, `IF NOT EXISTS`, `SET NAMES`, `SET FOREIGN_KEY_CHECKS`, triggers, views nem procedures. O único `INSERT` é o seed do catálogo de `tb_tipo_veiculos` (28 linhas, logo após o `CREATE TABLE`). **[C]**
 - **Não é idempotente.** Rodar duas vezes falha na primeira tabela já existente. O banco precisa existir, estar vazio e estar selecionado antes. **[C]**
 - Todas as tabelas: `ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`, sem `COLLATE` explícito (herdam a collation do banco/servidor). Exceção: `tb_gestao_sessao.id_sessao/csrf_token/ua_hash`, `tb_gestao_login_tentativa.ip_hash` e `tb_log_sistema.dedup_chave` usam `ascii_bin`. **[C]**
 - Versão mínima implícita: tipo `JSON` (MySQL >= 5.7.8 / MariaDB >= 10.2.7) e `DATETIME ... ON UPDATE CURRENT_TIMESTAMP` (>= 5.6.5). **[C]**
@@ -58,7 +58,7 @@ A ordem do próprio arquivo já respeita as FKs:
 
 ### Primeiro administrador e dados iniciais
 
-- Não existe seed no repositório. `tb_empresa`, `tb_cliente` e `tb_totem` são cadastradas pelas telas da Gestão (somente `admin`), o que exige antes um administrador. **[C]**
+- O único seed do repositório é o catálogo de `tb_tipo_veiculos` (28 linhas). `tb_empresa`, `tb_cliente` e `tb_totem` são cadastradas pelas telas da Gestão (somente `admin`), o que exige antes um administrador. **[C]**
 - **Primeiro admin:** `php tools/criar-admin.php [--login=primeiro.segundo] [--nome="Nome"] [--forcar]`. **[C]**
   - Só roda em CLI e exige terminal interativo; a senha é pedida sem eco e nunca por argumento, pipe ou `.env`; mínimo de 12 caracteres.
   - Usa o `.env` da máquina onde roda (exige `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASS`). **Nunca rodar apontando para um banco que não seja o pretendido.**

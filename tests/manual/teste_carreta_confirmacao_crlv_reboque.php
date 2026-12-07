@@ -132,13 +132,13 @@ try {
         $dao = new AtendimentoDao($pdo);
         $_ENV['STORAGE_PATH'] = $amb['storage'];
         $dia = ['QA_HOJE' => '2026-12-20', 'TALENT_CHECKIN_ATIVO' => 'true'];
-        $manual = static fn (int $id, int $ano, array $env = [], string $placa = 'SEQ1A29') => carDoc($amb, 'preencher-manual', ['id_atendimento' => $id, 'tipo' => 'crlv_reboque', 'placa' => $placa, 'exercicio' => $ano, 'uf' => 'MG', 'rntc' => '', 'tipo_veiculo' => 'CARRETA'] + [], $env);
+        $manual = static fn (int $id, int $ano, array $env = [], string $placa = 'SEQ1A29') => carDoc($amb, 'preencher-manual', ['id_atendimento' => $id, 'tipo' => 'crlv_reboque', 'placa' => $placa, 'exercicio' => $ano, 'uf' => 'MG', 'rntc' => '', 'tipo_veiculo' => 'Sider'] + [], $env);
         $erro = static fn (array $r): string => (string) ($r['json']['erro'] ?? '');
         foreach (['expedicao' => 'exp', 'recebimento' => 'rec'] as $tipo => $pref) {
             $etapa = $pref . '_confirmacao';
             $f = talentCriarAtendimentoPronto($pdo, $dao, $amb['totem'], $tipo, 'SEQ1A30', '11222333000181', 'SP', true, '12345678', 'CAMINHAO', $tipo === 'expedicao' ? 'OC-SEQ-1' : null);
             $id = (int) $f['id_atendimento'];
-            $pdo->prepare("UPDATE tb_atendimento SET exige_carreta = 1, placa_reboque = 'SEQ1A29', crlv_reboque_uf = 'MG', crlv_reboque_ano = 2025, crlv_reboque_origem_validacao = 'MANUAL', veiculo_tipo_talent = 'CAVALO', reboque_tipo_talent = 'CARRETA' WHERE id_atendimento = :i")->execute(['i' => $id]);
+            $pdo->prepare("UPDATE tb_atendimento SET exige_carreta = 1, placa_reboque = 'SEQ1A29', crlv_reboque_uf = 'MG', crlv_reboque_ano = 2025, crlv_reboque_origem_validacao = 'MANUAL', veiculo_tipo_talent = 'Cavalo Mecânico', reboque_tipo_talent = 'Sider' WHERE id_atendimento = :i")->execute(['i' => $id]);
             $at = ['id' => $id];
             if ($tipo === 'recebimento') {
                 talentInserirNotaComNumero(new AtendimentoNotaDao($pdo), $id, 1, '12345');

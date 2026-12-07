@@ -59,7 +59,7 @@ try {
     $idTotem = $amb['totem'];
     $fix = talentCriarAtendimentoPronto($pdo, $dao, $idTotem, 'expedicao', 'CAV1A23', $cnpjCli, 'SP', true, '12345678', 'CAMINHAO', 'OC-CAR-1');
     $id = $fix['id_atendimento'];
-    $reb = ['exige_carreta' => 1, 'placa_reboque' => 'REB1A23', 'crlv_reboque_uf' => 'MG', 'crlv_reboque_rntc' => '87654321', 'crlv_reboque_ano' => 2026, 'crlv_reboque_tipo_veiculo' => 'SEMIRREBOQUE', 'reboque_tipo_talent' => 'CARRETA', 'veiculo_tipo_talent' => 'CAVALO'];
+    $reb = ['exige_carreta' => 1, 'placa_reboque' => 'REB1A23', 'crlv_reboque_uf' => 'MG', 'crlv_reboque_rntc' => '87654321', 'crlv_reboque_ano' => 2026, 'crlv_reboque_tipo_veiculo' => 'SEMIRREBOQUE', 'reboque_tipo_talent' => 'Fechada/Baú', 'veiculo_tipo_talent' => 'Cavalo Mecânico'];
     $atualizar = static function (array $campos) use ($pdo, $id): array {
         $sets = [];
         foreach (array_keys($campos) as $c) {
@@ -90,9 +90,9 @@ try {
     carAfirmar('reboque.uf = MG', ($p['reboque']['uf'] ?? null) === 'MG');
     carAfirmar('reboque.rntc = 87654321', ($p['reboque']['rntc'] ?? null) === '87654321');
     carAfirmar('reboque.anoLicenciamento e INTEIRO 2026 (nao string)', ($p['reboque']['anoLicenciamento'] ?? null) === 2026);
-    carAfirmar('reboque.tipo = reboque_tipo_talent escolhido no modal (CARRETA)', ($p['reboque']['tipo'] ?? null) === 'CARRETA');
+    carAfirmar('reboque.tipo = reboque_tipo_talent escolhido no modal (Fechada/Baú)', ($p['reboque']['tipo'] ?? null) === 'Fechada/Baú');
     carAfirmar('reboque so tem as chaves placa/uf/rntc/tipo/anoLicenciamento (nada de campo extra/null)', array_keys($p['reboque']) === ['placa', 'uf', 'rntc', 'tipo', 'anoLicenciamento']);
-    carAfirmar('veiculo.tipo = veiculo_tipo_talent escolhido no modal (CAVALO), nao crlv_tipo_veiculo (CAMINHAO)', $p['veiculo']['tipo'] === 'CAVALO');
+    carAfirmar('veiculo.tipo = veiculo_tipo_talent escolhido no modal (Cavalo Mecânico), nao crlv_tipo_veiculo (CAMINHAO)', $p['veiculo']['tipo'] === 'Cavalo Mecânico');
     carAfirmar('veiculo.anoLicenciamento = crlv_ano do CRLV principal como INTEIRO (2025), nao crlv_reboque_ano', ($p['veiculo']['anoLicenciamento'] ?? null) === 2025);
     carAfirmar('veiculo continua com placa/uf/rntc do cavalo (nao e sobrescrito pelo reboque)', $p['veiculo']['placa'] === 'CAV1A23' && $p['veiculo']['uf'] === 'SP' && $p['veiculo']['rntc'] === '12345678');
     carAfirmar('JSON do payload nao contem null', !str_contains((string) json_encode($p), ':null'));
@@ -249,25 +249,41 @@ try {
     carAfirmar('flag ativa + veiculo_tipo_talent com 31 caracteres: veiculo_invalido (limite 30)', $tentar(fn () => $montar($rn, $atx)) === 'veiculo_invalido');
     $atx = array_replace($at, ['veiculo_tipo_talent' => str_repeat('X', 30)]);
     carAfirmar('flag ativa + veiculo_tipo_talent com 30 caracteres: aceito', ($montar($rn, $atx)['veiculo']['tipo'] ?? null) === str_repeat('X', 30));
-    $atx = array_replace($at, ['veiculo_tipo_talent' => ' CAVALO ']);
-    carAfirmar('veiculo_tipo_talent com espacos nas pontas: enviado aparado', $montar($rn, $atx)['veiculo']['tipo'] === 'CAVALO');
+    $atx = array_replace($at, ['veiculo_tipo_talent' => ' Cavalo Mecânico ']);
+    $atx = array_replace($at, ['veiculo_tipo_talent' => str_repeat('Ú', 31)]);
+    carAfirmar('flag ativa + veiculo_tipo_talent com 31 caracteres acentuados (multibyte): veiculo_invalido (limite em caracteres, nao bytes)', $tentar(fn () => $montar($rn, $atx)) === 'veiculo_invalido');
+    $atx = array_replace($at, ['veiculo_tipo_talent' => str_repeat('Ú', 30)]);
+    carAfirmar('flag ativa + veiculo_tipo_talent com 30 caracteres acentuados (60 bytes): aceito', ($montar($rn, $atx)['veiculo']['tipo'] ?? null) === str_repeat('Ú', 30));
+    foreach (['Moto (coleta)', '3/4', 'Veículo passeio', 'Pick-up', 'Furgão', 'Utilitário'] as $vTexto) {
+        $atx = array_replace($at, ['veiculo_tipo_talent' => $vTexto, 'exige_carreta' => 0, 'reboque_tipo_talent' => null]);
+        carAfirmar("veiculo_tipo_talent '{$vTexto}' (acento/barra/parenteses): enviado sem alteracao", ($montar($rn, $atx)['veiculo']['tipo'] ?? null) === $vTexto);
+    }
+    foreach (['Rodotrem Porta Container 20', 'Rodotrem Porta Container 40', 'Fechada/Baú', 'Rodotrem Graneleiro'] as $rTexto) {
+        $atx = array_replace($at, ['reboque_tipo_talent' => $rTexto]);
+        carAfirmar("reboque_tipo_talent '{$rTexto}': aceito e enviado sem alteracao", ($montar($rn, $atx)['reboque']['tipo'] ?? null) === $rTexto);
+    }
+    carAfirmar('veiculo_tipo_talent com espacos nas pontas: enviado aparado', $montar($rn, $atx)['veiculo']['tipo'] === 'Cavalo Mecânico');
     foreach (['vazio' => '', 'nulo' => null] as $nome => $v) {
         $atx = array_replace($at, ['reboque_tipo_talent' => $v]);
         carAfirmar("flag ativa + exige_carreta=1 + reboque_tipo_talent {$nome}: reboque_invalido", $tentar(fn () => $montar($rn, $atx)) === 'reboque_invalido');
     }
     $atx = array_replace($at, ['reboque_tipo_talent' => str_repeat('R', 31)]);
     carAfirmar('reboque_tipo_talent com 31 caracteres: reboque_invalido (limite 30)', $tentar(fn () => $montar($rn, $atx)) === 'reboque_invalido');
+    $atx = array_replace($at, ['reboque_tipo_talent' => str_repeat('Ú', 31)]);
+    carAfirmar('reboque_tipo_talent com 31 caracteres acentuados: reboque_invalido', $tentar(fn () => $montar($rn, $atx)) === 'reboque_invalido');
+    $atx = array_replace($at, ['reboque_tipo_talent' => str_repeat('Ú', 30)]);
+    carAfirmar('reboque_tipo_talent com 30 caracteres acentuados (60 bytes): aceito', ($montar($rn, $atx)['reboque']['tipo'] ?? null) === str_repeat('Ú', 30));
 
     $atx = array_replace($at, ['crlv_reboque_rntc' => null]);
     $pp = $montar($rn, $atx);
-    carAfirmar('rntc do reboque AUSENTE nao bloqueia: payload montado, reboque sem chave rntc e com tipo/ano', !array_key_exists('rntc', $pp['reboque']) && $pp['reboque']['tipo'] === 'CARRETA' && array_keys($pp['reboque']) === ['placa', 'uf', 'tipo', 'anoLicenciamento']);
+    carAfirmar('rntc do reboque AUSENTE nao bloqueia: payload montado, reboque sem chave rntc e com tipo/ano', !array_key_exists('rntc', $pp['reboque']) && $pp['reboque']['tipo'] === 'Fechada/Baú' && array_keys($pp['reboque']) === ['placa', 'uf', 'tipo', 'anoLicenciamento']);
     $atx = array_replace($at, ['crlv_reboque_rntc' => '']);
     carAfirmar('rntc do reboque vazio: omitido e nao bloqueia', !array_key_exists('rntc', $montar($rn, $atx)['reboque']));
     carAfirmar('rntc do reboque presente: enviado', $montar($rn, $at)['reboque']['rntc'] === '87654321');
 
-    $at0 = $atualizar(['exige_carreta' => 0, 'reboque_tipo_talent' => null, 'veiculo_tipo_talent' => 'TRUCK']);
+    $at0 = $atualizar(['exige_carreta' => 0, 'reboque_tipo_talent' => null, 'veiculo_tipo_talent' => 'Truck']);
     $pp = $montar($rn, $at0);
-    carAfirmar('sem carreta: veiculo.tipo=TRUCK (modal), sem reboque', $pp['veiculo']['tipo'] === 'TRUCK' && !array_key_exists('reboque', $pp));
+    carAfirmar('sem carreta: veiculo.tipo=Truck (modal), sem reboque', $pp['veiculo']['tipo'] === 'Truck' && !array_key_exists('reboque', $pp));
 
     $at = $atualizar($reb);
     foreach (['false', null] as $valor) {
@@ -296,8 +312,8 @@ try {
         carAfirmar('processarCheckin -> ENVIADO e exatamente 1 requisicao ao mock', ($res['status'] ?? null) === 'ENVIADO' && count($cap) === 1);
         $corpo = $cap[0] ?? [];
         carAfirmar('corpo recebido: caminho /Portaria/Checkin', ($corpo['_caminho'] ?? null) === '/Portaria/Checkin');
-        carAfirmar('corpo recebido: reboque {placa,uf,rntc,tipo,anoLicenciamento=2026 (inteiro no JSON)}', ($corpo['reboque'] ?? null) === ['placa' => 'REB1A23', 'uf' => 'MG', 'rntc' => '87654321', 'tipo' => 'CARRETA', 'anoLicenciamento' => 2026]);
-        carAfirmar('corpo recebido: veiculo {placa,uf,rntc,tipo=CAVALO,anoLicenciamento=2025 (inteiro no JSON)}', ($corpo['veiculo'] ?? null) === ['placa' => 'CAV1A23', 'uf' => 'SP', 'rntc' => '12345678', 'tipo' => 'CAVALO', 'anoLicenciamento' => 2025]);
+        carAfirmar('corpo recebido: reboque {placa,uf,rntc,tipo,anoLicenciamento=2026 (inteiro no JSON)}', ($corpo['reboque'] ?? null) === ['placa' => 'REB1A23', 'uf' => 'MG', 'rntc' => '87654321', 'tipo' => 'Fechada/Baú', 'anoLicenciamento' => 2026]);
+        carAfirmar('corpo recebido: veiculo {placa,uf,rntc,tipo=Cavalo Mecânico,anoLicenciamento=2025 (inteiro no JSON)}', ($corpo['veiculo'] ?? null) === ['placa' => 'CAV1A23', 'uf' => 'SP', 'rntc' => '12345678', 'tipo' => 'Cavalo Mecânico', 'anoLicenciamento' => 2025]);
         carAfirmar('corpo recebido: exigePesagem=true (cliente exige=1) e temPernoite=false', ($corpo['exigePesagem'] ?? null) === true && ($corpo['temPernoite'] ?? null) === false);
 
         // segundo atendimento: reboque invalido -> falha fechada, nenhuma requisicao nova

@@ -9,7 +9,9 @@ const RAIZ = path.join(__dirname, '..', '..');
 const A = path.join(RAIZ, 'public', 'totem', 'assets');
 const INDEX = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/assets/app.css"></head><body data-totem-token="TESTE" data-totem-nome="qa"><div id="app"></div><script type="application/json" id="lgpd-termo-dados">{"versao":"t","hash":"t","texto":"t"}</script><script type="application/json" id="assets-versoes">{}</script><script src="/assets/app.js"></script></body></html>`;
 
-const cfg = { ativo: true, veiculo: ['CAVALO', 'TRUCK', 'TOCO'], reboque: ['CARRETA LS', 'BITREM'], falharSalvar: 0 };
+const VEICULOS = ['3/4', 'Bitruck', 'Carreta', 'Cavalo Mecânico', 'Furgão', 'Moto (coleta)', 'Outros', 'Pick-up', 'Toco', 'Truck', 'Utilitário', 'VAN', 'Veículo passeio'];
+const REBOQUES = ['Aberta', 'Bitrem', 'Container 20', 'Container 40', 'Fechada/Baú', 'Grade Baixa', 'Granelera', 'Porta Container', 'Rodotrem Graneleiro', 'Rodotrem Porta Container', 'Rodotrem Porta Container 20', 'Rodotrem Porta Container 40', 'Rodotrem Sider', 'Sider', 'Silo'];
+const cfg = { ativo: true, veiculo: [...VEICULOS], reboque: [...REBOQUES], falharSalvar: 0 };
 const chamadas = [];
 const srv = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
@@ -26,7 +28,7 @@ const srv = http.createServer((req, res) => {
             res.setHeader('Content-Type', 'application/json');
             if (acao === 'tipos-veiculo') {
                 return res.end(JSON.stringify({ sucesso: true, dados: cfg.ativo
-                    ? { ativo: true, tipos: [{ id: 1, nome: 'TRUCK', qtd_placas: 1, veiculo_tipo: 'TRUCK' }], tipos_veiculo_talent: cfg.veiculo, tipos_reboque_talent: cfg.reboque }
+                    ? { ativo: true, tipos: [{ id: 1, nome: 'Truck', qtd_placas: 1, veiculo_tipo: 'Truck' }], tipos_veiculo_talent: cfg.veiculo, tipos_reboque_talent: cfg.reboque }
                     : { ativo: false, tipos: [] } }));
             }
             if (acao === 'salvar-tipo-talent') {
@@ -154,7 +156,7 @@ const continuar = async (pg) => { await pg.evaluate(() => document.getElementByI
             await esp(100);
             ok((await modal(pg)).aberto, `${R} ${via}: toque fora e Escape nao fecham o modal`);
             cfg.falharSalvar = 1;
-            await clicarOpcao(pg, 1);
+            await clicarOpcao(pg, cfg.veiculo.indexOf('Truck'));
             m = await modal(pg);
             ok(m.pressionados === 1, `${R} ${via}: toque marca exatamente uma opcao`);
             await continuar(pg);
@@ -163,7 +165,7 @@ const continuar = async (pg) => { await pg.evaluate(() => document.getElementByI
             await continuar(pg);
             m = await modal(pg);
             const salvos = chamadas.filter((c) => c.acao === 'salvar-tipo-talent');
-            ok(!m.aberto && salvos.length === 2 && JSON.stringify(salvos[1].corpo) === JSON.stringify({ id_atendimento: 7, veiculo_tipo: 'TRUCK' }), `${R} ${via}: sem carreta grava {id_atendimento, veiculo_tipo} sem reboque_tipo (${JSON.stringify(salvos.map((s) => s.corpo))})`);
+            ok(!m.aberto && salvos.length === 2 && JSON.stringify(salvos[1].corpo) === JSON.stringify({ id_atendimento: 7, veiculo_tipo: 'Truck' }), `${R} ${via}: sem carreta grava {id_atendimento, veiculo_tipo} sem reboque_tipo (${JSON.stringify(salvos.map((s) => s.corpo))})`);
             const a = acoes();
             ok(a.lastIndexOf('salvar-tipo-talent') < a.indexOf('avancar-etapa-documentos') && a.includes('avancar-etapa-documentos'), `${R} ${via}: avanca somente depois de salvar (${a})`);
             if (via === 'manual') {
@@ -179,7 +181,7 @@ const continuar = async (pg) => { await pg.evaluate(() => document.getElementByI
             await disparar('crlv');
             m = await modal(pg);
             ok(m.aberto && m.papel === 'veiculo', `${R} ${via} com carreta: modal do veiculo apos o CRLV do veiculo`);
-            await clicarOpcao(pg, 0);
+            await clicarOpcao(pg, cfg.veiculo.indexOf('Cavalo Mecânico'));
             await continuar(pg);
             ok(!(await modal(pg)).aberto && !acoes().includes('salvar-tipo-talent') && acoes().includes('avancar-etapa-documentos'), `${R} ${via} com carreta: veiculo fica retido e segue para o CRLV da carreta sem gravar parcial (${acoes()})`);
             chamadas.length = 0;
@@ -191,10 +193,10 @@ const continuar = async (pg) => { await pg.evaluate(() => document.getElementByI
             await continuar(pg);
             m = await modal(pg);
             ok(m.aberto && /Selecione o tipo da carreta/.test(m.erro) && !acoes().includes('salvar-tipo-talent') && !acoes().includes('avancar-etapa-documentos'), `${R} ${via} com carreta: reboque obrigatorio`);
-            await clicarOpcao(pg, 1);
+            await clicarOpcao(pg, cfg.reboque.indexOf('Fechada/Baú'));
             await continuar(pg);
             const s2 = chamadas.filter((c) => c.acao === 'salvar-tipo-talent');
-            ok(!(await modal(pg)).aberto && s2.length === 1 && JSON.stringify(s2[0].corpo) === JSON.stringify({ id_atendimento: 7, veiculo_tipo: 'CAVALO', reboque_tipo: 'BITREM' }), `${R} ${via} com carreta: uma unica gravacao com veiculo e reboque (${JSON.stringify(s2.map((s) => s.corpo))})`);
+            ok(!(await modal(pg)).aberto && s2.length === 1 && JSON.stringify(s2[0].corpo) === JSON.stringify({ id_atendimento: 7, veiculo_tipo: 'Cavalo Mecânico', reboque_tipo: 'Fechada/Baú' }), `${R} ${via} com carreta: uma unica gravacao com veiculo e reboque (${JSON.stringify(s2.map((s) => s.corpo))})`);
             const a2 = acoes();
             ok(a2.lastIndexOf('salvar-tipo-talent') < a2.indexOf('avancar-etapa-documentos'), `${R} ${via} com carreta: avanca somente apos gravar`);
 
@@ -218,11 +220,11 @@ const continuar = async (pg) => { await pg.evaluate(() => document.getElementByI
         await preparar(pg, fluxo);
         await capturar(pg, fluxo, 'crlv');
         ok(!(await modal(pg)).aberto && !acoes().includes('avancar-etapa-documentos'), `${R}: flag ligada sem opcoes do BD nao avanca (bloqueio, sem modal vazio)`);
-        cfg.veiculo = ['CAVALO', 'TRUCK', 'TOCO']; cfg.reboque = ['CARRETA LS', 'BITREM'];
+        cfg.veiculo = [...VEICULOS]; cfg.reboque = [...REBOQUES];
     }
 
     // Modal com 13 opcoes: Continuar e erro sempre visiveis, check, orientacao, escape
-    const treze = ['CAVALO MECANICO', 'TRUCK', 'TOCO', 'VAN', 'VUC', '3/4', 'BITRUCK', 'CARRETA LS', 'CARRETA SIMPLES', 'BITREM', 'RODOTREM', 'UTILITARIO', 'OUTRO <b>X</b>'];
+    const treze = ['Truck', 'Toco', 'Cavalo Mecânico', 'VAN', 'Utilitário', 'Carreta', '3/4', 'Moto (coleta)', 'Veículo passeio', 'Pick-up', 'Furgão', 'Bitruck', 'Outros <b>X</b>'];
     for (const vp of [{ width: 768, height: 1024 }, { width: 1152, height: 1920 }, { width: 1366, height: 768 }]) {
         await pg.setViewport(vp);
         await esp(100);
@@ -272,6 +274,29 @@ const continuar = async (pg) => { await pg.evaluate(() => document.getElementByI
         ok(r.bg === 'rgb(1, 121, 173)', `${V}: selecionada na cor primaria aprovada (${r.bg})`);
         ok(/Atendimento nao permite alterar o tipo agora\./.test(r.msg) && /procure o atendente na Portaria/.test(r.msg), `${V}: erro mantem msg do backend e orienta Portaria (${r.msg})`);
         ok(r.aberto && r.cont2, `${V}: modal segue aberto e Continuar reabilitado apos falha`);
+        await pg.evaluate(() => { tipoTalentCtx = null; fecharModal(); });
+    }
+    for (const vp of [{ width: 768, height: 1024 }, { width: 1152, height: 1920 }, { width: 1366, height: 768 }]) {
+        await pg.setViewport(vp);
+        await esp(100);
+        const r = await pg.evaluate(async (quinze) => {
+            fecharModal();
+            let salvo = null;
+            abrirModalTipoTalent('reboque', quinze, async (v) => { salvo = v; });
+            const dentro = (el) => { const b = el.getBoundingClientRect(); return b.top >= 0 && b.left >= 0 && b.bottom <= window.innerHeight && b.right <= window.innerWidth; };
+            const ops = [...document.querySelectorAll('.tipo-talent-opcao')];
+            const r = { n: ops.length, textos: ops.map((o) => o.textContent), htmlOk: ops.every((o) => !o.querySelector('*')), contDentro: dentro(document.getElementById('btnTipoTalentContinuar')), erroDentro: dentro(document.getElementById('tipoTalentErro')), caixaDentro: dentro(document.getElementById('modalCaixa')), larguraOk: ops.every((o) => o.scrollWidth <= o.clientWidth + 1) };
+            const i = quinze.indexOf('Rodotrem Porta Container 20');
+            escolherTipoTalent(i);
+            await confirmarTipoTalent();
+            r.salvo = salvo;
+            return r;
+        }, REBOQUES);
+        const V = `${vp.width}x${vp.height}`;
+        ok(r.n === 15 && JSON.stringify(r.textos) === JSON.stringify(REBOQUES), `${V}: modal de reboque com 15 opcoes e textos com acento/barra/numero intactos (${r.n})`);
+        ok(r.htmlOk && r.larguraOk, `${V}: opcoes sem HTML injetado e sem estourar o botao (${r.htmlOk},${r.larguraOk})`);
+        ok(r.caixaDentro && r.contDentro && r.erroDentro, `${V}: com 15 opcoes, caixa, Continuar e erro dentro do viewport (${r.caixaDentro},${r.contDentro},${r.erroDentro})`);
+        ok(r.salvo === 'Rodotrem Porta Container 20', `${V}: valor entregue ao salvar e o texto exato da opcao (${r.salvo})`);
         await pg.evaluate(() => { tipoTalentCtx = null; fecharModal(); });
     }
     const msgSemBackend = await pg.evaluate(() => mensagemFalhaTipoTalent(new Error('')));

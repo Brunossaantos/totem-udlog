@@ -33,7 +33,7 @@ try {
     $dados = static fn (array $r): array => is_array($r['json']['dados'] ?? null) ? $r['json']['dados'] : [];
     $pa = static fn (array $r): mixed => ($r['json']['dados']['pode_avancar'] ?? null);
 
-    $reb = ['exige_carreta' => 1, 'veiculo_tipo_talent' => 'CAVALO', 'reboque_tipo_talent' => 'CARRETA'];
+    $reb = ['exige_carreta' => 1, 'veiculo_tipo_talent' => 'Cavalo Mecânico', 'reboque_tipo_talent' => 'Sider'];
     $novo = static fn (string $tipo, string $etapa, string $placa, array $extra = []): array => carAtendimento($amb, $tipo, $etapa, $placa, $reb + $extra);
     $mReb = static fn (array $at, array $c = [], array $env = []) => carDoc($amb, 'preencher-manual', array_replace([
         'id_atendimento' => $at['id'], 'tipo' => 'crlv_reboque', 'placa' => 'REB1A23', 'exercicio' => 2026, 'uf' => 'MG', 'rntc' => '87654321', 'tipo_veiculo' => 'SEMIRREBOQUE',
@@ -115,12 +115,12 @@ try {
         foreach (['cavalo antigo/carreta Mercosul' => ['JKL1234', 'JKL1C34'], 'cavalo Mercosul/carreta antiga' => ['JKM1C34', 'JKM1234']] as $nome => [$pc, $pr]) {
             $n++;
             $fw = talentCriarAtendimentoPronto($pdo, $dao, $amb['totem'], 'expedicao', $pc, '11222333000181', 'SP', true, '12345678', 'CAMINHAO', 'OC-EQ-' . $n);
-            $pdo->prepare("UPDATE tb_atendimento SET exige_carreta = 1, placa_reboque = :p, crlv_reboque_uf = 'MG', crlv_reboque_ano = 2026, crlv_reboque_origem_validacao = 'MANUAL', veiculo_tipo_talent = 'CAVALO', reboque_tipo_talent = 'CARRETA' WHERE id_atendimento = :i")->execute(['p' => $pr, 'i' => $fw['id_atendimento']]);
+            $pdo->prepare("UPDATE tb_atendimento SET exige_carreta = 1, placa_reboque = :p, crlv_reboque_uf = 'MG', crlv_reboque_ano = 2026, crlv_reboque_origem_validacao = 'MANUAL', veiculo_tipo_talent = 'Cavalo Mecânico', reboque_tipo_talent = 'Sider' WHERE id_atendimento = :i")->execute(['p' => $pr, 'i' => $fw['id_atendimento']]);
             $r = carAt($amb, 'finalizar', ['id_atendimento' => $fw['id_atendimento']], $envFin);
             carAfirmar("finalizar {$nome}: 422 com a mensagem fixa e ZERO chamada ao Talent", $r['status'] === 422 && $erro($r) === $msgIgual && count(carTalentCapturas($mock)) === 0);
         }
         $fw = talentCriarAtendimentoPronto($pdo, $dao, $amb['totem'], 'expedicao', 'JKN1K34', '11222333000181', 'SP', true, '12345678', 'CAMINHAO', 'OC-EQ-3');
-        $pdo->prepare("UPDATE tb_atendimento SET exige_carreta = 1, placa_reboque = 'JKN1034', crlv_reboque_uf = 'MG', crlv_reboque_ano = 2026, crlv_reboque_origem_validacao = 'MANUAL', veiculo_tipo_talent = 'CAVALO', reboque_tipo_talent = 'CARRETA' WHERE id_atendimento = :i")->execute(['i' => $fw['id_atendimento']]);
+        $pdo->prepare("UPDATE tb_atendimento SET exige_carreta = 1, placa_reboque = 'JKN1034', crlv_reboque_uf = 'MG', crlv_reboque_ano = 2026, crlv_reboque_origem_validacao = 'MANUAL', veiculo_tipo_talent = 'Cavalo Mecânico', reboque_tipo_talent = 'Sider' WHERE id_atendimento = :i")->execute(['i' => $fw['id_atendimento']]);
         $r = carAt($amb, 'finalizar', ['id_atendimento' => $fw['id_atendimento']], $envFin);
         carAfirmar('finalizar com cavalo ABC1K34 / carreta ABC1034 (K nao converte): NAO barra por igualdade, envia ao Talent (200)', $r['status'] === 200 && count(carTalentCapturas($mock)) === 1);
     }
@@ -128,7 +128,7 @@ try {
     $talentRn = (new \ReflectionClass(TalentRn::class))->newInstanceWithoutConstructor();
     $montar = new \ReflectionMethod(TalentRn::class, 'montarReboque');
     $montar->setAccessible(true);
-    $base = ['exige_carreta' => 1, 'crlv_reboque_uf' => 'MG', 'reboque_tipo_talent' => 'CARRETA', 'crlv_reboque_ano' => 2026];
+    $base = ['exige_carreta' => 1, 'crlv_reboque_uf' => 'MG', 'reboque_tipo_talent' => 'Sider', 'crlv_reboque_ano' => 2026];
     foreach ([['QRS1234', 'QRS1C34'], ['QRT1C34', 'QRT1234']] as [$pc, $pr]) {
         $lancou = null;
         try {

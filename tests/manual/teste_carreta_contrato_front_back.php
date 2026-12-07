@@ -27,11 +27,11 @@ try {
     $atC = carAtendimento($amb, 'expedicao', 'exp_crlv_reboque', 'CTR1A23', $comCarreta);
     $cap['carreta']['tipos-veiculo'] = $capturar('tipos-veiculo', []);
     $cap['carreta']['tipos-veiculo']['pedido'] = null;
-    $cap['carreta']['salvar-tipo-talent'] = $capturar('salvar-tipo-talent', ['id_atendimento' => $atC['id'], 'veiculo_tipo' => 'CAVALO', 'reboque_tipo' => 'CARRETA']);
+    $cap['carreta']['salvar-tipo-talent'] = $capturar('salvar-tipo-talent', ['id_atendimento' => $atC['id'], 'veiculo_tipo' => 'Cavalo Mecânico', 'reboque_tipo' => 'Sider']);
 
     $atS = carAtendimento($amb, 'expedicao', 'exp_crlv', 'CTR2B34', $semCarreta);
     $cap['semcarreta']['tipos-veiculo'] = $cap['carreta']['tipos-veiculo'];
-    $cap['semcarreta']['salvar-tipo-talent'] = $capturar('salvar-tipo-talent', ['id_atendimento' => $atS['id'], 'veiculo_tipo' => 'TRUCK']);
+    $cap['semcarreta']['salvar-tipo-talent'] = $capturar('salvar-tipo-talent', ['id_atendimento' => $atS['id'], 'veiculo_tipo' => 'Truck']);
 
     $atVc = carAtendimento($amb, 'expedicao', 'dados_encontrados', 'CTR4D56');
     $cap['carreta']['salvar-veiculo'] = $capturar('salvar-veiculo', ['id_atendimento' => $atVc['id'], 'possui_carreta' => true]);
@@ -40,15 +40,15 @@ try {
 
     // erro real: atendimento ja gravado, fora do estado em que o tipo pode ser alterado (reenvio)
     $atE = carAtendimento($amb, 'expedicao', 'exp_dados', 'CTR3C45', $semCarreta);
-    $cap['erro']['salvar-tipo-talent'] = $capturar('salvar-tipo-talent', ['id_atendimento' => $atE['id'], 'veiculo_tipo' => 'TRUCK']);
+    $cap['erro']['salvar-tipo-talent'] = $capturar('salvar-tipo-talent', ['id_atendimento' => $atE['id'], 'veiculo_tipo' => 'Truck']);
     $cap['erro']['salvar-veiculo'] = $capturar('salvar-veiculo', ['id_atendimento' => $atE['id'], 'possui_carreta' => true]);
 
     hdSecao('Premissas da captura (backend real)');
     $c1 = json_decode($cap['carreta']['salvar-tipo-talent']['corpo'], true);
     $c2 = json_decode($cap['semcarreta']['salvar-tipo-talent']['corpo'], true);
     $c3 = json_decode($cap['carreta']['tipos-veiculo']['corpo'], true);
-    carAfirmar('salvar-tipo-talent (com carreta) = 200 {sucesso:true, dados:{veiculo_tipo:CAVALO, reboque_tipo:CARRETA}}', $cap['carreta']['salvar-tipo-talent']['status'] === 200 && ($c1['sucesso'] ?? null) === true && ($c1['dados'] ?? null) === ['veiculo_tipo' => 'CAVALO', 'reboque_tipo' => 'CARRETA']);
-    carAfirmar('salvar-tipo-talent (sem carreta) = 200 {sucesso:true, dados:{veiculo_tipo:TRUCK, reboque_tipo:""}}', $cap['semcarreta']['salvar-tipo-talent']['status'] === 200 && ($c2['dados'] ?? null) === ['veiculo_tipo' => 'TRUCK', 'reboque_tipo' => '']);
+    carAfirmar('salvar-tipo-talent (com carreta) = 200 {sucesso:true, dados:{veiculo_tipo:Cavalo Mecânico, reboque_tipo:Sider}}', $cap['carreta']['salvar-tipo-talent']['status'] === 200 && ($c1['sucesso'] ?? null) === true && ($c1['dados'] ?? null) === ['veiculo_tipo' => 'Cavalo Mecânico', 'reboque_tipo' => 'Sider']);
+    carAfirmar('salvar-tipo-talent (sem carreta) = 200 {sucesso:true, dados:{veiculo_tipo:Truck, reboque_tipo:""}}', $cap['semcarreta']['salvar-tipo-talent']['status'] === 200 && ($c2['dados'] ?? null) === ['veiculo_tipo' => 'Truck', 'reboque_tipo' => '']);
     carAfirmar('tipos-veiculo = 200 com tipos_veiculo_talent e tipos_reboque_talent nao vazios', $cap['carreta']['tipos-veiculo']['status'] === 200 && ($c3['dados']['tipos_veiculo_talent'] ?? []) !== [] && ($c3['dados']['tipos_reboque_talent'] ?? []) !== []);
     $v1 = json_decode($cap['carreta']['salvar-veiculo']['corpo'], true);
     $v2 = json_decode($cap['semcarreta']['salvar-veiculo']['corpo'], true);

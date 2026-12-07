@@ -25,7 +25,7 @@ const srv = http.createServer((req, res) => {
             res.setHeader('Content-Type', 'application/json');
             if (acao === 'tipos-veiculo') {
                 return res.end(JSON.stringify({ sucesso: true, dados: cfg.ativo
-                    ? { ativo: true, tipos: [{ id: 1, nome: 'TRUCK', qtd_placas: 1 }], tipos_veiculo_talent: ['TRUCK'], tipos_reboque_talent: ['BITREM'] }
+                    ? { ativo: true, tipos: [{ id: 1, nome: 'Truck', qtd_placas: 1 }], tipos_veiculo_talent: ['Truck'], tipos_reboque_talent: ['Bitrem'] }
                     : { ativo: false, tipos: [] } }));
             }
             if (acao === 'salvar-veiculo') return res.end(JSON.stringify({ sucesso: true, dados: { exige_carreta: cfg.exigeCarreta && corpo.possui_carreta === true } }));
@@ -113,7 +113,7 @@ const acoes = () => chamadas.map((c) => c.acao);
             window.ir = (t) => { state.tela = t; };
             state.idAtendimento = 9; state.tipo = 'expedicao'; state.tela = 'exp_dados'; state.placa = 'ABC1D23';
             state.exp = estadoExpVazio();
-            state.dados = { cliente_nome: 'ACME', cliente_cnpj: '11111111000191', numero: 'OC1', veiculo: 'TRUCK' };
+            state.dados = { cliente_nome: 'ACME', cliente_cnpj: '11111111000191', numero: 'OC1', veiculo: 'Truck' };
             document.getElementById('tela').innerHTML = telaDados();
             const rot = [...document.querySelectorAll('#tela label')].map((l) => l.textContent);
             return { rot, selects: document.querySelectorAll('#tela select').length, ids: ['campoTipoVeiculo', 'campoPlacaCarreta', 'campoTipoPlaca1', 'blocoCarreta'].filter((i) => document.getElementById(i)) };
@@ -190,9 +190,9 @@ const acoes = () => chamadas.map((c) => c.acao);
             };
             await confirmarDados();
             return r;
-        }, fluxo, dadosConf({ veiculo_tipo_talent: 'CAVALO <b>X</b>', reboque_tipo_talent: 'BITREM', placa_reboque: 'REB1A23', exige_carreta: '1', id_tipo_veiculo: '4' }));
+        }, fluxo, dadosConf({ veiculo_tipo_talent: 'Cavalo Mecânico <b>X</b>', reboque_tipo_talent: 'Fechada/Baú', placa_reboque: 'REB1A23', exige_carreta: '1', id_tipo_veiculo: '4' }));
         const se = chamadas.find((c) => c.acao === 'salvar-etapa');
-        ok(r.selects === 0 && r.tipoV === 'CAVALO <b>X</b>' && r.tipoVro && r.tipoR === 'BITREM' && r.tipoRro && r.placaR === 'REB1A23' && r.placaRro, `${fluxo} confirmacao flag on: sem select, tipo veiculo/carreta e placa da carreta somente leitura (${JSON.stringify({ ...r, html: 0 })})`);
+        ok(r.selects === 0 && r.tipoV === 'Cavalo Mecânico <b>X</b>' && r.tipoVro && r.tipoR === 'Fechada/Baú' && r.tipoRro && r.placaR === 'REB1A23' && r.placaRro, `${fluxo} confirmacao flag on: sem select, tipo veiculo/carreta e placa da carreta somente leitura (${JSON.stringify({ ...r, html: 0 })})`);
         ok(!r.crlvEditavel && /Motorista\|Veículo\|Carreta\|Atendimento/.test(r.cartao) && !/<b>X<\/b>/.test(r.html), `${fluxo} confirmacao flag on: bloco Carreta mantido e texto escapado`);
         ok(se && !('id_tipo_veiculo' in se.corpo.dados) && se.corpo.dados.crlv_tipo_veiculo === 'CAMINHAO' && Object.keys(se.corpo.dados).sort().join() === 'cnh_validade,crlv_ano,crlv_rntc,crlv_tipo_veiculo,crlv_uf,motorista_cpf,motorista_nome', `${fluxo} confirmacao: payload sem id_tipo_veiculo (${se && Object.keys(se.corpo.dados)})`);
 

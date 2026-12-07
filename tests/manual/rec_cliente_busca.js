@@ -17,7 +17,7 @@ const srv=http.createServer((req,res)=>{const u=new URL(req.url,'http://x');
    const casa=(d.length>0&&d===t.replace(/[.\/\-\s]/g,'')&&CLI.cnpj.startsWith(d))||CLI.nome.toLowerCase().includes(t.toLowerCase());
    res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({sucesso:true,dados:{clientes:casa?[CLI]:[]}}));}
  if(u.pathname==='/api/atendimento.php'){let b='';req.on('data',c=>b+=c);req.on('end',()=>{const acao=u.searchParams.get('acao');salvos.push({acao,corpo:JSON.parse(b||'{}')});
-   res.setHeader('Content-Type','application/json');const dados=acao==='tipos-veiculo'?{ativo:true,tipos:[{id:1,nome:'TRUCK',qtd_placas:1,veiculo_tipo:'TRUCK'}]}:{};res.end(JSON.stringify({sucesso:true,dados}));});return;}
+   res.setHeader('Content-Type','application/json');const dados=acao==='tipos-veiculo'?{ativo:true,tipos:[{id:1,nome:'Truck',qtd_placas:1,veiculo_tipo:'Truck'}]}:{};res.end(JSON.stringify({sucesso:true,dados}));});return;}
  res.statusCode=404;res.end('x');});
 const esp=ms=>new Promise(r=>setTimeout(r,ms));let p=0,f=0;const ok=(c,t)=>{if(c){p++;console.log('ok   '+t);}else{f++;console.log('FALHA '+t);}};
 (async()=>{await new Promise(r=>srv.listen(0,'127.0.0.1',r));

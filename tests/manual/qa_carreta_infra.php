@@ -36,18 +36,17 @@ function carAmbiente(string $prefixo): array
     $amb['outro_token'] = (string) $pdo->query('SELECT token_api FROM tb_totem WHERE id_totem = ' . $amb['outro_totem'])->fetchColumn();
 
     $ins = $pdo->prepare('INSERT INTO tb_tipo_veiculos (tipo_veiculo, veiculo_tipo_talent, reboque_tipo_talent, qtd_placas, ordem, status) VALUES (:n, :v, :r, :q, :o, :s)');
-    $tipos = [
-        'TRUCK'             => ['TRUCK', null, 1, 10, 1],
-        'CAVALO + CARRETA'  => ['CAVALO', 'CARRETA', 2, 20, 1],
-        'BITREM'            => ['CAVALO', 'BITREM', 2, 30, 1],
-        'RODOTREM 4 PLACAS' => ['CAVALO', 'RODOTREM', 4, 40, 1],
-        'CARRETA INATIVA'   => ['CAVALO', 'CARRETA', 2, 50, 0],
-        'QTD ZERO'          => ['X', null, 0, 60, 1],
+    $extras = [
+        'TESTE QTD 4 PLACAS' => ['Cavalo Mecânico', 'REB QTD4', 4, 140, 1],
+        'TESTE INATIVO'      => ['Cavalo Mecânico', 'Sider', 2, 150, 0],
+        'TESTE QTD ZERO'     => ['X', null, 0, 160, 1],
     ];
-    $amb['tipo'] = [];
-    foreach ($tipos as $nome => [$v, $r, $q, $o, $s]) {
+    foreach ($extras as $nome => [$v, $r, $q, $o, $s]) {
         $ins->execute(['n' => $nome, 'v' => $v, 'r' => $r, 'q' => $q, 'o' => $o, 's' => $s]);
-        $amb['tipo'][$nome] = (int) $pdo->lastInsertId();
+    }
+    $amb['tipo'] = [];
+    foreach ($pdo->query('SELECT tipo_veiculo, id FROM tb_tipo_veiculos')->fetchAll(PDO::FETCH_KEY_PAIR) as $nome => $idTipo) {
+        $amb['tipo'][(string) $nome] = (int) $idTipo;
     }
     $amb['tmp'] = $amb['dir_tmp'];
     @mkdir($amb['tmp'], 0777, true);

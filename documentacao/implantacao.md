@@ -109,11 +109,25 @@ Variáveis que existiram no `.env.example` e foram removidas por não terem cons
 
 `sql/schema.sql` contém 4 alterações que um banco já em produção ainda não tem e que precisam ser aplicadas seguindo a seção 10 (backup antes; **banco ANTES do código**, pois o código novo depende delas; sem janela com atendimento em andamento):
 
-1. Criação de `tb_tipo_veiculos`, com **26 linhas de seed**. O `schema.sql` **não inclui o seed**: as linhas precisam ser inseridas à parte.
+1. Criação de `tb_tipo_veiculos`, com o catálogo de **28 linhas** (13 de veículo + 15 de reboque). O `schema.sql` inclui o seed (`INSERT` logo após o `CREATE TABLE`), em UTF-8; num banco já existente o `INSERT` precisa ser aplicado à parte.
 2. 25 colunas novas em `tb_atendimento`.
 3. Colunas `exige_pesagem` e `tem_pernoite` em `tb_cliente`.
 4. ENUM `tipo_documento` de `tb_rate_limit_vio_status` ampliado com o valor `crlv_reboque`.
 5. `tb_atendimento.exige_carreta` passa a aceitar NULL (`TINYINT(1) NULL DEFAULT NULL`): NULL = a pergunta "possui carreta?" ainda não foi respondida (gate da etapa `salvar-veiculo`); 0 = Não; 1 = Sim. Se a coluna já foi criada como `NOT NULL DEFAULT 0` pelo item 2: `ALTER TABLE tb_atendimento MODIFY exige_carreta TINYINT(1) NULL DEFAULT NULL;` (backup antes; repetível sem efeito). Linhas existentes com 0 continuam valendo como "Não"; atendimentos antigos com `id_tipo_veiculo` preenchido continuam válidos. Aplicado só no BD de desenvolvimento em 2026-12-04; produção NÃO.
+
+#### Catálogo `tb_tipo_veiculos` substituído (produção: PENDENTE DE AUTORIZAÇÃO, não executada)
+
+O catálogo antigo (26 linhas) foi substituído por 28 linhas no banco de desenvolvimento e é o seed atual do `schema.sql`:
+
+- 13 linhas de veículo (`qtd_placas` 1, `reboque_tipo_talent` NULL, `tipo_veiculo` = `veiculo_tipo_talent` = o texto), ordem 1 a 13: Truck, Toco, Cavalo Mecânico, VAN, Utilitário, Carreta, 3/4, Moto (coleta), Veículo passeio, Pick-up, Furgão, Bitruck, Outros.
+- 15 linhas de reboque (`qtd_placas` 2, `veiculo_tipo_talent` = `Cavalo Mecânico`, `tipo_veiculo` = `reboque_tipo_talent` = o texto), ordem 14 a 28: Aberta, Fechada/Baú, Granelera, Porta Container, Sider, Grade Baixa, Silo, Container 20, Container 40, Bitrem, Rodotrem Graneleiro, Rodotrem Porta Container, Rodotrem Sider, Rodotrem Porta Container 20, Rodotrem Porta Container 40.
+- Todas com `status` 1 e `login` `ajuste-tipos-talent`. Os textos têm até 27 caracteres (limite de 30 do Talent) e alguns têm acento, barra ou parênteses; a conexão e o arquivo SQL devem estar em UTF-8 (`utf8mb4`).
+
+Procedimento previsto em produção, só com autorização de quem opera a hospedagem:
+
+1. Backup de `tb_tipo_veiculos` antes (seção 10).
+2. Substituir o conteúdo da tabela (`DELETE` das linhas antigas e `INSERT` das 28 linhas do `schema.sql`), em transação, conferindo 28 linhas ativas e a ausência de duplicados em `tipo_veiculo` (índice único).
+3. `tb_atendimento.id_tipo_veiculo` referencia `id` só logicamente (sem FK); atendimentos antigos mantêm o texto já gravado em `veiculo_tipo_talent`/`reboque_tipo_talent`.
 
 Observações:
 

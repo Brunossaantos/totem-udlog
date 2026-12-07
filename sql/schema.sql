@@ -97,6 +97,36 @@ CREATE TABLE tb_tipo_veiculos (
     KEY idx_tipo_veiculo_status_ordem (status, ordem)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+INSERT INTO tb_tipo_veiculos (tipo_veiculo, veiculo_tipo_talent, reboque_tipo_talent, qtd_placas, ordem, status, login) VALUES
+    ('Truck', 'Truck', NULL, 1, 1, 1, 'ajuste-tipos-talent'),
+    ('Toco', 'Toco', NULL, 1, 2, 1, 'ajuste-tipos-talent'),
+    ('Cavalo Mecânico', 'Cavalo Mecânico', NULL, 1, 3, 1, 'ajuste-tipos-talent'),
+    ('VAN', 'VAN', NULL, 1, 4, 1, 'ajuste-tipos-talent'),
+    ('Utilitário', 'Utilitário', NULL, 1, 5, 1, 'ajuste-tipos-talent'),
+    ('Carreta', 'Carreta', NULL, 1, 6, 1, 'ajuste-tipos-talent'),
+    ('3/4', '3/4', NULL, 1, 7, 1, 'ajuste-tipos-talent'),
+    ('Moto (coleta)', 'Moto (coleta)', NULL, 1, 8, 1, 'ajuste-tipos-talent'),
+    ('Veículo passeio', 'Veículo passeio', NULL, 1, 9, 1, 'ajuste-tipos-talent'),
+    ('Pick-up', 'Pick-up', NULL, 1, 10, 1, 'ajuste-tipos-talent'),
+    ('Furgão', 'Furgão', NULL, 1, 11, 1, 'ajuste-tipos-talent'),
+    ('Bitruck', 'Bitruck', NULL, 1, 12, 1, 'ajuste-tipos-talent'),
+    ('Outros', 'Outros', NULL, 1, 13, 1, 'ajuste-tipos-talent'),
+    ('Aberta', 'Cavalo Mecânico', 'Aberta', 2, 14, 1, 'ajuste-tipos-talent'),
+    ('Fechada/Baú', 'Cavalo Mecânico', 'Fechada/Baú', 2, 15, 1, 'ajuste-tipos-talent'),
+    ('Granelera', 'Cavalo Mecânico', 'Granelera', 2, 16, 1, 'ajuste-tipos-talent'),
+    ('Porta Container', 'Cavalo Mecânico', 'Porta Container', 2, 17, 1, 'ajuste-tipos-talent'),
+    ('Sider', 'Cavalo Mecânico', 'Sider', 2, 18, 1, 'ajuste-tipos-talent'),
+    ('Grade Baixa', 'Cavalo Mecânico', 'Grade Baixa', 2, 19, 1, 'ajuste-tipos-talent'),
+    ('Silo', 'Cavalo Mecânico', 'Silo', 2, 20, 1, 'ajuste-tipos-talent'),
+    ('Container 20', 'Cavalo Mecânico', 'Container 20', 2, 21, 1, 'ajuste-tipos-talent'),
+    ('Container 40', 'Cavalo Mecânico', 'Container 40', 2, 22, 1, 'ajuste-tipos-talent'),
+    ('Bitrem', 'Cavalo Mecânico', 'Bitrem', 2, 23, 1, 'ajuste-tipos-talent'),
+    ('Rodotrem Graneleiro', 'Cavalo Mecânico', 'Rodotrem Graneleiro', 2, 24, 1, 'ajuste-tipos-talent'),
+    ('Rodotrem Porta Container', 'Cavalo Mecânico', 'Rodotrem Porta Container', 2, 25, 1, 'ajuste-tipos-talent'),
+    ('Rodotrem Sider', 'Cavalo Mecânico', 'Rodotrem Sider', 2, 26, 1, 'ajuste-tipos-talent'),
+    ('Rodotrem Porta Container 20', 'Cavalo Mecânico', 'Rodotrem Porta Container 20', 2, 27, 1, 'ajuste-tipos-talent'),
+    ('Rodotrem Porta Container 40', 'Cavalo Mecânico', 'Rodotrem Porta Container 40', 2, 28, 1, 'ajuste-tipos-talent');
+
 -- Sessao de atendimento: funciona como state machine.
 -- Se o totem travar/reiniciar no meio do fluxo, retoma daqui em vez de perder tudo
 CREATE TABLE tb_atendimento (

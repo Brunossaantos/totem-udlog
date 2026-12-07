@@ -142,7 +142,7 @@ try {
     hdSecao('4. gate do avancar e dados_confirmacao (dias vencidos e tolerancia)');
     // ============================================================
     $ano = (int) date('Y');
-    $docsOk = static fn (string $validade): array => ['cnh_origem_validacao' => 'MANUAL', 'cnh_validade' => $validade, 'motorista_nome' => 'JOAO DA SILVA', 'motorista_cpf' => '11144477735', 'crlv_origem_validacao' => 'MANUAL', 'crlv_ano' => $ano, 'crlv_uf' => 'SP', 'crlv_rntc' => '12345678', 'crlv_tipo_veiculo' => 'CAMINHAO', 'ordem_coleta' => 'OC-T', 'id_tipo_veiculo' => $amb['tipo']['TRUCK'], 'exige_carreta' => 0, 'veiculo_tipo_talent' => 'TRUCK'];
+    $docsOk = static fn (string $validade): array => ['cnh_origem_validacao' => 'MANUAL', 'cnh_validade' => $validade, 'motorista_nome' => 'JOAO DA SILVA', 'motorista_cpf' => '11144477735', 'crlv_origem_validacao' => 'MANUAL', 'crlv_ano' => $ano, 'crlv_uf' => 'SP', 'crlv_rntc' => '12345678', 'crlv_tipo_veiculo' => 'CAMINHAO', 'ordem_coleta' => 'OC-T', 'id_tipo_veiculo' => $amb['tipo']['Truck'], 'exige_carreta' => 0, 'veiculo_tipo_talent' => 'Truck'];
     $at = $novo('exp_aguarde_documentos', $docsOk($iso(10)));
     $r = carAt($amb, 'avancar-etapa-expedicao', ['id_atendimento' => $at['id']]);
     $dc = $r['json']['dados']['dados_confirmacao'] ?? [];
