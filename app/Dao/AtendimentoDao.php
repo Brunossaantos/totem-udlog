@@ -155,13 +155,13 @@ class AtendimentoDao
     }
 
 
-    public function atualizarValidacaoCnh(int $id, string $nome, string $cpf, string $dataValidade, string $origem, string $statusRevisao): void
+    public function atualizarValidacaoCnh(int $id, string $nome, string $cpf, string $dataValidade, string $origem, string $statusRevisao, ?string $cnhNumero = null): void
     {
         $ehOrigemVio = in_array($origem, ['VIO_TRIAL', 'VIO_VALIDADO', 'VIO_API_BR'], true);
 
         $stmt = $this->pdo->prepare('
             UPDATE tb_atendimento
-            SET motorista_nome = :nome, motorista_cpf = :cpf, cnh_validade = :cnh_validade,
+            SET motorista_nome = :nome, motorista_cpf = :cpf, cnh_validade = :cnh_validade, cnh_numero = :cnh_numero,
                 cnh_origem_validacao = :origem, cnh_status_revisao = :status_revisao, cnh_validado_em = NOW(),
                 cnh_snapshot_nome = :snapshot_nome, cnh_snapshot_cpf = :snapshot_cpf,
                 cnh_snapshot_validade = :snapshot_validade
@@ -171,6 +171,7 @@ class AtendimentoDao
             'nome' => $nome,
             'cpf' => $cpf,
             'cnh_validade' => $dataValidade,
+            'cnh_numero' => $cnhNumero,
             'origem' => $origem,
             'status_revisao' => $statusRevisao,
             'snapshot_nome' => $ehOrigemVio ? $nome : null,
@@ -197,16 +198,16 @@ class AtendimentoDao
               )
     ";
 
-    public function atualizarValidacaoCnhManual(int $id, string $nome, string $cpf, string $dataValidade, string $limiteValidadeAprovada): bool
+    public function atualizarValidacaoCnhManual(int $id, string $nome, string $cpf, string $dataValidade, string $limiteValidadeAprovada, ?string $cnhNumero = null): bool
     {
         $stmt = $this->pdo->prepare("
             UPDATE tb_atendimento
-            SET motorista_nome = :nome, motorista_cpf = :cpf, cnh_validade = :cnh_validade,
+            SET motorista_nome = :nome, motorista_cpf = :cpf, cnh_validade = :cnh_validade, cnh_numero = :cnh_numero,
                 cnh_origem_validacao = 'MANUAL', cnh_status_revisao = 'PENDENTE_REVISAO', cnh_validado_em = NOW(),
                 cnh_snapshot_nome = NULL, cnh_snapshot_cpf = NULL, cnh_snapshot_validade = NULL,
                 cnh_status_processamento = 'CONCLUIDO'
             " . self::WHERE_MANUAL_CNH);
-        $stmt->execute(['nome' => $nome, 'cpf' => $cpf, 'cnh_validade' => $dataValidade, 'id' => $id, 'limite_validade' => $limiteValidadeAprovada]);
+        $stmt->execute(['nome' => $nome, 'cpf' => $cpf, 'cnh_validade' => $dataValidade, 'cnh_numero' => $cnhNumero, 'id' => $id, 'limite_validade' => $limiteValidadeAprovada]);
 
         if ($stmt->rowCount() > 0) {
             return true;
@@ -263,11 +264,11 @@ class AtendimentoDao
         return $vigente->fetchColumn() !== false;
     }
 
-    public function atualizarValidacaoCnhVioApiBr(int $id, string $tentativaId, string $nome, string $cpf, string $dataValidade): bool
+    public function atualizarValidacaoCnhVioApiBr(int $id, string $tentativaId, string $nome, string $cpf, string $dataValidade, ?string $cnhNumero = null): bool
     {
         $stmt = $this->pdo->prepare("
             UPDATE tb_atendimento
-            SET motorista_nome = :nome, motorista_cpf = :cpf, cnh_validade = :cnh_validade,
+            SET motorista_nome = :nome, motorista_cpf = :cpf, cnh_validade = :cnh_validade, cnh_numero = :cnh_numero,
                 cnh_origem_validacao = 'VIO_API_BR', cnh_status_revisao = 'OK', cnh_validado_em = NOW(),
                 cnh_snapshot_nome = :snapshot_nome, cnh_snapshot_cpf = :snapshot_cpf,
                 cnh_snapshot_validade = :snapshot_validade
@@ -276,7 +277,7 @@ class AtendimentoDao
               AND cnh_status_processamento IN ('PROCESSANDO_LEITURA', 'PROCESSANDO_COMPARACAO')
         ");
         $stmt->execute([
-            'nome' => $nome, 'cpf' => $cpf, 'cnh_validade' => $dataValidade,
+            'nome' => $nome, 'cpf' => $cpf, 'cnh_validade' => $dataValidade, 'cnh_numero' => $cnhNumero,
             'snapshot_nome' => $nome, 'snapshot_cpf' => $cpf, 'snapshot_validade' => $dataValidade,
             'id' => $id, 'tentativa' => $tentativaId,
         ]);
@@ -405,11 +406,12 @@ class AtendimentoDao
         string $cnhOrigem,
         string $cnhStatusRevisao,
         string $crlvOrigem,
-        string $crlvStatusRevisao
+        string $crlvStatusRevisao,
+        ?string $cnhNumero = null
     ): void {
         $stmt = $this->pdo->prepare('
             UPDATE tb_atendimento
-            SET motorista_nome = :nome, motorista_cpf = :cpf, cnh_validade = :cnh_validade,
+            SET motorista_nome = :nome, motorista_cpf = :cpf, cnh_validade = :cnh_validade, cnh_numero = :cnh_numero,
                 crlv_ano = :crlv_ano, crlv_uf = :crlv_uf, crlv_rntc = :crlv_rntc,
                 crlv_tipo_veiculo = :crlv_tipo_veiculo,
                 cnh_origem_validacao = :cnh_origem, cnh_status_revisao = :cnh_status_revisao,
@@ -420,6 +422,7 @@ class AtendimentoDao
             'nome' => $nome,
             'cpf' => $cpf,
             'cnh_validade' => $cnhValidade,
+            'cnh_numero' => $cnhNumero,
             'crlv_ano' => $crlvAno,
             'crlv_uf' => $crlvUf,
             'crlv_rntc' => $crlvRntc,

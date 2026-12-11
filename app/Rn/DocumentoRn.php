@@ -4,6 +4,7 @@ namespace App\Rn;
 
 use App\Dao\AtendimentoDao;
 use App\Dao\VioCacheDao;
+use Util\CnhNumero;
 use Util\CpfValidador;
 use Util\LicenciamentoCrlv;
 use Util\LogMotivo;
@@ -21,6 +22,7 @@ class DocumentoRn
     private const CAMPO_REAL_CNH_NOME = 'Nome';
     private const CAMPO_REAL_CNH_CPF = 'CPF';
     private const CAMPO_REAL_CNH_VALIDADE = 'Validade';
+    private const CAMPO_REAL_CNH_NUMERO = 'No Registro';
 
     private const CAMPO_REAL_CRLV_PLACA = 'Placa';
     private const CAMPO_REAL_CRLV_RENAVAM = 'Renavam';
@@ -49,7 +51,7 @@ class DocumentoRn
         'SP', 'SE', 'TO',
     ];
 
-    public function preencherManualCnh(array $atendimento, string $nome, string $cpfBruto, string $dataValidadeBruta): array
+    public function preencherManualCnh(array $atendimento, string $nome, string $cpfBruto, string $dataValidadeBruta, mixed $numeroBruto = null): array
     {
         $nome = trim($nome);
         if (mb_strlen($nome) > 60) {
@@ -61,10 +63,20 @@ class DocumentoRn
                 'aviso_trial' => false,
             ];
         }
+        $numero = CnhNumero::analisar($numeroBruto);
+        if (!$numero['valido']) {
+            LogMotivo::documentoReprovado($atendimento, 'cnh', 'manual', 'campos_cnh_invalidos');
+
+            return [
+                'ok' => false, 'pode_avancar' => false, 'motivo' => 'Numero da CNH deve ter somente numeros (ate ' . CnhNumero::TAMANHO_MAXIMO . ' digitos)',
+                'origem' => $atendimento['cnh_origem_validacao'] ?? 'NAO_VALIDADO', 'status_revisao' => $atendimento['cnh_status_revisao'] ?? 'OK',
+                'aviso_trial' => false,
+            ];
+        }
         $cpf = CpfValidador::normalizarEValidar($cpfBruto);
         $dataValidade = $this->normalizarData($dataValidadeBruta);
 
-        $avaliacao = $this->avaliarCnh($atendimento, $nome, (string) $cpf, (string) $dataValidade, 'MANUAL');
+        $avaliacao = $this->avaliarCnh($atendimento, $nome, (string) $cpf, (string) $dataValidade, 'MANUAL', true, $numero['valor']);
         $avaliacao['aviso_trial'] = false;
         if (empty($avaliacao['pode_avancar']) && empty($avaliacao['conflito_estado'])) {
             LogMotivo::documentoReprovado($atendimento, 'cnh', 'manual', $avaliacao['motivo_codigo'] ?? null);
@@ -115,7 +127,7 @@ class DocumentoRn
         return $avaliacao;
     }
 
-    private function avaliarCnh(array $atendimento, string $nome, string $cpf, string $dataValidade, string $origem, bool $persistir = true): array
+    private function avaliarCnh(array $atendimento, string $nome, string $cpf, string $dataValidade, string $origem, bool $persistir = true, ?string $cnhNumero = null): array
     {
         $origemAtual = $atendimento['cnh_origem_validacao'] ?? 'NAO_VALIDADO';
         $statusRevisaoAtual = $atendimento['cnh_status_revisao'] ?? 'OK';
@@ -144,12 +156,12 @@ class DocumentoRn
         $statusRevisao = $origem === 'MANUAL' ? 'PENDENTE_REVISAO' : 'OK';
         if ($persistir) {
             if ($origem === 'MANUAL') {
-                $gravou = $this->atendimentoDao->atualizarValidacaoCnhManual((int) $atendimento['id_atendimento'], $nome, $cpf, $dataValidade, $this->cnhLimiteValidadeAprovada());
+                $gravou = $this->atendimentoDao->atualizarValidacaoCnhManual((int) $atendimento['id_atendimento'], $nome, $cpf, $dataValidade, $this->cnhLimiteValidadeAprovada(), $cnhNumero);
                 if (!$gravou) {
                     return ['ok' => false, 'pode_avancar' => false, 'motivo_codigo' => 'conflito_estado', 'conflito_estado' => true, 'motivo' => 'Documento ja validado automaticamente; nao e possivel preencher manualmente', 'origem' => $origemAtual, 'status_revisao' => $statusRevisaoAtual];
                 }
             } else {
-                $this->atendimentoDao->atualizarValidacaoCnh((int) $atendimento['id_atendimento'], $nome, $cpf, $dataValidade, $origem, $statusRevisao);
+                $this->atendimentoDao->atualizarValidacaoCnh((int) $atendimento['id_atendimento'], $nome, $cpf, $dataValidade, $origem, $statusRevisao, $cnhNumero);
             }
         }
 
@@ -431,6 +443,8 @@ class DocumentoRn
             return $this->respostaVioApiBrNaoAprovada($atendimento, 'cnh', 'tipo_invalido_campo');
         }
 
+        $cnhNumero = CnhNumero::normalizar($dados[self::CAMPO_REAL_CNH_NUMERO] ?? null);
+
         $avaliacao = $this->avaliarCnh($atendimento, $nome, (string) $cpf, (string) $dataValidade, 'VIO_API_BR', false);
         $avaliacao['aviso_trial'] = false;
 
@@ -445,7 +459,7 @@ class DocumentoRn
 
         try {
             $gravou = $this->atendimentoDao->executarEmTransacao(fn(): bool =>
-                $this->atendimentoDao->atualizarValidacaoCnhVioApiBr((int) $atendimento['id_atendimento'], $tentativaId, $nome, (string) $cpf, $dataValidade)
+                $this->atendimentoDao->atualizarValidacaoCnhVioApiBr((int) $atendimento['id_atendimento'], $tentativaId, $nome, (string) $cpf, $dataValidade, $cnhNumero)
             );
         } catch (\Throwable $e) {
             error_log('DocumentoRn: falha atomica VIO_API_BR (cnh) [' . get_class($e) . ']');

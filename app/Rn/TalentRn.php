@@ -4,6 +4,7 @@ namespace App\Rn;
 
 use App\Dao\AtendimentoDao;
 use Util\AnexoPdfHelper;
+use Util\CnhNumero;
 
 class TalentRn
 {
@@ -114,12 +115,22 @@ class TalentRn
             throw new \RuntimeException('motorista_invalido');
         }
 
+        $motorista = ['cpf' => $cpfMotorista, 'nome' => $nomeMotorista];
+        $nrCnh = CnhNumero::normalizar($atendimento['cnh_numero'] ?? null);
+        if ($nrCnh !== null) {
+            $motorista['nrCNH'] = $nrCnh;
+        }
+        $validadeCnh = CnhNumero::validadeParaBr($atendimento['cnh_validade'] ?? null);
+        if ($validadeCnh !== null) {
+            $motorista['validadeCNH'] = $validadeCnh;
+        }
+
         $payload = [
             'cnpjArmazem' => $cnpjArmazem,
             'cnpjDepositante' => $cnpjDepositante,
             'tipoEmbDesemb' => $tipoEmbDesemb,
             'veiculo' => ['placa' => $placa, 'uf' => $uf, 'rntc' => $rntc, 'tipo' => $tipoVeiculo],
-            'motorista' => ['cpf' => $cpfMotorista, 'nome' => $nomeMotorista],
+            'motorista' => $motorista,
         ];
 
         $anoVeiculo = (int) ($atendimento['crlv_ano'] ?? 0);

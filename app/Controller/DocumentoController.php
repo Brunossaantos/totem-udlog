@@ -429,7 +429,7 @@ class DocumentoController
                 return ['erro' => ['Dados incompletos', 400]];
             }
 
-            $resultado = $this->documentoRn->preencherManualCnh($atendimento, $nome, $cpf, $validade);
+            $resultado = $this->documentoRn->preencherManualCnh($atendimento, $nome, $cpf, $validade, $entrada['numero_cnh'] ?? null);
         } else {
             $placa = (string) ($entrada['placa'] ?? '');
             $exercicioBruto = $entrada['exercicio'] ?? null;

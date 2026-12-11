@@ -146,6 +146,7 @@ CREATE TABLE tb_atendimento (
     motorista_nome    VARCHAR(150) NULL,
     motorista_cpf     VARCHAR(14) NULL,
     cnh_validade      DATE NULL,
+    cnh_numero        VARCHAR(20) NULL,
     -- Origem/status/timestamp da validacao de CNH via VIO Decode (Serpro,
     -- QR Code) ou preenchimento manual. Ver sql/migrations/005_vio_decode_cnh_crlv.sql.
     cnh_origem_validacao  ENUM('VIO_TRIAL','VIO_VALIDADO','MANUAL','NAO_VALIDADO','VIO_CACHE','VIO_API_BR') NOT NULL DEFAULT 'NAO_VALIDADO',

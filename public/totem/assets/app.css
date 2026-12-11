@@ -750,3 +750,5 @@ input.campo-texto { font-size: 48px; min-height: 108px; padding: 18px 24px; max-
 .conf-valor, textarea.conf-valor { min-height: 88px; }
 #confMotorista.conf-valor, #confCliente.conf-valor { min-height: 104px; }
 .tela:has(> .conf-pagina) { scroll-padding-bottom: 170px; }
+.campo.campo-bloqueado input { background: #ECECEC; color: var(--text-secondary); border-color: #D2D2D3; cursor: not-allowed; }
+.campo.campo-bloqueado label { color: var(--text-secondary); }

@@ -18,9 +18,11 @@
  * - doctos[] presente: Expedicao = 1 entrada ORDEM_COLETA; Recebimento = 1
  *   entrada NOTA_FISCAL por nota (numero_nota preenchido);
  * - campos opcionais sem fonte (reboque/exigePesagem/transportadora/
- *   telefones/nrCNH/categoriaCNH/pernoite/paletes/container/lacre/
+ *   telefones/categoriaCNH/pernoite/paletes/container/lacre/
  *   delivery/obs) NUNCA aparecem no payload (nem null, nem vazio);
- * - ajudantes[] presente SO quando ha 1 ajudante valido.
+ * - ajudantes[] presente SO quando ha 1 ajudante valido;
+ * - motorista: cpf/nome sempre; nrCNH (string de digitos) SO com tb_atendimento.cnh_numero valido; validadeCNH (dd/mm/aaaa) SO
+ *   com cnh_validade valida; nunca null/vazio (cobertura detalhada em teste_cnh_numero_talent.php).
  *
  * TalentClient e instanciado com URL/token vazios e NUNCA invocado neste
  * teste (montarPayload nao faz rede) — nenhuma chamada de rede real ao
@@ -92,6 +94,18 @@ afirmar('Expedicao: veiculo.uf correta', $payloadExp['veiculo']['uf'] === 'SP');
 afirmar('Expedicao: veiculo.rntc presente e correto', $payloadExp['veiculo']['rntc'] === '12345678');
 afirmar('Expedicao: veiculo.tipo presente e correto', $payloadExp['veiculo']['tipo'] === 'CAMINHAO');
 afirmar('Expedicao: motorista.cpf/nome corretos', $payloadExp['motorista']['cpf'] === '11144477735' && $payloadExp['motorista']['nome'] === 'MOTORISTA TESTE');
+afirmar('Expedicao: motorista sem numero de CNH = chaves cpf, nome, validadeCNH (nrCNH AUSENTE)', array_keys($payloadExp['motorista']) === ['cpf', 'nome', 'validadeCNH'] && !array_key_exists('nrCNH', $payloadExp['motorista']));
+afirmar('Expedicao: motorista.validadeCNH = 01/01/2030 (dd/mm/aaaa, de cnh_validade 2030-01-01)', $payloadExp['motorista']['validadeCNH'] === '01/01/2030' && preg_match('#\\A\\d{2}/\\d{2}/\\d{4}\\z#', $payloadExp['motorista']['validadeCNH']) === 1);
+$atExpComNr = array_replace($atExp, ['cnh_numero' => '04123456789']);
+$payloadExpNr = chamarMontarPayload($talentRn, $atExpComNr, [], $empresaMauaI);
+afirmar('Expedicao: com cnh_numero -> motorista = cpf, nome, nrCNH, validadeCNH', array_keys($payloadExpNr['motorista']) === ['cpf', 'nome', 'nrCNH', 'validadeCNH']);
+afirmar('Expedicao: nrCNH e string e preserva zeros a esquerda', $payloadExpNr['motorista']['nrCNH'] === '04123456789');
+foreach (['', 'ABC123', str_repeat('9', 21)] as $nrInvalido) {
+    $pInv = chamarMontarPayload($talentRn, array_replace($atExp, ['cnh_numero' => $nrInvalido]), [], $empresaMauaI);
+    afirmar('Expedicao: cnh_numero invalido/vazio (' . strlen($nrInvalido) . ' chars) -> nrCNH omitido', !array_key_exists('nrCNH', $pInv['motorista']));
+}
+$pSemValidade = chamarMontarPayload($talentRn, array_replace($atExp, ['cnh_validade' => null]), [], $empresaMauaI);
+afirmar('Expedicao: cnh_validade NULL -> validadeCNH omitida (sem null/vazio)', !array_key_exists('validadeCNH', $pSemValidade['motorista']) && !str_contains((string) json_encode($pSemValidade), ':null'));
 afirmar("Expedicao: 'doctos' presente com exatamente 1 entrada ORDEM_COLETA", array_key_exists('doctos', $payloadExp) && count($payloadExp['doctos']) === 1 && $payloadExp['doctos'][0]['tipo'] === 'ORDEM_COLETA');
 afirmar('Expedicao: doctos[0].nrDocto = ordem_coleta do atendimento', $payloadExp['doctos'][0]['nrDocto'] === 'OC-PAY1111');
 afirmar("Expedicao: 'ajudantes' AUSENTE (nenhum ajudante informado)", !array_key_exists('ajudantes', $payloadExp));

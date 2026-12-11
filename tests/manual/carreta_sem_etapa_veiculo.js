@@ -194,7 +194,7 @@ const acoes = () => chamadas.map((c) => c.acao);
         const se = chamadas.find((c) => c.acao === 'salvar-etapa');
         ok(r.selects === 0 && r.tipoV === 'Cavalo Mecânico <b>X</b>' && r.tipoVro && r.tipoR === 'Fechada/Baú' && r.tipoRro && r.placaR === 'REB1A23' && r.placaRro, `${fluxo} confirmacao flag on: sem select, tipo veiculo/carreta e placa da carreta somente leitura (${JSON.stringify({ ...r, html: 0 })})`);
         ok(!r.crlvEditavel && /Motorista\|Veículo\|Carreta\|Atendimento/.test(r.cartao) && !/<b>X<\/b>/.test(r.html), `${fluxo} confirmacao flag on: bloco Carreta mantido e texto escapado`);
-        ok(se && !('id_tipo_veiculo' in se.corpo.dados) && se.corpo.dados.crlv_tipo_veiculo === 'CAMINHAO' && Object.keys(se.corpo.dados).sort().join() === 'cnh_validade,crlv_ano,crlv_rntc,crlv_tipo_veiculo,crlv_uf,motorista_cpf,motorista_nome', `${fluxo} confirmacao: payload sem id_tipo_veiculo (${se && Object.keys(se.corpo.dados)})`);
+        ok(se && !('id_tipo_veiculo' in se.corpo.dados) && se.corpo.dados.crlv_tipo_veiculo === 'CAMINHAO' && Object.keys(se.corpo.dados).sort().join() === 'cnh_numero,cnh_validade,crlv_ano,crlv_rntc,crlv_tipo_veiculo,crlv_uf,motorista_cpf,motorista_nome', `${fluxo} confirmacao: payload sem id_tipo_veiculo (${se && Object.keys(se.corpo.dados)})`);
 
         chamadas.length = 0;
         const off = await pg.evaluate(async (fluxo, d) => {

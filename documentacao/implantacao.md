@@ -107,13 +107,15 @@ Variáveis que existiram no `.env.example` e foram removidas por não terem cons
 
 ### 5.1 Alterações de banco pendentes de aplicação (tipo de veículo/carreta)
 
-`sql/schema.sql` contém 4 alterações que um banco já em produção ainda não tem e que precisam ser aplicadas seguindo a seção 10 (backup antes; **banco ANTES do código**, pois o código novo depende delas; sem janela com atendimento em andamento):
+`sql/schema.sql` contém 4 alterações (mais o item 6 abaixo, posterior) que um banco já em produção ainda não tem e que precisam ser aplicadas seguindo a seção 10 (backup antes; **banco ANTES do código**, pois o código novo depende delas; sem janela com atendimento em andamento):
 
 1. Criação de `tb_tipo_veiculos`, com o catálogo de **28 linhas** (13 de veículo + 15 de reboque). O `schema.sql` inclui o seed (`INSERT` logo após o `CREATE TABLE`), em UTF-8; num banco já existente o `INSERT` precisa ser aplicado à parte.
 2. 25 colunas novas em `tb_atendimento`.
 3. Colunas `exige_pesagem` e `tem_pernoite` em `tb_cliente`.
 4. ENUM `tipo_documento` de `tb_rate_limit_vio_status` ampliado com o valor `crlv_reboque`.
 5. `tb_atendimento.exige_carreta` passa a aceitar NULL (`TINYINT(1) NULL DEFAULT NULL`): NULL = a pergunta "possui carreta?" ainda não foi respondida (gate da etapa `salvar-veiculo`); 0 = Não; 1 = Sim. Se a coluna já foi criada como `NOT NULL DEFAULT 0` pelo item 2: `ALTER TABLE tb_atendimento MODIFY exige_carreta TINYINT(1) NULL DEFAULT NULL;` (backup antes; repetível sem efeito). Linhas existentes com 0 continuam valendo como "Não"; atendimentos antigos com `id_tipo_veiculo` preenchido continuam válidos. Aplicado só no BD de desenvolvimento em 2026-12-04; produção NÃO.
+
+6. `tb_atendimento.cnh_numero VARCHAR(20) NULL` (número da CNH; ver `banco-dados.md`): `sql/migrations/024_tb_atendimento_cnh_numero.sql` (aditiva, NÃO idempotente: conferir antes com o `SELECT` do cabeçalho do script). Backup de `tb_atendimento` antes (seção 10); **banco ANTES do código** (o código novo grava a coluna; sem ela `salvar-etapa` de confirmação, `preencher-manual` e a leitura VIO falham com erro de coluna). Rollback: `ALTER TABLE tb_atendimento DROP COLUMN cnh_numero;` (código antigo ignora a coluna). Aplicado só no BD de desenvolvimento em 2026-12-11 (backup `tb_atendimento-ANTES-cnh-numero-*.sql`); produção PENDENTE DE AUTORIZAÇÃO. O Talent não tem ambiente de homologação: o formato/tamanho aceito para `nrCNH` não foi confirmado em teste real.
 
 #### Catálogo `tb_tipo_veiculos` substituído (produção: PENDENTE DE AUTORIZAÇÃO, não executada)
 

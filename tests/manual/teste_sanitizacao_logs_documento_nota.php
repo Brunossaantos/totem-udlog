@@ -147,7 +147,7 @@ final class DocumentoRnMarcadorThrow extends \App\Rn\DocumentoRn
         return false;
     }
 
-    public function preencherManualCnh(array $atendimento, string $nome, string $cpfBruto, string $dataValidadeBruta): array
+    public function preencherManualCnh(array $atendimento, string $nome, string $cpfBruto, string $dataValidadeBruta, mixed $numeroBruto = null): array
     {
         throw new \RuntimeException(mensagemMarcadaCompleta('preencherManualCnh'));
     }

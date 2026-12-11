@@ -165,6 +165,7 @@ Cada atendimento é uma máquina de estados. É a tabela central; as FKs de `tb_
 | `status` | ENUM('em_andamento','concluido','cancelado','bloqueado') | Default `em_andamento` |
 | `placa` VARCHAR(8), `ordem_coleta` VARCHAR(50), `cliente_nome` VARCHAR(150), `cliente_cnpj` VARCHAR(20) | | `cliente_cnpj` é gravado pelo servidor e usado na baixa da OC |
 | `motorista_nome` VARCHAR(150), `motorista_cpf` VARCHAR(14), `cnh_validade` DATE | | Texto plano |
+| `cnh_numero` VARCHAR(20) NULL | | Número da CNH (somente dígitos, 1 a 20; texto plano, como o CPF). Vem do campo `No Registro` da leitura VIO ou é digitado pelo motorista (opcional; CNH manual e tela de confirmação). Vazio/ausente/inválido = NULL. Segue no check-in Talent como `motorista.nrCNH` (string), junto de `motorista.validadeCNH` (`dd/mm/aaaa`, derivado de `cnh_validade`), cada um só se houver valor válido. Nunca vai para log. Não entra no snapshot da CNH. Migration `sql/migrations/024_tb_atendimento_cnh_numero.sql` (aditiva) |
 | `possui_ajudante` TINYINT(1), `ajudante_nome` VARCHAR(150), `ajudante_cpf` VARCHAR(14) | | |
 | `pasta_documentos` | VARCHAR(255) | `AAAA-MM-DD/PLACA_HHMMSS`, só para navegação humana |
 | `dados_brutos_json` | JSON NULL | Existe no schema; nenhum código lido o usa |

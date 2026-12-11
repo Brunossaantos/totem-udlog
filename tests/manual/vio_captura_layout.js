@@ -1322,7 +1322,7 @@ async function main() {
                 ok(s2.aberto && s2.destinos === 0 && s2.texto === 'Preencha os campos obrigatórios: rntrc.' && s2.botoes.length === 1 && s2.botoes[0].t === 'Voltar e preencher', `${viewport.width}: ${k} 422 com campo editavel usa rotulos do servidor e modal Preencha`);
                 const s3 = cf[k + 'Srv422Misto'];
                 ok(s3.aberto && s3.texto === 'Preencha os campos obrigatórios: rntrc. Faltam dados do atendimento: Placa, Ordem de coleta. Procure o atendente na portaria.' && s3.dentro, `${viewport.width}: ${k} 422 misto junta os dois textos em um modal`);
-                ok(cf[k + 'Payload'] === 'cnh_validade,crlv_ano,crlv_rntc,crlv_tipo_veiculo,crlv_uf,motorista_cpf,motorista_nome', `${viewport.width}: ${k} payload de salvar-etapa inalterado (sem placa/ordem/cliente)`);
+                ok(cf[k + 'Payload'] === 'cnh_numero,cnh_validade,crlv_ano,crlv_rntc,crlv_tipo_veiculo,crlv_uf,motorista_cpf,motorista_nome', `${viewport.width}: ${k} payload de salvar-etapa inalterado (sem placa/ordem/cliente)`);
                 const c = cf[k + 'Cheio'];
                 ok(!c.modal && c.chamadas === 'salvar-etapa' && c.destinos === (k === 'exp' ? 'exp_ajudante' : 'rec_ajudante'), `${viewport.width}: ${k} tudo preenchido avanca`);
                 const sv = cf[k + 'Servidor'];
@@ -1341,7 +1341,7 @@ async function main() {
                 // entao o teste passa a exigir limite de 60 respeitado, sem corte, altura nunca menor e nunca maior que o limite de 5 linhas.
                 ok(L.tecladoAberto && L.hDepois >= L.hAntes && L.digitouSemCorte && L.hVolta <= L.hDepois && L.hDepois <= 5 * 36 + 32, `${tg} teclado virtual digita no textarea respeitando o limite de 60 caracteres, sem corte (${L.hAntes} -> ${L.hDepois}px) e apagar nao quebra o layout (${L.hVolta}px)`);
                 ok(L.erro.length === 2 && L.erro.every(e => e.borda >= 3 && e.cor === 'rgb(163, 45, 45)' && e.txt === 'Obrigatório') && L.erroNaoEnviou && L.modal && L.focoPrimeiro, `${tg} erro com borda + "Obrigatório", modal e foco no primeiro campo invalido`);
-                ok(L.payload === 'cnh_validade,crlv_ano,crlv_rntc,crlv_tipo_veiculo,crlv_uf,motorista_cpf,motorista_nome' && L.payloadNome && L.payloadEtapa, `${tg} payload de salvar-etapa inalterado (7 campos)`);
+                ok(L.payload === 'cnh_numero,cnh_validade,crlv_ano,crlv_rntc,crlv_tipo_veiculo,crlv_uf,motorista_cpf,motorista_nome' && L.payloadNome && L.payloadEtapa, `${tg} payload de salvar-etapa (7 campos + cnh_numero)`);
                 console.log(`  confirma ${viewport.width}x${viewport.height} ${tipoC}/${variante}: valor ${Math.min(...L.fontes)}px, rotulo ${L.rotuloFonte}px, nome ${L.motH}px (${L.motLinhas} linhas)${tipoC === 'recebimento' ? ', cliente ' + L.cliH + 'px (' + L.cliLinhas + ' linhas)' : ''}, Confirmar ${L.btn.h}px, rolagem ${L.rolagem ? 'sim' : 'nao'} (${L.alturaConteudo}/${L.alturaTela})`);
                 if (process.env.CAPTURAS_DIR && variante === 'sem-espaco') {
                     await page.screenshot({ path: path.join(process.env.CAPTURAS_DIR, `confirma_${viewport.width}_${tipoC}_${variante}.png`) });
@@ -1669,7 +1669,7 @@ async function main() {
                 ok(S.cpfTec === '12345' && S.cpfColado === '12345678909', `${tg} CPF so digitos (${S.cpfTec}|${S.cpfColado})`);
                 ok(S.dataTec === '20/08/2035' && S.dataExtra === '20/08/2035' && S.dataLetras === '20' && S.dataColada === '20/08/2035', `${tg} data mascarada DD/MM/AAAA, no maximo 8 digitos, letras ignoradas (${S.dataTec}|${S.dataExtra}|${S.dataLetras})`);
                 ok(S.passos.join(',') === '2,20,20/0,20/08,20/08/2,20/08,20/0,20,2,,', `${tg} Apagar remove sem travar no hifen (${S.passos.join(',')})`);
-                ok(S.ok.n === 1 && S.ok.corpo === JSON.stringify({ id_atendimento: 7, tipo: 'cnh', nome: 'Maria de Souza', cpf: '12345678909', validade: '2035-08-20' }), `${tg} envia validade em AAAA-MM-DD (${S.ok.corpo})`);
+                ok(S.ok.n === 1 && S.ok.corpo === JSON.stringify({ id_atendimento: 7, tipo: 'cnh', nome: 'Maria de Souza', cpf: '12345678909', validade: '2035-08-20', numero_cnh: '' }), `${tg} envia validade em AAAA-MM-DD (${S.ok.corpo})`);
                 ok(S.incompleta.n === 0 && S.incompleta.erro === 'Informe a validade no formato DD/MM/AAAA' && S.inexistente.n === 0 && S.inexistente.erro === 'Informe a validade no formato DD/MM/AAAA' && S.mes13.n === 0 && S.mes13.erro === 'Informe a validade no formato DD/MM/AAAA', `${tg} data incompleta/inexistente/mes 13 nao chama a API e mostra o erro`);
                 ok(S.vazio.n === 0 && S.vazio.erro === 'Informe a validade da CNH', `${tg} validade vazia mantem a mensagem atual`);
             }

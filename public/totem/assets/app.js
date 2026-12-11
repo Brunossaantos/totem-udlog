@@ -1006,6 +1006,7 @@ const ATTR_CPF = `inputmode="numeric" maxlength="11" oninput="aplicarFiltroEntra
 const ATTR_ANO_CRLV = `inputmode="numeric" maxlength="4" oninput="aplicarFiltroEntrada(this, 'ano')"`;
 const ATTR_RNTC = `inputmode="numeric" maxlength="14" oninput="aplicarFiltroEntrada(this, 'rntc')"`;
 const ATTR_DATA = `inputmode="numeric" maxlength="10" oninput="aplicarFiltroEntrada(this, 'data')"`;
+const ATTR_CNH_NUMERO = `inputmode="numeric" maxlength="20" oninput="aplicarFiltroEntrada(this, 'cnhNumero')"`;
 function apenasLetrasEspaco(v) { return String(v || '').replace(/[^\p{L} ]/gu, ''); }
 function apenasDigitos(v, max) { const d = String(v || '').replace(/\D/g, ''); return max ? d.slice(0, max) : d; }
 function mascaraDataBr(v) {
@@ -1035,6 +1036,7 @@ const FILTROS_ENTRADA = {
     nomeMaiusc: (v) => apenasLetrasEspaco(v).toUpperCase().slice(0, 60),
     nomeMotorista: (v) => apenasLetrasEspaco(v).slice(0, 60),
     rntc: (v) => apenasDigitos(v, 14),
+    cnhNumero: (v) => apenasDigitos(v, 20),
     ano: (v) => apenasDigitos(v, 4),
 };
 function mascaraPlaca(valor) {
@@ -1072,6 +1074,9 @@ const UF_LISTA = [
 function campoSomenteLeitura(rotulo, id, valor) {
     return `<div class="campo"><label>${rotulo}</label><input id="${id}" autocomplete="off" readonly tabindex="-1" aria-readonly="true" style="opacity:.8" value="${escapeHtml(valor)}"></div>`;
 }
+function campoBloqueado(rotulo, id, valor) {
+    return `<div class="campo campo-bloqueado"><label>${rotulo}</label><input id="${id}" autocomplete="off" readonly tabindex="-1" aria-readonly="true" value="${escapeHtml(valor)}"></div>`;
+}
 function campoTipoVeiculoCrlv(id, valorAuto) {
     return valorAuto ? campoSomenteLeitura('Tipo de veículo', id, valorAuto) : campo('Tipo de veículo', id, '', 'maxlength="30"');
 }
@@ -1088,10 +1093,9 @@ function telaDados() {
     const d = state.dados || {};
     return `<div class="subtitulo">Dados da ordem — toque para editar</div>
         <div class="grade-campos">
-            ${campo('Cliente', 'campoCliente', d.cliente_nome)}
-            ${campo('CNPJ', 'campoCnpj', d.cliente_cnpj)}
+            ${campoBloqueado('Cliente', 'campoCliente', d.cliente_nome)}
+            ${campoBloqueado('CNPJ', 'campoCnpj', d.cliente_cnpj)}
             ${campo('Placa', 'campoPlacaDados', state.placa)}
-            ${campo('Veículo', 'campoVeiculo', d.veiculo)}
             ${campo('Ordem de coleta', 'campoOc', d.numero)}
         </div>
         <button class="btn-primario" id="btnAvancarDados" style="max-width:320px;margin:0 auto" onclick="avancarDados()">Avançar</button>`;
@@ -1548,6 +1552,7 @@ function telaExpCnhManual() {
             ${campo('Nome completo', 'expManualCnhNome', '', ATTR_NOME_MAIUSC)}
             ${campo('CPF', 'expManualCnhCpf', '', ATTR_CPF)}
             ${campo('Validade CNH (DD/MM/AAAA)', 'expManualCnhValidade', '', ATTR_DATA)}
+            ${campo('Número da CNH (opcional)', 'expManualCnhNumero', '', ATTR_CNH_NUMERO)}
         </div>
         <div class="status-scanner" id="expManualStatus"></div>
         <button class="btn-primario" id="expManualBtn" style="max-width:320px;margin:0 auto" onclick="expConfirmarCnhManual()">Confirmar</button>`;
@@ -1558,6 +1563,7 @@ async function expConfirmarCnhManual() {
     const nome = document.getElementById('expManualCnhNome').value.trim();
     const cpf = document.getElementById('expManualCnhCpf').value.trim();
     const validadeBr = document.getElementById('expManualCnhValidade').value.trim();
+    const numeroCnh = apenasDigitos(document.getElementById('expManualCnhNumero').value, 20);
     const statusEl = document.getElementById('expManualStatus');
 
     if (!nome) return mostrarErroTela('Informe o nome completo');
@@ -1575,7 +1581,7 @@ async function expConfirmarCnhManual() {
         const resultado = await api('documento.php', 'preencher-manual', {
             id_atendimento: state.idAtendimento,
             tipo: 'cnh',
-            nome, cpf, validade,
+            nome, cpf, validade, numero_cnh: numeroCnh,
         });
         if (!resultado.pode_avancar) {
             const msg = resultado.motivo || 'Dados da CNH não aprovados';
@@ -2321,6 +2327,7 @@ function telaConfirma(tipoTexto) {
             linhaConfirma('Nome do motorista', 'confMotorista', String(d.motorista_nome || '').slice(0, 60), true, true, true, ATTR_NOME_MOTORISTA)
             + linhaConfirma('CPF', 'confCpf', apenasDigitos(d.motorista_cpf, 11), true, false, false, ATTR_CPF)
             + linhaConfirma('Validade da CNH (DD/MM/AAAA)', 'confCnhValidade', dataIsoParaBr(d.cnh_validade), true, false, false, ATTR_DATA)
+            + linhaConfirma('Número da CNH (opcional)', 'confCnhNumero', apenasDigitos(d.cnh_numero, 20), false, false, false, ATTR_CNH_NUMERO)
             + avisoCnhVencidaHtml(d))}
         ${cartaoConfirma('Veículo', 'caminhao',
             linhaConfirmaLeitura('Placa', 'confPlaca', state.placa)
@@ -2361,6 +2368,7 @@ async function confirmarDados() {
         motorista_nome: document.getElementById('confMotorista').value,
         motorista_cpf: document.getElementById('confCpf').value,
         cnh_validade: validadeIso,
+        cnh_numero: apenasDigitos(document.getElementById('confCnhNumero').value, 20),
         crlv_ano: document.getElementById('confCrlvAno').value,
         crlv_uf: document.getElementById('confCrlvUf').value,
         crlv_rntc: document.getElementById('confCrlvRntc').value,
@@ -4646,6 +4654,7 @@ function telaRecCnhManual() {
             ${campo('Nome completo', 'recManualCnhNome', '', ATTR_NOME_MAIUSC)}
             ${campo('CPF', 'recManualCnhCpf', '', ATTR_CPF)}
             ${campo('Validade CNH (DD/MM/AAAA)', 'recManualCnhValidade', '', ATTR_DATA)}
+            ${campo('Número da CNH (opcional)', 'recManualCnhNumero', '', ATTR_CNH_NUMERO)}
         </div>
         <div class="status-scanner" id="recManualStatus"></div>
         <button class="btn-primario" id="recManualBtn" style="max-width:320px;margin:0 auto" onclick="recConfirmarCnhManual()">Confirmar</button>`;
@@ -4656,6 +4665,7 @@ async function recConfirmarCnhManual() {
     const nome = document.getElementById('recManualCnhNome').value.trim();
     const cpf = document.getElementById('recManualCnhCpf').value.trim();
     const validadeBr = document.getElementById('recManualCnhValidade').value.trim();
+    const numeroCnh = apenasDigitos(document.getElementById('recManualCnhNumero').value, 20);
     const statusEl = document.getElementById('recManualStatus');
 
     if (!nome) return mostrarErroTela('Informe o nome completo');
@@ -4673,7 +4683,7 @@ async function recConfirmarCnhManual() {
         const resultado = await api('documento.php', 'preencher-manual', {
             id_atendimento: state.idAtendimento,
             tipo: 'cnh',
-            nome, cpf, validade,
+            nome, cpf, validade, numero_cnh: numeroCnh,
         });
         if (!resultado.pode_avancar) {
             const msg = resultado.motivo || 'Dados da CNH não aprovados';

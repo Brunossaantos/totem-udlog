@@ -817,6 +817,7 @@ class AtendimentoController
             'motorista_nome' => $texto($a['motorista_nome'] ?? null),
             'motorista_cpf' => $texto($a['motorista_cpf'] ?? null),
             'cnh_validade' => $validade,
+            'cnh_numero' => $texto($a['cnh_numero'] ?? null),
             'crlv_ano' => $texto($a['crlv_ano'] ?? null),
             'crlv_uf' => $texto($a['crlv_uf'] ?? null),
             'crlv_rntc' => $texto($a['crlv_rntc'] ?? null),

@@ -51,6 +51,7 @@ class AtendimentoRn
         $nomeNormalizado = trim((string) ($dados['motorista_nome'] ?? ''));
         $cpfNormalizado = preg_replace('/\D/', '', (string) ($dados['motorista_cpf'] ?? ''));
         $cnhValidadeNormalizada = $this->normalizarDataParaComparacao($dados['cnh_validade'] ?? null);
+        $cnhNumeroNormalizado = \Util\CnhNumero::normalizar(array_key_exists('cnh_numero', $dados) ? $dados['cnh_numero'] : ($atendimento['cnh_numero'] ?? null));
         $crlvAnoNormalizado = (isset($dados['crlv_ano']) && is_numeric($dados['crlv_ano'])) ? (int) $dados['crlv_ano'] : null;
         $crlvUfNormalizada = strtoupper(trim((string) ($dados['crlv_uf'] ?? '')));
         $crlvUfNormalizada = $crlvUfNormalizada !== '' ? $crlvUfNormalizada : null;
@@ -118,7 +119,8 @@ class AtendimentoRn
             $cnhOrigem,
             $cnhStatusRevisao,
             $crlvOrigem,
-            $crlvStatusRevisao
+            $crlvStatusRevisao,
+            $cnhNumeroNormalizado
         );
     }
 
@@ -144,6 +146,9 @@ class AtendimentoRn
             || !preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $validadeNorm, $m)
             || !checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
             $ausentes['cnh_validade'] = 'validade da CNH';
+        }
+        if (!\Util\CnhNumero::analisar($dados['cnh_numero'] ?? null)['valido']) {
+            $ausentes['cnh_numero'] = 'numero da CNH (somente numeros, ate ' . \Util\CnhNumero::TAMANHO_MAXIMO . ' digitos)';
         }
         $ano = $texto($dados['crlv_ano'] ?? null);
         if (!ctype_digit($ano) || (int) $ano <= 0) {
