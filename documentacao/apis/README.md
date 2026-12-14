@@ -23,6 +23,7 @@ A mesma de [banco-dados.md](../banco-dados.md), com a correspondência pedida pa
 | [impressao-servico-local.md](impressao-servico-local.md) | `public/api/impressao.php`, `impressao-teste.php` (diagnóstico) e o serviço Node `servico-impressao-local/` | quiosque -> PHP (gera o PDF) e quiosque -> serviço local no mini PC (imprime) |
 | [vio-api-br.md](vio-api-br.md) | validação de CNH/CRLV por QR | PHP -> vio.api.br; o polling é do front, via `documento.php` |
 | [talent-checkin.md](talent-checkin.md) | check-in no Talent WMS | PHP -> Talent (`POST /Portaria/Checkin`) |
+| [sic-envio-unico.md](sic-envio-unico.md) | envio único ao SIC após o sucesso do Talent | PHP -> SIC (`POST` JSON, header `X-Api-Token`) |
 | [banco-gestao-coletas.md](banco-gestao-coletas.md) | ordens de coleta no banco externo | PHP -> banco externo por PDO (não é HTTP) |
 | [n8n-anexo-ordem-coleta.md](n8n-anexo-ordem-coleta.md) | `public/api/ordem-coleta-anexo.php` | n8n -> servidor PHP |
 | [gestao-rotas.md](gestao-rotas.md) | páginas e ações de `public/gestao/*.php` | navegador do gestor -> servidor PHP |

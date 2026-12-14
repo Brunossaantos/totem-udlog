@@ -21,6 +21,7 @@ class OrdemColetaDao
                 oc.numero_ordem_coleta AS numero,
                 c.razao_social AS cliente_nome,
                 c.cnpj AS cliente_cnpj,
+                oc.transportadora_nome,
                 oc.criado_em AS data
             FROM tb_ordens_coleta oc
             INNER JOIN tb_clientes c ON c.id = oc.cliente_id

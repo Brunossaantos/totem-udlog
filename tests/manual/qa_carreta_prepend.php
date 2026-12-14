@@ -37,6 +37,9 @@ $qaPares = [
     'VIO_API_BR_BASE_URL' => 'https://127.0.0.1:9',
     'VIO_API_BR_API_KEY' => 'chave-falsa-qa',
     'IMPRESSAO_LOCAL_URL' => 'http://127.0.0.1:9',
+    'SIC_API_URL' => 'http://127.0.0.1:9',
+    'SIC_API_TOKEN' => 'token-falso-qa',
+    'SIC_ENVIO_ATIVO' => 'false',
 ];
 $qaStorage = getenv('QA_CARRETA_STORAGE');
 if ($qaStorage !== false && $qaStorage !== '') {
@@ -46,6 +49,10 @@ foreach (getenv() as $qaChave => $qaValor) {
     if (strpos($qaChave, 'QA_CARRETA_ENV_') === 0) {
         $qaPares[substr($qaChave, strlen('QA_CARRETA_ENV_'))] = $qaValor === '__VAZIO__' ? '' : $qaValor;
     }
+}
+if (!in_array(parse_url((string) $qaPares['SIC_API_URL'], PHP_URL_HOST), ['127.0.0.1', 'localhost'], true)) {
+    fwrite(STDERR, "QA prepend carreta: SIC_API_URL nao-local; abortando.\n");
+    exit(3);
 }
 foreach ($qaPares as $qaChave => $qaValor) {
     $_ENV[$qaChave] = $qaValor;

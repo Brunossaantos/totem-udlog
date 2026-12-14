@@ -142,6 +142,7 @@ CREATE TABLE tb_atendimento (
     ordem_coleta      VARCHAR(50) NULL,
     cliente_nome      VARCHAR(150) NULL,
     cliente_cnpj      VARCHAR(20) NULL,
+    transportadora_nome VARCHAR(150) NULL,
 
     motorista_nome    VARCHAR(150) NULL,
     motorista_cpf     VARCHAR(14) NULL,
@@ -251,6 +252,15 @@ CREATE TABLE tb_atendimento (
     talent_checkin_status ENUM('NAO_ENVIADO','ENVIANDO','ENVIADO','ERRO_REPROCESSAVEL','ENVIO_INDETERMINADO') NOT NULL DEFAULT 'NAO_ENVIADO',
     talent_tentativa_id VARCHAR(32) NULL,
     talent_status_iniciado_em DATETIME NULL,
+
+    -- Envio UNICO ao SIC apos o Talent (sem reenvio). Ver sql/migrations/025_tb_atendimento_sic_transportadora.sql.
+    -- NUNCA guarda corpo bruto, payload, token nem dado pessoal.
+    sic_status        ENUM('NAO_ENVIADO','ENVIANDO','ENVIADO','ERRO','NAO_ENVIADO_PRE_REQUISITO') NOT NULL DEFAULT 'NAO_ENVIADO',
+    sic_tentativa_em  DATETIME NULL,
+    sic_http_status   SMALLINT NULL,
+    sic_codigo        VARCHAR(40) NULL,
+    sic_id_fac        VARCHAR(30) NULL,
+    sic_ja_existia    TINYINT(1) NULL,
 
     criado_em         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     atualizado_em     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

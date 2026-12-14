@@ -28,6 +28,7 @@ function ocQaCriarAmbiente(): array
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
         numero_ordem_coleta VARCHAR(50) NOT NULL,
         cliente_id BIGINT UNSIGNED NOT NULL,
+        transportadora_nome VARCHAR(150) DEFAULT NULL,
         placa_prevista VARCHAR(10) DEFAULT NULL,
         cnh_prevista VARCHAR(20) DEFAULT NULL,
         status ENUM(\'ATIVA\',\'INATIVA\') NOT NULL DEFAULT \'ATIVA\',

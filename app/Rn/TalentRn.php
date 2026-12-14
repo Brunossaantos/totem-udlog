@@ -5,6 +5,7 @@ namespace App\Rn;
 use App\Dao\AtendimentoDao;
 use Util\AnexoPdfHelper;
 use Util\CnhNumero;
+use Util\TextoExterno;
 
 class TalentRn
 {
@@ -12,13 +13,15 @@ class TalentRn
 
     private const FORMATO_ANEXO_ATIVO = 'anexos';
     private const TIPO_TALENT_MAX = 30;
+    public const TRANSPORTADORA_MAX = 50;
 
     public function __construct(
         private TalentClient $talentClient,
         private AtendimentoDao $atendimentoDao,
         private string $caminhoBase,
         private ?AnexoOrdemColetaLeitor $leitorAnexoOrdemColeta = null,
-        private ?\Closure $consultaPesagem = null
+        private ?\Closure $consultaPesagem = null,
+        private ?\Closure $consultaPernoite = null
     ) {}
 
     public function processarCheckin(array $atendimento, array $empresa, array $notas, ?callable $revalidar = null): array
@@ -82,6 +85,15 @@ class TalentRn
 
     private function montarPayload(array $atendimento, array $notas, array $empresa): array
     {
+        $payload = $this->montarPayloadSemAnexos($atendimento, $notas, $empresa);
+
+        $payload[self::FORMATO_ANEXO_ATIVO] = $this->montarAnexos($atendimento, $notas);
+
+        return $payload;
+    }
+
+    public function montarPayloadSemAnexos(array $atendimento, array $notas, array $empresa): array
+    {
         $cnpjArmazem = preg_replace('/\D/', '', (string) ($empresa['cnpj'] ?? ''));
         if (strlen($cnpjArmazem) !== 14) {
             throw new \RuntimeException('cnpj_armazem_invalido');
@@ -143,6 +155,11 @@ class TalentRn
             $payload['reboque'] = $reboque;
         }
 
+        $nomeTransportadora = $this->nomeTransportadoraParaEnvio($atendimento);
+        if ($nomeTransportadora !== null) {
+            $payload['nomeTransportadora'] = $nomeTransportadora;
+        }
+
         if (!empty($atendimento['possui_ajudante']) && trim((string) ($atendimento['ajudante_nome'] ?? '')) !== '') {
             $payload['ajudantes'] = [[
                 'cpf' => preg_replace('/\D/', '', (string) ($atendimento['ajudante_cpf'] ?? '')),
@@ -152,14 +169,34 @@ class TalentRn
 
         if (($_ENV['TALENT_ENVIAR_PESAGEM_PERNOITE'] ?? '') !== 'false') {
             $payload['exigePesagem'] = $this->clienteExigePesagem($cnpjDepositante);
-            $payload['temPernoite'] = false;
+            $payload['temPernoite'] = $this->clienteTemPernoite($cnpjDepositante);
         }
 
         $payload['doctos'] = $this->montarDoctos($atendimento, $notas);
 
-        $payload[self::FORMATO_ANEXO_ATIVO] = $this->montarAnexos($atendimento, $notas);
-
         return $payload;
+    }
+
+    private function nomeTransportadoraParaEnvio(array $atendimento): ?string
+    {
+        if (($atendimento['tipo'] ?? null) !== 'expedicao') {
+            return null;
+        }
+
+        return TextoExterno::limpar($atendimento['transportadora_nome'] ?? null, self::TRANSPORTADORA_MAX);
+    }
+
+    private function clienteTemPernoite(string $cnpjDepositante): bool
+    {
+        if ($this->consultaPernoite === null) {
+            return false;
+        }
+
+        try {
+            return ($this->consultaPernoite)($cnpjDepositante) === true;
+        } catch (\Throwable $e) {
+            return false;
+        }
     }
 
     private function clienteExigePesagem(string $cnpjDepositante): bool

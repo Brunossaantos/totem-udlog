@@ -20,6 +20,8 @@ use App\Rn\OrdemColetaClient;
 use App\Rn\AnexoOrdemColetaLeitor;
 use App\Rn\TalentRn;
 use App\Rn\TalentClient;
+use App\Rn\SicRn;
+use App\Rn\SicClient;
 use App\Rn\DocumentoRn;
 use App\Rn\LgpdRn;
 use App\Rn\NotaFiscalRn;
@@ -41,8 +43,10 @@ $talentRn = new TalentRn(
     new AtendimentoDao($pdo),
     $_ENV['STORAGE_PATH'],
     AnexoOrdemColetaLeitor::padrao(),
-    static fn (string $cnpj): ?bool => (new ClienteGestaoDao($pdo))->exigePesagemPorCnpj($cnpj)
+    static fn (string $cnpj): ?bool => (new ClienteGestaoDao($pdo))->exigePesagemPorCnpj($cnpj),
+    static fn (string $cnpj): ?bool => (new ClienteGestaoDao($pdo))->temPernoitePorCnpj($cnpj)
 );
+$sicRn = new SicRn(SicClient::doAmbiente(), new AtendimentoDao($pdo), $talentRn);
 
 $documentoRn = new DocumentoRn(new VioCacheDao($pdo), new AtendimentoDao($pdo));
 
@@ -60,7 +64,9 @@ $controller = new AtendimentoController(
     $lgpdRn,
     $pdo,
     new NotaFiscalRn(new AtendimentoNotaDao($pdo), new ClienteDao($pdo)),
-    new ClienteDao($pdo)
+    new ClienteDao($pdo),
+    null,
+    $sicRn
 );
 
 $acao = $_GET['acao'] ?? '';

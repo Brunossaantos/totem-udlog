@@ -1,5 +1,7 @@
 # Talent WMS: check-in da portaria
 
+> Depois do sucesso do Talent, o `finalizar` faz um segundo POST, único, ao SIC: [sic-envio-unico.md](sic-envio-unico.md). Falha do SIC nunca altera o Talent nem a resposta do `finalizar`.
+
 Integração chamada no `finalizar` (`public/api/atendimento.php?acao=finalizar`). Código: `app/Rn/TalentClient.php` (HTTP), `app/Rn/TalentRn.php` (payload e estados), `app/Rn/TalentClientException.php` (categorias de erro). Fluxo funcional: [07 - Check-in no Talent](../fluxos/07-checkin-talent.md). Convenções: [README.md](README.md). Banco: [banco-dados.md](../banco-dados.md). Legenda: **[C]** código, **[T: nome]** teste, **[A]** ambiente/terceiro, **[P]** pendente. Quando a informação vem de `docs/manual_talent.md`, a linha diz **INFORMADO PELO FORNECEDOR**.
 
 ## Fontes e confiança
@@ -45,6 +47,8 @@ Exemplo fictício (Expedição, com ajudante):
 | `tipoEmbDesemb` | `Embarque` (expedição) ou `Desembarque` (recebimento), capitalizados |
 | `veiculo` | `placa` (só A-Z0-9, maiúscula), `uf` (lista de UFs válidas), `rntc`, `tipo` (do CRLV) |
 | `motorista` | `cpf` (11 dígitos), `nome` |
+| `nomeTransportadora` | Só na Expedição: `tb_atendimento.transportadora_nome` (lido de `tb_ordens_coleta.transportadora_nome` na seleção da OC), normalizado e limitado a **50 caracteres**. Vazio/ausente e Recebimento: omitido. O manual não documenta o tamanho máximo deste campo: o limite de 50 vem do contrato do SIC (decisão conservadora). **[P]** |
+| `exigePesagem`, `temPernoite` | Só com `TALENT_ENVIAR_PESAGEM_PERNOITE` diferente de `false`. `exigePesagem` = `tb_cliente.exige_pesagem` (fallback `true`); `temPernoite` = `tb_cliente.tem_pernoite` por CNPJ (cliente inexistente, ambíguo ou consulta indisponível = `false`), sempre booleano |
 | `ajudantes` | só se `possui_ajudante` e nome não vazio; `[{cpf, nome}]` (CPF do ajudante: 11 dígitos, sem validação de DV, decisão do usuário) |
 | `doctos` | Expedição: um `{"tipo":"ORDEM_COLETA","nrDocto":<ordem>}`; Recebimento: um `{"tipo":"NOTA_FISCAL","nrDocto":<número>}` por nota (nota sem número = falha de montagem) |
 | `anexos[]` | `{anexoBase64, descricao}`: um PDF por nota (`Nota Fiscal 01`, `02`...; gerado da foto JPEG) e, só na Expedição, o PDF da OC (`Ordem de Coleta`) |
@@ -52,7 +56,7 @@ Exemplo fictício (Expedição, com ajudante):
 - **Anexos em base64 puro**, sem prefixo `data:...;base64,`. O manual deixa o prefixo como pendência; o formato puro funcionou no Talent (registro de teste 38018, leitura de QR ok). **[A]** **[P]** (manual)
 - Anexo da OC (`AnexoOrdemColetaLeitor::buscar`, por CNPJ e número): **qualquer falha segue sem anexo** e só grava uma linha de log (`anexo_ordem_coleta_omitido id_atendimento=<n> motivo=<codigo>`); o check-in nunca falha por isso. Origem do PDF: [n8n-anexo-ordem-coleta.md](n8n-anexo-ordem-coleta.md). Nota cuja foto não existe em disco é pulada. **[C]**
 - `montarAnexosGzip` existe em `TalentRn` e **nunca é chamado** (o formato ativo é `anexos`). **[C]**
-- O manual lista campos opcionais (`reboque`, `paletes`, `obs` etc.) que o projeto **não envia**. **[C]**
+- O manual lista campos opcionais (`paletes`, `obs`, `cnpjTransportadora` etc.) que o projeto **não envia**. **[C]**
 
 ## Timeouts
 

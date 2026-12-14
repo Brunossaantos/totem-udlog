@@ -30,6 +30,27 @@ final class LogCatalogo
         'erro_http', 'resposta_ilegivel', 'erro_montagem_payload',
     ];
 
+    public const CATEGORIAS_ERRO_SIC = [
+        'erro_validacao', 'erro_autenticacao', 'nao_encontrado', 'conflito', 'regra_negocio',
+        'erro_servidor', 'timeout', 'erro_indeterminado', 'erro_conexao', 'erro_http',
+        'resposta_ilegivel', 'config_ausente', 'excecao',
+        'sem_nrcnh', 'placa_invalida', 'dados_obrigatorios', 'payload_invalido',
+    ];
+
+    public const CODIGOS_SIC = [
+        'CORPO_VAZIO', 'JSON_INVALIDO', 'TIPO_INVALIDO', 'PLACA_INVALIDA', 'CNPJ_INVALIDO',
+        'MOTORISTA_INVALIDO', 'NAO_AUTORIZADO', 'PRE_ENTRADA_NAO_ENCONTRADA', 'PRE_ENTRADA_AMBIGUA',
+        'UPDATE_NAO_APLICADO', 'CLIENTE_NAO_CADASTRADO', 'METODO', 'BANCO_INDISPONIVEL',
+        'ERRO_INTERNO', 'NAO_CONFIGURADO',
+    ];
+
+    public const CODIGOS_SIC_LOG = [
+        'corpo_vazio', 'json_invalido', 'tipo_invalido', 'placa_invalida', 'cnpj_invalido',
+        'motorista_invalido', 'nao_autorizado', 'pre_entrada_nao_encontrada', 'pre_entrada_ambigua',
+        'update_nao_aplicado', 'cliente_nao_cadastrado', 'metodo', 'banco_indisponivel',
+        'erro_interno', 'nao_configurado',
+    ];
+
     public const MOTIVOS_DOCUMENTO = [
         'crlv_vencido', 'crlv_exercicio_futuro', 'placa_reboque_igual_cavalo', 'placa_divergente',
         'cnh_vencida', 'leitura_failed', 'vio_result_ausente', 'qr_type_inesperado',
@@ -62,6 +83,8 @@ final class LogCatalogo
     public const DOMINIO = [
         'motivo' => ['enum', self::MOTIVOS],
         'categoria_erro' => ['enum', self::CATEGORIAS_ERRO_TALENT],
+        'categoria_erro_sic' => ['enum', self::CATEGORIAS_ERRO_SIC],
+        'codigo_sic' => ['enum', self::CODIGOS_SIC_LOG],
         'documento' => ['enum', self::DOCUMENTOS],
         'fluxo' => ['enum', self::FLUXOS_DOCUMENTO],
         'tentativa' => ['int', 1, 999],
@@ -81,7 +104,7 @@ final class LogCatalogo
         'falhas' => ['int', 0, 99999],
     ];
 
-    public const ORDEM_DOMINIO = ['alvo', 'job', 'motivo', 'categoria_erro', 'documento', 'fluxo', 'tentativa', 'motivo_codigo', 'exercicio_informado', 'exercicio_atual', 'final_digito', 'etapa', 'encerrado_por', 'ultimo_documento', 'ultimo_motivo', 'logs_apagados', 'auditoria_apagados', 'lotes', 'itens', 'falhas'];
+    public const ORDEM_DOMINIO = ['alvo', 'job', 'motivo', 'categoria_erro', 'categoria_erro_sic', 'codigo_sic', 'documento', 'fluxo', 'tentativa', 'motivo_codigo', 'exercicio_informado', 'exercicio_atual', 'final_digito', 'etapa', 'encerrado_por', 'ultimo_documento', 'ultimo_motivo', 'logs_apagados', 'auditoria_apagados', 'lotes', 'itens', 'falhas'];
 
     public const CATEGORIAS = [
         'totem_nao_autorizado' => [
@@ -123,6 +146,11 @@ final class LogCatalogo
             'origem' => 'por_tipo', 'nivel' => 'ERRO',
             'mensagem' => 'Envio ao Talent com resultado indeterminado.',
             'janela' => 300, 'contexto' => ['id_atendimento', 'id_totem', 'tipo', 'excecao', 'http', 'categoria_erro'],
+        ],
+        'sic_falha' => [
+            'origem' => 'por_tipo', 'nivel' => 'ERRO',
+            'mensagem' => 'Envio ao SIC não concluído (envio único, sem reenvio).',
+            'janela' => 300, 'contexto' => ['id_atendimento', 'id_totem', 'tipo', 'http', 'categoria_erro_sic', 'codigo_sic'],
         ],
         'vio_falha_integracao' => [
             'origem' => 'por_tipo', 'nivel' => 'ERRO',

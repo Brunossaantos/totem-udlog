@@ -58,3 +58,6 @@ tests/fixtures/*
 # de referencia da impressora — nunca versionar.
 exemplos/
 epson/
+
+# Pacotes/copias de atualizacao locais (codigo duplicado e dumps de banco) - nunca versionar.
+atualizacao/

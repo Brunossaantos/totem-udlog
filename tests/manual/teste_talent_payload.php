@@ -111,9 +111,9 @@ afirmar('Expedicao: doctos[0].nrDocto = ordem_coleta do atendimento', $payloadEx
 afirmar("Expedicao: 'ajudantes' AUSENTE (nenhum ajudante informado)", !array_key_exists('ajudantes', $payloadExp));
 // ALTERADO (decisao aprovada: pesagem/pernoite no Talent): exigePesagem e temPernoite DEIXARAM de ser "opcionais sem fonte":
 // passam a ser enviados sempre (TALENT_ENVIAR_PESAGEM_PERNOITE != false). Sem a closure de pesagem (como neste teste) o
-// fallback e exigePesagem=true; temPernoite e sempre false. A cobertura detalhada esta em teste_carreta_payload_talent.php.
+// fallback e exigePesagem=true; temPernoite vem de tb_cliente.tem_pernoite (sem consulta injetada = false). A cobertura detalhada esta em teste_carreta_payload_talent.php.
 afirmar('Expedicao: exigePesagem presente como booleano true (fallback sem consulta de cliente)', array_key_exists('exigePesagem', $payloadExp) && $payloadExp['exigePesagem'] === true);
-afirmar('Expedicao: temPernoite presente como booleano false', array_key_exists('temPernoite', $payloadExp) && $payloadExp['temPernoite'] === false);
+afirmar('Expedicao: temPernoite presente como booleano false (sem consulta injetada neste teste)', array_key_exists('temPernoite', $payloadExp) && $payloadExp['temPernoite'] === false);
 foreach (['reboque', 'cnpjTransportadora', 'nomeTransportadora', 'paletes', 'nrContainer', 'lacreContainer', 'delivery', 'obs'] as $campoOpcional) {
     afirmar("Expedicao: campo opcional sem fonte '{$campoOpcional}' AUSENTE do payload", !array_key_exists($campoOpcional, $payloadExp));
 }

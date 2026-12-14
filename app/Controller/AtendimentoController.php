@@ -4,6 +4,7 @@ namespace App\Controller;
 
 use App\Rn\AtendimentoRn;
 use App\Rn\TalentRn;
+use App\Rn\SicRn;
 use App\Rn\DocumentoRn;
 use App\Rn\OrdemColetaClient;
 use App\Rn\LgpdRn;
@@ -39,7 +40,8 @@ class AtendimentoController
         private ?PDO $pdo = null,
         private ?NotaFiscalRn $notaFiscalRn = null,
         private ?ClienteDao $clienteDao = null,
-        private ?NotaArquivoStorage $notaArquivoStorage = null
+        private ?NotaArquivoStorage $notaArquivoStorage = null,
+        private ?SicRn $sicRn = null
     ) {}
 
     private function notaFiscalRn(): NotaFiscalRn
@@ -97,9 +99,9 @@ class AtendimentoController
             }
             if (count($ordens) === 1) {
                 $this->atendimentoRn->selecionarOrdem($idAtendimento, $ordens[0]);
-                Resposta::sucesso(['id_atendimento' => $idAtendimento, 'proxima_tela' => 'dados_encontrados', 'dados' => $ordens[0]]);
+                Resposta::sucesso(['id_atendimento' => $idAtendimento, 'proxima_tela' => 'dados_encontrados', 'dados' => self::ordemParaResposta($ordens[0])]);
             }
-            Resposta::sucesso(['id_atendimento' => $idAtendimento, 'proxima_tela' => 'selecionar_ordem', 'ordens' => $ordens]);
+            Resposta::sucesso(['id_atendimento' => $idAtendimento, 'proxima_tela' => 'selecionar_ordem', 'ordens' => array_map([self::class, 'ordemParaResposta'], $ordens)]);
         }
 
         Resposta::sucesso(['id_atendimento' => $idAtendimento, 'proxima_tela' => 'quantidade_notas']);
@@ -170,7 +172,14 @@ class AtendimentoController
         }
 
         $this->atendimentoRn->selecionarOrdem($idAtendimento, $ordemReal);
-        Resposta::sucesso(['proxima_tela' => 'dados_encontrados', 'dados' => $ordemReal]);
+        Resposta::sucesso(['proxima_tela' => 'dados_encontrados', 'dados' => self::ordemParaResposta($ordemReal)]);
+    }
+
+    private static function ordemParaResposta(array $ordem): array
+    {
+        unset($ordem['transportadora_nome']);
+
+        return $ordem;
     }
 
     private ?TipoVeiculoDao $tipoVeiculoDao = null;
@@ -1008,6 +1017,7 @@ class AtendimentoController
                         (string) ($atendimento['cliente_cnpj'] ?? '')
                     );
                 }
+                $this->tentarEnviarSic($atendimento, $empresa, $notas, $idTotem);
                 Resposta::sucesso(['senha' => $resultado['senha'], 'protocolo' => $resultado['protocolo']]);
                 return;
             case 'EM_ANDAMENTO':
@@ -1055,6 +1065,19 @@ class AtendimentoController
                 return;
             default:
                 Resposta::erro('Nao foi possivel processar o check-in agora', 500);
+        }
+    }
+
+    private function tentarEnviarSic(array $atendimento, array $empresa, array $notas, int $idTotem): void
+    {
+        if ($this->sicRn === null) {
+            return;
+        }
+
+        try {
+            $this->sicRn->enviarAposTalent($atendimento, $empresa, $notas, $idTotem);
+        } catch (\Throwable $e) {
+            error_log('[AtendimentoController] sic_envio_excecao id_atendimento=' . (int) ($atendimento['id_atendimento'] ?? 0) . ' classe=' . preg_replace('/[^A-Za-z0-9_\\\\]/', '', get_class($e)));
         }
     }
 

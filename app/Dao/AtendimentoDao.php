@@ -137,14 +137,16 @@ class AtendimentoDao
     {
         $stmt = $this->pdo->prepare('
             UPDATE tb_atendimento
-            SET ordem_coleta = :oc, cliente_nome = :cliente, cliente_cnpj = :cnpj, etapa_atual = "dados_encontrados"
+            SET ordem_coleta = :oc, cliente_nome = :cliente, cliente_cnpj = :cnpj,
+                transportadora_nome = :transportadora, etapa_atual = "dados_encontrados"
             WHERE id_atendimento = :id
         ');
         $stmt->execute([
-            'oc'      => $ordem['numero'],
-            'cliente' => $ordem['cliente_nome'],
-            'cnpj'    => $ordem['cliente_cnpj'],
-            'id'      => $id,
+            'oc'             => $ordem['numero'],
+            'cliente'        => $ordem['cliente_nome'],
+            'cnpj'           => $ordem['cliente_cnpj'],
+            'transportadora' => \Util\TextoExterno::limpar($ordem['transportadora_nome'] ?? null, 150),
+            'id'             => $id,
         ]);
     }
 
@@ -858,6 +860,42 @@ class AtendimentoDao
               AND talent_checkin_status = 'ENVIANDO' AND status != 'concluido'
         ");
         $stmt->execute(['id' => $id, 'tentativa' => $tentativaId]);
+
+        return $stmt->rowCount() > 0;
+    }
+
+    public function iniciarEnvioSic(int $id): bool
+    {
+        $stmt = $this->pdo->prepare("
+            UPDATE tb_atendimento
+            SET sic_status = 'ENVIANDO', sic_tentativa_em = NOW(),
+                sic_http_status = NULL, sic_codigo = NULL, sic_id_fac = NULL, sic_ja_existia = NULL
+            WHERE id_atendimento = :id AND sic_status = 'NAO_ENVIADO' AND talent_checkin_status = 'ENVIADO'
+        ");
+        $stmt->execute(['id' => $id]);
+
+        return $stmt->rowCount() > 0;
+    }
+
+    public function gravarResultadoEnvioSic(int $id, string $statusFinal, ?int $http, ?string $codigo, ?string $idFac, ?bool $jaExistia): bool
+    {
+        if (!in_array($statusFinal, ['ENVIADO', 'ERRO', 'NAO_ENVIADO_PRE_REQUISITO'], true)) {
+            return false;
+        }
+
+        $stmt = $this->pdo->prepare("
+            UPDATE tb_atendimento
+            SET sic_status = :status, sic_http_status = :http, sic_codigo = :codigo,
+                sic_id_fac = :id_fac, sic_ja_existia = :ja_existia
+            WHERE id_atendimento = :id AND sic_status = 'ENVIANDO'
+        ");
+        $stmt->bindValue('status', $statusFinal, PDO::PARAM_STR);
+        $stmt->bindValue('http', $http, $http === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
+        $stmt->bindValue('codigo', $codigo, $codigo === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
+        $stmt->bindValue('id_fac', $idFac, $idFac === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
+        $stmt->bindValue('ja_existia', $jaExistia === null ? null : (int) $jaExistia, $jaExistia === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
+        $stmt->bindValue('id', $id, PDO::PARAM_INT);
+        $stmt->execute();
 
         return $stmt->rowCount() > 0;
     }

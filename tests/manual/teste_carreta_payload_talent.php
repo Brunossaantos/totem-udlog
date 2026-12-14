@@ -36,7 +36,8 @@ try {
     $empresa = (new EmpresaDao($pdo))->buscarPorId(1);
 
     $consulta = static fn (string $cnpj): ?bool => (new ClienteGestaoDao($pdo))->exigePesagemPorCnpj($cnpj);
-    $rn = new TalentRn(new TalentClient('', ''), $dao, $amb['storage'], null, $consulta);
+    $consultaPernoite = static fn (string $cnpj): ?bool => (new ClienteGestaoDao($pdo))->temPernoitePorCnpj($cnpj);
+    $rn = new TalentRn(new TalentClient('', ''), $dao, $amb['storage'], null, $consulta, $consultaPernoite);
     $montar = static function (TalentRn $r, array $at) use ($empresa): array {
         $m = new ReflectionMethod(TalentRn::class, 'montarPayload');
         $m->setAccessible(true);
@@ -141,13 +142,13 @@ try {
     $pdo->prepare('UPDATE tb_cliente SET exige_pesagem = 0, tem_pernoite = 0 WHERE cnpj = :c')->execute(['c' => $cnpjCli]);
     $p = $montar($rn, $at);
     carAfirmar('cliente exige_pesagem=0 -> exigePesagem === false (booleano)', array_key_exists('exigePesagem', $p) && $p['exigePesagem'] === false);
-    carAfirmar('temPernoite === false (fixo)', array_key_exists('temPernoite', $p) && $p['temPernoite'] === false);
+    carAfirmar('cliente tem_pernoite=0 -> temPernoite === false (booleano)', array_key_exists('temPernoite', $p) && $p['temPernoite'] === false);
     $pdo->prepare('UPDATE tb_cliente SET exige_pesagem = 1 WHERE cnpj = :c')->execute(['c' => $cnpjCli]);
     $p = $montar($rn, $at);
     carAfirmar('cliente exige_pesagem=1 -> exigePesagem === true', $p['exigePesagem'] === true);
     $pdo->prepare('UPDATE tb_cliente SET exige_pesagem = 0, tem_pernoite = 1 WHERE cnpj = :c')->execute(['c' => $cnpjCli]);
     $p = $montar($rn, $at);
-    carAfirmar('tb_cliente.tem_pernoite=1 NAO altera temPernoite (continua false: comportamento documentado no .env.example)', $p['temPernoite'] === false && $p['exigePesagem'] === false);
+    carAfirmar('cliente tem_pernoite=1 -> temPernoite === true (booleano), independente de exigePesagem=0', $p['temPernoite'] === true && $p['exigePesagem'] === false);
     $pdo->prepare('UPDATE tb_cliente SET tem_pernoite = 0 WHERE cnpj = :c')->execute(['c' => $cnpjCli]);
 
     $atInexistente = $atualizar(['cliente_cnpj' => '45723174000110']);
@@ -162,6 +163,10 @@ try {
     carAfirmar('consulta devolve null -> true', $montar($rnNull, $at)['exigePesagem'] === true);
     $rnSem = new TalentRn(new TalentClient('', ''), $dao, $amb['storage']);
     carAfirmar('TalentRn sem closure de pesagem (construtor antigo) -> true', $montar($rnSem, $at)['exigePesagem'] === true);
+    carAfirmar('TalentRn sem closure de pernoite (construtor antigo) -> temPernoite false', $montar($rnSem, $at)['temPernoite'] === false);
+    $atInexPern = $atualizar(['cliente_cnpj' => '45723174000110']);
+    carAfirmar('cliente INEXISTENTE -> temPernoite false', $montar($rn, $atInexPern)['temPernoite'] === false);
+    $atualizar(['cliente_cnpj' => $cnpjCli]);
 
     // ambiguo (2 linhas com o mesmo CNPJ: so possivel sem a UNIQUE; simula dado sujo)
     $pdo->exec('ALTER TABLE tb_cliente DROP INDEX cnpj');
@@ -305,7 +310,7 @@ try {
     carAfirmar('mock local do Talent no ar (127.0.0.1)', $mock !== null);
     if ($mock !== null) {
         $definirEnv(['VEICULO_CARRETA_ATIVO' => 'true', 'TALENT_ENVIAR_PESAGEM_PERNOITE' => 'true']);
-        $rnMock = new TalentRn(new TalentClient($mock['url'], 'chave-falsa'), $dao, $amb['storage'], null, $consulta);
+        $rnMock = new TalentRn(new TalentClient($mock['url'], 'chave-falsa'), $dao, $amb['storage'], null, $consulta, $consultaPernoite);
         $at = $atualizar($reb);
         $res = $rnMock->processarCheckin($at, $empresa, []);
         $cap = carTalentCapturas($mock);
