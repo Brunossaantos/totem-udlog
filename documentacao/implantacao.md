@@ -108,40 +108,62 @@ Variáveis que existiram no `.env.example` e foram removidas por não terem cons
 - Ao menos um totem em `tb_totem`: pela tela Totens da gestão (código `NOME-EMPRESA-HASH16`, token novo gerado). O totem RECEPCAO-01 segue com URL fixa `?totem=RECEPCAO-01` até o usuário regerar.
 - Privilégios do usuário MySQL: ALL nos dois bancos em produção. Segundo usuário MySQL só para DELETE da auditoria: não confirmado (não existe hoje).
 
-### 5.1 Alterações de banco pendentes de aplicação (tipo de veículo/carreta)
+### 5.1 Upgrade de banco de produção (de `main` `de5d52f` para a branch `feature/tipo-veiculo-carreta`)
 
-`sql/schema.sql` contém 4 alterações (mais os itens 6 e 7 abaixo, posteriores) que um banco já em produção ainda não tem e que precisam ser aplicadas seguindo a seção 10 (backup antes; **banco ANTES do código**, pois o código novo depende delas; sem janela com atendimento em andamento):
+Provado em 2026-12-14 (bancos `qa_` descartáveis, MariaDB 10.4 do XAMPP): carregado o `sql/schema.sql` de `main` (`de5d52f`), aplicadas as migrations abaixo na ordem, a estrutura resultante (tabelas, colunas com tipo/nulabilidade/default/ordem/comentário, ENUMs, índices, chaves) ficou **idêntica** à de um banco criado pelo `sql/schema.sql` atual (diff de `information_schema` vazio), e o seed da `023e` ficou idêntico às 28 linhas do schema. Não foi provado em MySQL 5.7.44 (não há instância local); os scripts usam só `ADD COLUMN`/`MODIFY`/`CREATE TABLE`/`INSERT IGNORE` portáveis.
 
-1. Criação de `tb_tipo_veiculos`, com o catálogo de **28 linhas** (13 de veículo + 15 de reboque). O `schema.sql` inclui o seed (`INSERT` logo após o `CREATE TABLE`), em UTF-8; num banco já existente o `INSERT` precisa ser aplicado à parte.
-2. 25 colunas novas em `tb_atendimento`.
-3. Colunas `exige_pesagem` e `tem_pernoite` em `tb_cliente`.
-4. ENUM `tipo_documento` de `tb_rate_limit_vio_status` ampliado com o valor `crlv_reboque`.
-5. `tb_atendimento.exige_carreta` passa a aceitar NULL (`TINYINT(1) NULL DEFAULT NULL`): NULL = a pergunta "possui carreta?" ainda não foi respondida (gate da etapa `salvar-veiculo`); 0 = Não; 1 = Sim. Se a coluna já foi criada como `NOT NULL DEFAULT 0` pelo item 2: `ALTER TABLE tb_atendimento MODIFY exige_carreta TINYINT(1) NULL DEFAULT NULL;` (backup antes; repetível sem efeito). Linhas existentes com 0 continuam valendo como "Não"; atendimentos antigos com `id_tipo_veiculo` preenchido continuam válidos. Aplicado só no BD de desenvolvimento em 2026-12-04; produção NÃO.
+**Numeração.** As migrations 001-023 já existiram e foram aplicadas em produção (removidas do repositório em 2026-10-09; a 021-023 são `gestao_auditoria`, `totem_gestao` e `log_sistema`). Para não colidir com esses nomes, o conjunto novo usa `023a`..`023e` (ordem alfabética = ordem de aplicação, todas antes da 024). Os cabeçalhos dos scripts documentam ordem, `SELECT` de conferência, backup e rollback.
 
-6. `tb_atendimento.cnh_numero VARCHAR(20) NULL` (número da CNH; ver `banco-dados.md`): `sql/migrations/024_tb_atendimento_cnh_numero.sql` (aditiva, NÃO idempotente: conferir antes com o `SELECT` do cabeçalho do script). Backup de `tb_atendimento` antes (seção 10); **banco ANTES do código** (o código novo grava a coluna; sem ela `salvar-etapa` de confirmação, `preencher-manual` e a leitura VIO falham com erro de coluna). Rollback: `ALTER TABLE tb_atendimento DROP COLUMN cnh_numero;` (código antigo ignora a coluna). Aplicado só no BD de desenvolvimento em 2026-12-11 (backup `tb_atendimento-ANTES-cnh-numero-*.sql`); produção PENDENTE DE AUTORIZAÇÃO. O Talent não tem ambiente de homologação: o formato/tamanho aceito para `nrCNH` não foi confirmado em teste real.
+**Ordem exata de aplicação em produção** (backup do banco inteiro antes, seção 10; **banco ANTES do código**; sem atendimento em andamento; cada passo só com autorização):
 
-7. Colunas `tb_atendimento.transportadora_nome VARCHAR(150) NULL` e `sic_status`, `sic_tentativa_em`, `sic_http_status`, `sic_codigo`, `sic_id_fac`, `sic_ja_existia` (envio único ao SIC e transportadora da OC; ver `banco-dados.md` e [apis/sic-envio-unico.md](apis/sic-envio-unico.md)): `sql/migrations/025_tb_atendimento_sic_transportadora.sql` (aditiva, NÃO idempotente: conferir antes com o `SELECT` do cabeçalho do script, que deve retornar 0). Backup de `tb_atendimento` antes (seção 10); **banco ANTES do código** (a seleção da OC já grava `transportadora_nome`; sem a coluna `selecionar-ordem` e o início da Expedição falham). Rollback: `ALTER TABLE tb_atendimento DROP COLUMN` das 7 colunas (código antigo ignora). Aplicado só no BD de desenvolvimento em 2026-12-11 (backup `tb_atendimento-ANTES-sic-transportadora-*.sql`); **produção PENDENTE DE AUTORIZAÇÃO, não aplicada**. **SIC de produção: URL e token NÃO definidos**; só homologação foi usada. Depois da migration e do código, `SIC_ENVIO_ATIVO` continua `false` até o responsável ligar (e ter definido `SIC_API_URL`/`SIC_API_TOKEN` de produção).
+| # | Arquivo | O que faz | Obrigatória |
+|---|---|---|---|
+| 1 | `sql/migrations/023a_tb_tipo_veiculos.sql` | `CREATE TABLE tb_tipo_veiculos` (vazia, sem FK) | Sim |
+| 2 | `sql/migrations/023b_tb_atendimento_carreta.sql` | 25 colunas novas em `tb_atendimento` (`id_tipo_veiculo`, `tipo_veiculo_nome`, `veiculo_tipo_talent`, `reboque_tipo_talent`, `exige_carreta` NULL/default NULL, `placa_reboque` e `crlv_reboque_*`), um único `ALTER` | Sim |
+| 3 | `sql/migrations/023c_tb_cliente_pesagem_pernoite.sql` | `tb_cliente.exige_pesagem` e `tem_pernoite` (`TINYINT(1) NOT NULL DEFAULT 0`; **nenhuma existe em `main`**) | Sim |
+| 4 | `sql/migrations/023d_tb_rate_limit_vio_status_crlv_reboque.sql` | ENUM `tb_rate_limit_vio_status.tipo_documento` ganha `'crlv_reboque'` no fim | Sim |
+| 5 | `sql/migrations/023e_tb_tipo_veiculos_seed.sql` | Seed do catálogo (28 linhas: 13 veículo + 15 reboque), `INSERT IGNORE` (reaplicável) | **DECISÃO DO USUÁRIO**: catálogo; aplicar só junto da ativação de `VEICULO_CARRETA_ATIVO` (a estrutura fica idêntica sem ela; com a flag desligada o código não lê o catálogo) |
+| 6 | `sql/migrations/024_tb_atendimento_cnh_numero.sql` | `tb_atendimento.cnh_numero VARCHAR(20) NULL` | Sim |
+| 7 | `sql/migrations/025_tb_atendimento_sic_transportadora.sql` | `transportadora_nome` e 6 colunas `sic_*` em `tb_atendimento` | Sim |
 
-#### Catálogo `tb_tipo_veiculos` substituído (produção: PENDENTE DE AUTORIZAÇÃO, não executada)
+Observações do upgrade:
 
-O catálogo antigo (26 linhas) foi substituído por 28 linhas no banco de desenvolvimento e é o seed atual do `schema.sql`:
+- Todos os scripts são **aditivos** (sem `DROP`, sem apagar dado) e **não idempotentes**, exceto `023d` (repetível sem efeito) e `023e` (`INSERT IGNORE`): reaplicar um `ALTER`/`CREATE` já feito falha com "coluna/tabela duplicada", sem efeito parcial (cada `ALTER` é um comando atômico). Conferir antes com o `SELECT` do cabeçalho (deve retornar 0).
+- Linhas existentes: `exige_pesagem` e `tem_pernoite` = 0; `exige_carreta` = NULL (pergunta "possui carreta?" não respondida; atendimentos antigos não são afetados); `crlv_reboque_origem_validacao` = `NAO_VALIDADO`, `crlv_reboque_status_revisao` = `OK`, `crlv_reboque_status_processamento` = `PENDENTE`; `sic_status` = `NAO_ENVIADO`; demais colunas novas = NULL. Verificado com uma linha de `tb_atendimento` e uma de `tb_cliente` inseridas no schema de `main` antes de migrar.
+- Risco de bloqueio: `ADD COLUMN` no MySQL 5.7 reconstrói a tabela (DML continua permitido). Produção tem dezenas de linhas em `tb_atendimento` (última contagem registrada: 37) e 38 em `tb_cliente`, então é rápido, mas rode em horário sem atendimento. `023b` e `025` alteram a mesma tabela em comandos separados (duas reconstruções).
+- Os itens 6 e 7 (`024`, `025`) são os mesmos já documentados em `banco-dados.md` (número da CNH; envio único ao SIC e transportadora). O item "`exige_carreta` aceita NULL" não exige passo à parte em produção: a `023b` já cria a coluna como `NULL DEFAULT NULL` (o `MODIFY` que existiu no BD de desenvolvimento só corrigia uma criação anterior como `NOT NULL DEFAULT 0`).
+- **Desenvolvimento:** o BD de desenvolvimento já recebeu o DDL equivalente **manualmente** (tabela e catálogo em 2026-12-04; `exige_carreta` NULL em 2026-12-04; `024` e `025` em 2026-12-11); não reaplicar os scripts lá. **Produção: nada disso foi aplicado; PENDENTE DE AUTORIZAÇÃO.**
+- **Rollback:** código de `main` ignora as colunas/tabela novas, então reverter o código não exige reverter o banco. O rollback de cada script está no cabeçalho dele (`DROP COLUMN`/`DROP TABLE`/`MODIFY` do ENUM) e só deve ser usado se nada novo tiver sido gravado; o caminho geral é restaurar o dump feito antes (seção 13).
+
+**Flags de produção (`.env`)** — definir ANTES de ligar qualquer coisa e conferir o aviso da seção 4 sobre valores ausentes:
+
+| Variável | Valor de produção | Efeito |
+|---|---|---|
+| `VEICULO_CARRETA_ATIVO` | `false` até a decisão de ativar; ao ligar (`true`), exige `023a`-`023d` aplicadas e a `023e` (catálogo) | Liga tela "Possui carreta?"/tipo de veículo, CRLV da carreta e reboque no Talent |
+| `SIC_ENVIO_ATIVO` | `false` (decidido; ausente também desliga) | Mantém o SIC desligado. URL e token do SIC de produção **não definidos**; exige a `025` aplicada (a seleção da OC já grava `transportadora_nome`) |
+| `TALENT_ENVIAR_PESAGEM_PERNOITE` | Ausente = `true` (ativo): o check-in já envia `exigePesagem`/`temPernoite`. Com a `023c` todos os clientes saem com `exige_pesagem=0` e `tem_pernoite=0` até a Gestão marcar. Só o literal `false` omite os dois campos. **Definir explicitamente conforme a decisão do usuário** (o valor de produção não está registrado) | Envio de `exigePesagem`/`temPernoite` ao Talent (colunas criadas pela `023c`) |
+
+
+#### Catálogo `tb_tipo_veiculos` (28 linhas; produção: PENDENTE DE AUTORIZAÇÃO, não executado)
+
+Em produção a tabela não existe (não está em `main`): é criada vazia pela `023a` e o catálogo entra pela `023e` (decisão do usuário, ver 5.1). No banco de desenvolvimento o catálogo antigo (26 linhas) foi substituído por 28 linhas; o seed atual do `schema.sql` e da `023e` é:
 
 - 13 linhas de veículo (`qtd_placas` 1, `reboque_tipo_talent` NULL, `tipo_veiculo` = `veiculo_tipo_talent` = o texto), ordem 1 a 13: Truck, Toco, Cavalo Mecânico, VAN, Utilitário, Carreta, 3/4, Moto (coleta), Veículo passeio, Pick-up, Furgão, Bitruck, Outros.
 - 15 linhas de reboque (`qtd_placas` 2, `veiculo_tipo_talent` = `Cavalo Mecânico`, `tipo_veiculo` = `reboque_tipo_talent` = o texto), ordem 14 a 28: Aberta, Fechada/Baú, Granelera, Porta Container, Sider, Grade Baixa, Silo, Container 20, Container 40, Bitrem, Rodotrem Graneleiro, Rodotrem Porta Container, Rodotrem Sider, Rodotrem Porta Container 20, Rodotrem Porta Container 40.
 - Todas com `status` 1 e `login` `ajuste-tipos-talent`. Os textos têm até 27 caracteres (limite de 30 do Talent) e alguns têm acento, barra ou parênteses; a conexão e o arquivo SQL devem estar em UTF-8 (`utf8mb4`).
 
-Procedimento previsto em produção, só com autorização de quem opera a hospedagem:
+Procedimento em produção, só com autorização de quem opera a hospedagem:
 
-1. Backup de `tb_tipo_veiculos` antes (seção 10).
-2. Substituir o conteúdo da tabela (`DELETE` das linhas antigas e `INSERT` das 28 linhas do `schema.sql`), em transação, conferindo 28 linhas ativas e a ausência de duplicados em `tipo_veiculo` (índice único).
+1. Aplicar `023a` e, na ativação da flag, `023e` (conferir 28 linhas e ausência de duplicados em `tipo_veiculo`, índice único). Como a tabela nasce vazia em produção, não há `DELETE` nem substituição.
+2. Edições posteriores do catálogo não são sobrescritas pela `023e` (`INSERT IGNORE`).
 3. `tb_atendimento.id_tipo_veiculo` referencia `id` só logicamente (sem FK); atendimentos antigos mantêm o texto já gravado em `veiculo_tipo_talent`/`reboque_tipo_talent`.
 
 Observações:
 
-- Os scripts de criação de tabela e de adição de colunas **não são idempotentes** (reaplicar em banco já alterado falha); só a ampliação do ENUM pode ser repetida sem efeito. Antes de aplicar, conferir com `SHOW CREATE TABLE` o que já existe.
-- **Ordem obrigatória: o banco (incluindo o `ALTER` de `tb_atendimento.exige_carreta` para aceitar NULL) deve ser alterado ANTES de publicar o código.** Com o código novo e a coluna ainda `NOT NULL DEFAULT 0`, o gate `veiculo_escolhido` libera o atendimento sem a pergunta "possui carreta?" ter sido respondida (falha aberta) e o CRLV do reboque nunca é exigido. Atendimentos em andamento com `exige_carreta=0` no momento do `ALTER` passam a valer como "Não" respondido.
-- **Não há rollback pronto** para o banco. Rollback de código é possível sem reverter o banco, porque as colunas são aditivas; o rollback do banco em si é a restauração do dump feito antes da alteração (seção 13).
-- Os comandos exatos de aplicação em produção: `PENDENTE DE CONFIRMAÇÃO` (dependem de autorização de quem opera a hospedagem).
+- Os scripts de criação de tabela e de adição de colunas **não são idempotentes** (reaplicar em banco já alterado falha); só a ampliação do ENUM (`023d`) e o seed (`023e`) podem ser repetidos sem efeito. Antes de aplicar, conferir com o `SELECT` do cabeçalho de cada script.
+- **Ordem obrigatória: o banco (023a-025) deve ser alterado ANTES de publicar o código.** Em produção a `023b` já cria `exige_carreta` como NULL. Num banco de desenvolvimento antigo com a coluna ainda `NOT NULL DEFAULT 0` (o `MODIFY` manual de 2026-12-04 corrige isso) e com o código novo, o gate `veiculo_escolhido` libera o atendimento sem a pergunta "possui carreta?" ter sido respondida (falha aberta) e o CRLV do reboque nunca é exigido. Atendimentos em andamento com `exige_carreta=0` no momento do `ALTER` passam a valer como "Não" respondido.
+- Rollback do banco: cada migration tem o seu no cabeçalho; o caminho geral é a restauração do dump. Rollback de código é possível sem reverter o banco, porque as colunas são aditivas; o rollback do banco em si é a restauração do dump feito antes da alteração (seção 13).
+- A execução em produção (phpMyAdmin/cPanel ou terminal; o arquivo `023e` exige UTF-8) depende de autorização de quem opera a hospedagem.
 - Definir no `.env` as variáveis novas da seção 4 conforme o comportamento desejado (ver o aviso sobre valores ausentes) e só então ligar `VEICULO_CARRETA_ATIVO=true`.
 
 #### Limpeza de `.` e `,` no nome dos clientes (produção: PENDENTE DE CONFIRMAÇÃO, não executada)
