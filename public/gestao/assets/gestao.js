@@ -70,6 +70,73 @@
             aplicar(agora);
             gravarPreferencia(agora ? 'recolhida' : 'expandida');
         });
+
+        iniciarMenuMovel(app, sidebar);
+    }
+
+    function iniciarMenuMovel(app, sidebar) {
+        var topo = document.getElementById('gestao-topo');
+        if (!topo) { return; }
+        var mq = window.matchMedia ? window.matchMedia('(max-width: 767px)') : null;
+        document.documentElement.classList.add('gestao-js');
+
+        var abrir = criar('button', 'gestao-botao gestao-botao--secundario gestao-menu-abrir');
+        abrir.type = 'button';
+        abrir.id = 'gestao-menu-abrir';
+        abrir.setAttribute('aria-controls', 'gestao-sidebar');
+        abrir.setAttribute('aria-expanded', 'false');
+        abrir.setAttribute('aria-label', 'Abrir menu');
+        var svg = document.createElementNS(SVG_NS, 'svg');
+        svg.setAttribute('class', 'gestao-icone');
+        svg.setAttribute('aria-hidden', 'true');
+        svg.setAttribute('focusable', 'false');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        var tracos = document.createElementNS(SVG_NS, 'path');
+        tracos.setAttribute('d', 'M3 6h18M3 12h18M3 18h18');
+        svg.appendChild(tracos);
+        abrir.appendChild(svg);
+        abrir.appendChild(criar('span', '', 'Menu'));
+        topo.insertBefore(abrir, topo.firstChild);
+
+        var fechar = criar('button', 'gestao-botao gestao-botao--secundario gestao-menu-fechar');
+        fechar.type = 'button';
+        fechar.id = 'gestao-menu-fechar';
+        fechar.appendChild(icone('fechar'));
+        fechar.appendChild(criar('span', '', 'Fechar menu'));
+        sidebar.insertBefore(fechar, sidebar.firstChild);
+
+        var fundo = criar('div', 'gestao-menu-fundo');
+        fundo.id = 'gestao-menu-fundo';
+        fundo.setAttribute('aria-hidden', 'true');
+        app.appendChild(fundo);
+
+        function definir(aberto, devolverFoco) {
+            app.classList.toggle('gestao-app--menu-aberto', aberto);
+            document.body.classList.toggle('gestao-menu-travado', aberto);
+            abrir.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+            abrir.setAttribute('aria-label', aberto ? 'Fechar menu' : 'Abrir menu');
+            if (aberto) {
+                var atual = sidebar.querySelector('.gestao-menu__link[aria-current]') || sidebar.querySelector('.gestao-menu__link');
+                if (atual) { atual.focus(); }
+            } else if (devolverFoco) {
+                abrir.focus();
+            }
+        }
+
+        abrir.addEventListener('click', function () { definir(!app.classList.contains('gestao-app--menu-aberto'), true); });
+        fechar.addEventListener('click', function () { definir(false, true); });
+        fundo.addEventListener('click', function () { definir(false, true); });
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && app.classList.contains('gestao-app--menu-aberto') && !document.querySelector('dialog[open]')) {
+                definir(false, true);
+            }
+        });
+        if (mq) {
+            var aoMudar = function () { if (!mq.matches) { definir(false, false); } };
+            if (typeof mq.addEventListener === 'function') { mq.addEventListener('change', aoMudar); }
+            else if (typeof mq.addListener === 'function') { mq.addListener(aoMudar); }
+        }
+        window.addEventListener('pageshow', function () { definir(false, false); });
     }
 
     function iniciarMostrarSenha() {

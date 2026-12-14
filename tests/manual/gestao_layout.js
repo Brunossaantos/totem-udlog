@@ -702,6 +702,7 @@ async function paginaLogs(browser, srv, w, h, rot, contadores, semJs) {
 
 /** Estrutura comum da lista: ids, abas, th, alvos, tabela, niveis. `esperaTotem` = aba com coluna Totem. */
 async function verificarListaLogs(page, rot, w, esperaTotem, contadores) {
+    const cartoes = w < 1100; // responsivo (2026-12-14): abaixo de 1100px a tabela vira cartoes, sem rolagem horizontal
     await checagemGeral(page, rot, contadores);
     const faltam = await page.evaluate(lista => lista.filter(i => !document.getElementById(i)), IDS_LOGS.concat(esperaTotem ? ['filtro-totem'] : []));
     ok(faltam.length === 0, rot + ': ids do contrato presentes' + (faltam.length ? ' -> ' + faltam.join(',') : ''));
@@ -740,7 +741,7 @@ async function verificarListaLogs(page, rot, w, esperaTotem, contadores) {
     ok(ths.every(t => !t.clip), rot + ': nenhum cabecalho cortado' + (ths.some(t => t.clip) ? ' -> ' + ths.filter(t => t.clip).map(t => t.t).join(',') : ''));
     const col = Object.fromEntries(ths.map(t => [t.cls.replace('col-', ''), t.w]));
     const largOk = Object.entries(LARGURAS_LOGS).filter(([k]) => k !== 'totem' || esperaTotem).every(([k, v]) => Math.abs(col[k] - v) <= 2);
-    ok(largOk && col.mensagem >= 279, rot + ': colunas fixas 104/128/' + (esperaTotem ? '120/' : '') + '150/104/112 e mensagem >= 280px (' + JSON.stringify(col) + ')');
+    ok(cartoes || (largOk && col.mensagem >= 279), rot + ': colunas fixas 104/128/' + (esperaTotem ? '120/' : '') + '150/104/112 e mensagem >= 280px (' + JSON.stringify(col) + ')');
     const tab = await page.evaluate(() => {
         const t = document.getElementById('logs-tabela'), wrap = t.closest('.gestao-tabela-wrap');
         const linhas = Array.from(t.tBodies[0].rows);
@@ -754,10 +755,10 @@ async function verificarListaLogs(page, rot, w, esperaTotem, contadores) {
             btnsDentro: Array.from(t.querySelectorAll('.col-detalhe a')).every(a => r(a).right <= a.closest('td').getBoundingClientRect().right + 1),
         };
     });
-    ok(tab.layout === 'fixed' && tab.fs === '14px' && tab.n > 0 && tab.alturas.every(a => a >= 44 && a <= 110), rot + ': tabela fixed, 14px, linhas >= 44px e <= 110px (min ' + Math.min(...tab.alturas) + ', max ' + Math.max(...tab.alturas) + ')');
+    ok((cartoes || tab.layout === 'fixed') && tab.fs === '14px' && tab.n > 0 && tab.alturas.every(a => a >= 44 && a <= (cartoes ? 600 : 110)), rot + ': tabela fixed, 14px, linhas >= 44px e <= 110px (min ' + Math.min(...tab.alturas) + ', max ' + Math.max(...tab.alturas) + ')');
     ok(tab.wrapRole === 'region' && tab.wrapTab === '0', rot + ': .gestao-tabela-wrap com role=region e tabindex=0');
     if (w >= 1366) { ok(!tab.wrapRolagem, rot + ': a >= 1366px a tabela cabe sem rolagem horizontal'); }
-    if (w < 1100 && esperaTotem) { ok(tab.wrapRolagem, rot + ': < 1100px a rolagem horizontal fica SO no .gestao-tabela-wrap'); }
+    if (cartoes) { ok(!tab.wrapRolagem, rot + ': < 1100px a tabela vira cartoes e o .gestao-tabela-wrap nao rola na horizontal'); }
     ok(tab.btns.every(a => a >= 44) && tab.btnsDentro, rot + ': botoes "Ver detalhe" >= 44px e dentro da celula');
     const niv = await page.evaluate(() => {
         const out = { vazio: [], fora: [], estilos: {}, barras: {}, msgPeso: {}, icones: true };
@@ -770,7 +771,7 @@ async function verificarListaLogs(page, rot, w, esperaTotem, contadores) {
             if (n.getBoundingClientRect().right > td.getBoundingClientRect().right + 0.5) { out.fora.push(txt); }
             const cs = getComputedStyle(n);
             out.estilos[slug] = [cs.backgroundColor, cs.color, cs.fontWeight, cs.borderTopWidth, cs.borderTopStyle, cs.borderTopColor, cs.textTransform].join('|');
-            const cb = getComputedStyle(td);
+            const cb = getComputedStyle(window.matchMedia('(max-width: 1099px)').matches ? tr : td); // em cartoes a barra de estado fica na borda do cartao (tr)
             out.barras[slug] = cb.borderLeftWidth + '|' + cb.borderLeftStyle + '|' + cb.borderLeftColor;
             out.msgPeso[slug] = getComputedStyle(tr.querySelector('.col-mensagem')).fontWeight;
         }
@@ -780,7 +781,7 @@ async function verificarListaLogs(page, rot, w, esperaTotem, contadores) {
     ok(niv.fora.length === 0, rot + ': rotulo do nivel cabe na celula de 104px');
     if (niv.estilos.erro) { ok(niv.estilos.erro === 'rgb(58, 58, 58)|rgb(255, 255, 255)|700|3px|solid|rgb(58, 58, 58)|uppercase' && niv.barras.erro === '6px|solid|rgb(58, 58, 58)' && niv.msgPeso.erro === '700', rot + ': ERRO = fundo #3A3A3A, texto branco, 700, MAIUSCULAS, barra 6px solida e mensagem 700 (' + niv.estilos.erro + ' ; ' + niv.barras.erro + ' ; ' + niv.msgPeso.erro + ')'); }
     if (niv.estilos.aviso) { ok(niv.estilos.aviso === 'rgb(255, 255, 255)|rgb(58, 58, 58)|700|3px|solid|rgb(58, 58, 58)|uppercase' && niv.barras.aviso === '6px|dashed|rgb(58, 58, 58)', rot + ': AVISO = fundo branco, borda 3px solida #3A3A3A, 700, barra 6px TRACEJADA (' + niv.estilos.aviso + ' ; ' + niv.barras.aviso + ')'); }
-    if (niv.estilos.info) { ok(niv.estilos.info === 'rgb(255, 255, 255)|rgb(58, 58, 58)|500|1px|dashed|rgb(176, 176, 177)|uppercase' && /^0px\|/.test(niv.barras.info), rot + ': INFO = fundo branco, borda 1px tracejada #B0B0B1, 500 e sem barra (' + niv.estilos.info + ' ; ' + niv.barras.info + ')'); }
+    if (niv.estilos.info) { ok(niv.estilos.info === 'rgb(255, 255, 255)|rgb(58, 58, 58)|500|1px|dashed|rgb(176, 176, 177)|uppercase' && (cartoes ? /^2px\|/ : /^0px\|/).test(niv.barras.info), rot + ': INFO = fundo branco, borda 1px tracejada #B0B0B1, 500 e sem barra (' + niv.estilos.info + ' ; ' + niv.barras.info + ')'); }
 }
 
 /** Filtros, contador, atalhos e posicao da paginacao (aba API, pagina 1 de 3). */
@@ -853,10 +854,10 @@ async function cenarioLogsViewport(browser, srv, w, h, contadores) {
         return {
             n: btns.length, pagina: e.scrollWidth <= e.clientWidth, posTh: getComputedStyle(th).position, posTd: getComputedStyle(btns[0].closest('td')).position, fundoTd: getComputedStyle(btns[0].closest('td')).backgroundColor, fundoTh: getComputedStyle(th).backgroundColor,
             dentro: btns.every(a => { const b = a.getBoundingClientRect(); return b.left >= wr.left - 1 && b.right <= wr.right + 1 && b.left >= 0 && b.right <= e.clientWidth + 1; }),
-            clicavel: btns.filter(a => a.getBoundingClientRect().top >= 0 && a.getBoundingClientRect().bottom <= innerHeight).length >= 3 && btns.filter(a => a.getBoundingClientRect().top >= 0 && a.getBoundingClientRect().bottom <= innerHeight).every(a => { const b = a.getBoundingClientRect(); const el = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!el && (el === a || a.contains(el)); }),
+            clicavel: btns.filter(a => a.getBoundingClientRect().top >= 0 && a.getBoundingClientRect().bottom <= innerHeight).length >= (innerWidth < 1100 ? 1 : 3) && btns.filter(a => a.getBoundingClientRect().top >= 0 && a.getBoundingClientRect().bottom <= innerHeight).every(a => { const b = a.getBoundingClientRect(); const el = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!el && (el === a || a.contains(el)); }),
         };
     });
-    ok(vd.n > 0 && vd.pagina && vd.dentro && vd.clicavel && vd.posTh === 'sticky' && vd.posTd === 'sticky' && vd.fundoTd === 'rgb(255, 255, 255)' && vd.fundoTh === 'rgb(255, 255, 255)', rot + ': "Ver detalhe" visivel e clicavel na ultima coluna (sticky, fundo branco) sem rolagem horizontal da pagina (' + JSON.stringify(vd) + ')');
+    ok(vd.n > 0 && vd.pagina && vd.dentro && vd.clicavel && (w < 1100 || (vd.posTh === 'sticky' && vd.posTd === 'sticky' && vd.fundoTd === 'rgb(255, 255, 255)' && vd.fundoTh === 'rgb(255, 255, 255)')), rot + ': "Ver detalhe" visivel e clicavel na ultima coluna (sticky, fundo branco) sem rolagem horizontal da pagina (' + JSON.stringify(vd) + ')');
     await page.evaluate(() => { document.querySelector('.gestao-tabela-wrap').scrollLeft = 99999; });
     ok(await page.evaluate(() => { const wr = document.querySelector('.gestao-tabela-wrap').getBoundingClientRect(); return Array.from(document.querySelectorAll('#logs-tabela .col-detalhe a')).filter(a => a.getBoundingClientRect().bottom <= innerHeight).every(a => { const b = a.getBoundingClientRect(); const el = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return b.right <= wr.right + 1 && (el === a || a.contains(el)); }); }), rot + ': com a tabela rolada ate o fim, "Ver detalhe" continua visivel e clicavel');
     // categoria longa quebra so depois do "_" (wbr + break-word), sem estourar a celula
@@ -876,7 +877,7 @@ async function cenarioLogsViewport(browser, srv, w, h, contadores) {
         }
         return { dentro: td.scrollWidth <= td.clientWidth + 1, quebras, wbr: td.querySelectorAll('wbr').length, bw: getComputedStyle(td).overflowWrap };
     });
-    ok(cat.dentro && cat.bw === 'break-word' && cat.wbr === 2 && cat.quebras.length >= 1 && cat.quebras.every(c => c === '_'), rot + ': categoria longa quebra so depois de "_" e cabe na celula (' + JSON.stringify(cat) + ')');
+    ok(w < 1100 ? (cat.dentro && cat.bw === 'anywhere' && cat.wbr === 2 && cat.quebras.every(c => c === '_')) : (cat.dentro && cat.bw === 'break-word' && cat.wbr === 2 && cat.quebras.length >= 1 && cat.quebras.every(c => c === '_')), rot + ': categoria longa quebra so depois de "_" e cabe na celula (' + JSON.stringify(cat) + ')');
     await irPara(page, base, '/gestao/logs.php?aba=api');
     await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.click('#logs-tabela tbody tr .col-detalhe a')]);
     ok(page.url().includes('/gestao/log.php?id='), rot + ': clique real em "Ver detalhe" (sem rolar) abre o detalhe');
@@ -912,7 +913,7 @@ async function cenarioLogsViewport(browser, srv, w, h, contadores) {
             repSr: rep.querySelector('.gestao-sr').textContent,
         };
     }, srv.info.logs.longo);
-    ok((m.truncada || w >= 1920) && String(m.clamp) === '2' && m.altura <= 2 * m.lh + 1 && m.title, rot + ': mensagem longa truncada em 2 linhas (altura ' + m.altura + ' <= 2 x ' + m.lh + ') sem title (o texto inteiro fica em "Ver detalhe"; o title com texto escapado dispara o regex de on*= do teste_gestao_logs)');
+    ok((m.truncada || w >= 1920 || w < 1100) && String(m.clamp) === '2' && m.altura <= 2 * m.lh + 1 && m.title, rot + ': mensagem longa truncada em 2 linhas (altura ' + m.altura + ' <= 2 x ' + m.lh + ') sem title (o texto inteiro fica em "Ver detalhe"; o title com texto escapado dispara o regex de on*= do teste_gestao_logs)');
     ok(m.semEspacoDentro, rot + ': mensagem sem espacos quebra dentro da celula (sem estourar a coluna)');
     ok(m.rep.startsWith('x4000000000') && m.repDentro && m.repSr.startsWith('4000000000 ocorr'), rot + ': repeticoes de 10 digitos ("' + m.rep.slice(0, 40) + '") ficam na celula e tem texto para leitor de tela');
     ok(m.repQuebra && /tabular-nums/.test(m.repNum), rot + ': contador de 10 digitos em UMA linha (nao quebra no meio) com tabular-nums (' + m.repNum + ')');
@@ -1005,7 +1006,7 @@ async function cenarioLogsEstreito(browser, srv, contadores) {
     if (process.env.GESTAO_DEBUG) { console.log(JSON.stringify(await page.evaluate(() => ['html', 'body', '.gestao-app', '.gestao-principal', '.gestao-conteudo', '.gestao-painel-logs', '.gestao-tabela-wrap', '#logs-filtros', '#logs-paginacao', '.gestao-topo'].map(q => { const e = document.querySelector(q); return q + ' sw=' + e.scrollWidth + ' cw=' + e.clientWidth + ' r=' + Math.round(e.getBoundingClientRect().right); })))); }
     ok(q.coluna && q.largos, rot + ': filtros em coluna, campos em largura total');
     ok(q.navLargo && q.altBtn.every(a => a >= 44), rot + ': paginacao em largura total, botoes >= 44px (nav/wrap/ant/prox/alt ' + q.dbg + ')');
-    ok(q.wrapRola && !q.abasRola, rot + ': so o .gestao-tabela-wrap rola na horizontal; abas sem rolagem (' + q.abasLinhas + ' linha(s))');
+    ok(!q.wrapRola && !q.abasRola, rot + ': tabela em cartoes (sem rolagem horizontal no .gestao-tabela-wrap); abas sem rolagem (' + q.abasLinhas + ' linha(s))');
     await page.screenshot({ path: path.join(CAPTURAS, 'logs-680.png') });
     await page.close();
 }
@@ -1133,7 +1134,7 @@ async function cenarioTotensViewport(browser, srv, w, h, contadores) {
             }
             const d = tr.querySelector('button[value="desativar"]');
             const cs = getComputedStyle(tr.querySelector('.col-nome'));
-            const cd = getComputedStyle(tr.querySelector('td:first-child'));
+            const cd = getComputedStyle(window.matchMedia('(max-width: 1099px)').matches ? tr : tr.querySelector('td:first-child')); // em cartoes a barra fica na borda do cartao
             const form = tr.querySelector('form.gestao-form-regerar');
             const lab = form && form.querySelector('label.gestao-confirmacao-inline');
             const inp = form && form.querySelector('input[name="nome_confirmacao"]');
@@ -1614,17 +1615,17 @@ async function verificarTabelaOrdens(page, rot, w, h, opc) {
             legenda: !!tab.querySelector('caption'),
         };
     });
-    ok(t.layout === 'fixed' && t.fs === '14px' && t.n > 0 && t.alturas.every(x => x >= 44 && x <= 150), rot + ': tabela fixed, 14px, ' + t.n + ' linhas de 44 a 150px (min ' + Math.min(...t.alturas) + ', max ' + Math.max(...t.alturas) + ')');
+    ok((w < 1100 || t.layout === 'fixed') && t.fs === '14px' && t.n > 0 && t.alturas.every(x => x >= 44 && x <= (w < 1100 ? 600 : 150)), rot + ': tabela fixed, 14px, ' + t.n + ' linhas de 44 a 150px (min ' + Math.min(...t.alturas) + ', max ' + Math.max(...t.alturas) + ')');
     ok(t.wrapRole === 'region' && t.wrapTab === '0' && t.wrapLabel === 'Tabela de ordens de coleta' && t.legenda, rot + ': .gestao-tabela-wrap com role=region, tabindex=0, aria-label e a tabela com caption');
     ok(JSON.stringify(t.cab) === JSON.stringify(['Número', 'Cliente', 'Transportadora', 'Situação', 'Criada em', 'PDF', 'Ações']) && t.scopes.every(s => s === 'col'), rot + ': 7 cabecalhos, todos th scope=col (' + t.cab.join(',') + ')');
     ok(t.cortados.length === 0, rot + ': nenhum cabecalho cortado' + (t.cortados.length ? ' -> ' + t.cortados.join(',') : ''));
-    ok(Object.entries(LARGURAS_ORDENS).every(([k, v]) => t.col[k] >= v - 2), rot + ': colunas fixas >= 150/162/140/100/130/92/226 (' + JSON.stringify(t.col) + ')');
+    ok(w < 1100 || Object.entries(LARGURAS_ORDENS).every(([k, v]) => t.col[k] >= v - 2), rot + ': colunas fixas >= 150/162/140/100/130/92/226 (' + JSON.stringify(t.col) + ')');
     ok(t.sort.numero === (opc.sortNumero || 'none') && t.sort.cliente === 'none' && t.sort.criada === opc.sortCriada && t.sort.acoes === null && t.sort.situacao === null, rot + ': aria-sort so nas 3 colunas ordenaveis (criada=' + t.sort.criada + ')');
     ok(t.ordAltura.length === 3 && t.ordAltura.every(x => x >= 44) && t.ordSeta.length === 1 && /[▲▼]/.test(t.ordSeta[0]), rot + ': links de ordenacao >= 44px (' + t.ordAltura.join(',') + ') e seta na coluna ativa (' + t.ordSeta.join(',') + ')');
     ok(t.transbordo.length === 0, rot + ': nenhum texto estoura a coluna (numero longo, razao social, transportadora)' + (t.transbordo.length ? ' -> ' + t.transbordo.join(' | ') : ''));
     ok(t.pdfTxt.every(x => x === 'Disponível' || x === 'Não disponível'), rot + ': coluna PDF com texto (' + Array.from(new Set(t.pdfTxt)).join('/') + ')');
     if (w >= 1366) { ok(!t.wrapRolagem, rot + ': a >= 1366px a tabela cabe sem rolagem horizontal (wrap ' + t.wrapW + 'px)'); }
-    if (w < 1100) { ok(t.wrapRolagem, rot + ': < 1100px a rolagem horizontal fica SO no .gestao-tabela-wrap'); }
+    if (w < 1100) { ok(!t.wrapRolagem, rot + ': < 1100px a tabela vira cartoes: sem rolagem horizontal no .gestao-tabela-wrap'); }
 
     const l = await page.evaluate(() => {
         const r = el => el.getBoundingClientRect();
@@ -1650,7 +1651,7 @@ async function verificarTabelaOrdens(page, rot, w, h, opc) {
             });
             const cr = tr.querySelector('.col-criada'), pr = cr.querySelector('.gestao-celula-principal'), se = cr.querySelector('.gestao-celula-sec');
             if (!(r(se).top >= r(pr).bottom - 1)) { out.duasLinhas = false; }
-            const ident = cr.querySelector('.gestao-idade'), first = getComputedStyle(tr.cells[0]);
+            const ident = cr.querySelector('.gestao-idade'), first = getComputedStyle(window.matchMedia('(max-width: 1099px)').matches ? tr : tr.cells[0]);
             const sit = tr.querySelector('.col-situacao .gestao-situacao'), cssit = getComputedStyle(sit);
             const info = { txt: ident.textContent.trim(), svg: !!ident.querySelector('svg'), peso: getComputedStyle(ident).fontWeight, borda: getComputedStyle(ident).borderTopWidth + '|' + getComputedStyle(ident).borderTopStyle + '|' + getComputedStyle(ident).borderTopColor, barra: first.borderLeftWidth + '|' + first.borderLeftStyle + '|' + first.borderLeftColor, sit: [sit.textContent.trim(), cssit.color, cssit.fontWeight, cssit.fontStyle, !!sit.querySelector('svg')].join('|'), numEst: getComputedStyle(tr.querySelector('.col-numero')).fontStyle, sec: cr.querySelector('.gestao-celula-sec').textContent.trim(), srAtencao: (ident.querySelector('.gestao-sr') || { textContent: null }).textContent };
             if (idd === 'atencao') { out.atencao.push(info); } else if (st === 'ativa') { out.normais.push(info); } else { out.inativas.push(info); }
@@ -1721,20 +1722,20 @@ async function verificarTabelaBaixas(page, rot, w, todas) {
             transbordo: linhas.flatMap(l => Array.from(l.cells)).filter(c => c.scrollWidth > c.clientWidth + 1).length,
         };
     });
-    ok(t.layout === 'fixed' && t.n > 0 && t.role === 'region' && t.tabindex === '0', rot + ': tabela de baixas fixed (' + t.n + ' linhas), wrap com role=region e tabindex=0');
+    ok((w < 1100 || t.layout === 'fixed') && t.n > 0 && t.role === 'region' && t.tabindex === '0', rot + ': tabela de baixas fixed (' + t.n + ' linhas), wrap com role=region e tabindex=0');
     ok(JSON.stringify(t.cab) === JSON.stringify(['Atendimento', 'Número da ordem', 'Criada em', 'Situação da baixa', 'Ações']) && t.scopes.every(s => s === 'col') && t.cortados === 0, rot + ': 5 cabecalhos th scope=col, nenhum cortado');
-    ok(Object.entries(LARGURAS_BAIXAS).every(([k, v]) => t.col[k] >= v - 2), rot + ': colunas fixas >= 110/210/140/190/350 (' + JSON.stringify(t.col) + ')');
+    ok(w < 1100 || Object.entries(LARGURAS_BAIXAS).every(([k, v]) => t.col[k] >= v - 2), rot + ': colunas fixas >= 110/210/140/190/350 (' + JSON.stringify(t.col) + ')');
     ok(t.transbordo === 0, rot + ': nenhum texto estoura a coluna');
     ok(t.sit.pendente === 'Pendente|rgb(58, 58, 58)|700|normal|true', rot + ': "Pendente" com icone, #3A3A3A, 700 (' + t.sit.pendente + ')');
     if (todas) { ok(/^Resolvida em .*\|rgb\(58, 58, 58\)\|500\|normal\|true$/.test(t.sit.resolvida || ''), rot + ': "Resolvida em ..." com icone, #3A3A3A, 500 (' + t.sit.resolvida + ')'); }
-    ok(t.ac.every(a => a.alt.every(h => h >= 44) && a.dentro && a.linha && a.tr >= 44 && a.tr <= 150), rot + ': botoes das baixas >= 44px, dentro da celula e na mesma linha');
+    ok(t.ac.every(a => a.alt.every(h => h >= 44) && a.dentro && (w < 1100 || (a.linha && a.tr <= 150)) && a.tr >= 44), rot + ': botoes das baixas >= 44px, dentro da celula e na mesma linha');
     ok(t.ac.every(a => (a.res === '0' && a.abrir ? a.form : !a.form) && (a.abrir || (a.estado === 'Mais de uma ordem com este número' || a.estado === 'Ordem não localizada'))), rot + ': "Marcar como resolvida" SO na baixa pendente com OC localizada (Abrir); sem Abrir (nao localizada/ambigua) nao ha formulario nem botao de resolver');
     ok(t.ac.some(a => a.estado === 'Ordem não localizada' && !a.form) && t.ac.some(a => a.estado === 'Mais de uma ordem com este número' && !a.form) && t.ac.some(a => a.abrir && a.form), rot + ': baixa "Ordem nao localizada" e baixa "Mais de uma ordem" SEM #form-baixa-resolver/#btn-baixa-resolver; baixa localizada COM os dois');
     ok(await page.evaluate(() => Array.from(document.querySelectorAll('#baixas-tabela form[id^="form-baixa-resolver-"]')).every(f => !f.hasAttribute('data-confirmar') && !f.querySelector('[data-confirmar]'))), rot + ': resolver baixa continua SEM confirmacao (nenhum data-confirmar no formulario nem no botao)');
     ok(t.ac.filter(a => a.estadoVis).every(a => a.estadoVis.svg && a.estadoVis.peso === '600' && a.estadoVis.dentro), rot + ': estado da ordem na baixa com icone de alerta, peso 600 e dentro da celula');
     ok(t.ac.some(a => a.estado === 'Mais de uma ordem com este número') && t.ac.some(a => a.estado === 'Ordem não localizada') && t.ac.some(a => a.abrir), rot + ': os 3 estados da OC aparecem (localizada, ambigua, nao localizada)');
     if (w >= 1366) { ok(!t.rolagem, rot + ': a >= 1366px a tabela de baixas cabe sem rolagem horizontal'); }
-    if (w < 1100) { ok(t.rolagem, rot + ': < 1100px a rolagem fica SO no wrap'); }
+    if (w < 1100) { ok(!t.rolagem, rot + ': < 1100px as baixas viram cartoes: sem rolagem horizontal no wrap'); }
     const cl = await page.evaluate(() => {
         // 1a baixa COM botao (baixa de OC nao localizada/ambigua nao tem "Abrir" nem "Marcar como resolvida")
         const tr = Array.from(document.querySelectorAll('#baixas-tabela tbody tr')).find(x => x.querySelector('.col-acoes .gestao-botao')), wrap = document.querySelector('.gestao-tabela-wrap');
@@ -2146,11 +2147,11 @@ async function verificarTabelaCad(page, rot, w, tipo, opc) {
         };
     }, E);
     const R = t.rows;
-    ok(t.layout === 'fixed' && t.fs === '14px' && t.classe && t.caption && t.n > 0, rot + ': tabela ' + E.tabela + ' com a classe ' + E.classe + ', table-layout fixed, 14px, caption e ' + t.n + ' linhas');
+    ok((w < 1100 || t.layout === 'fixed') && t.fs === '14px' && t.classe && t.caption && t.n > 0, rot + ': tabela ' + E.tabela + ' com a classe ' + E.classe + ', table-layout fixed, 14px, caption e ' + t.n + ' linhas');
     ok(t.ids.length === 0, rot + ': toda linha com tr[' + E.attr + '][data-ativo] e os ids de botoes/formularios do contrato' + (t.ids.length ? ' -> faltam em ' + t.ids.join(',') : ''));
     ok(t.wrapRole === 'region' && t.wrapTab === '0' && t.wrapLabel === E.wrapLabel, rot + ': .gestao-tabela-wrap com role=region, tabindex=0 e aria-label "' + E.wrapLabel + '"');
     ok(JSON.stringify(t.cab) === JSON.stringify(E.cab) && t.scopes.every(x => x === 'col') && t.cortados.length === 0, rot + ': cabecalhos ' + E.cab.join('/') + ', todos th scope=col, nenhum cortado' + (t.cortados.length ? ' -> ' + t.cortados.join(',') : ''));
-    ok(R.every(x => x.h >= 44 && x.h <= 260), rot + ': linhas de 44 a 260px (min ' + Math.min(...R.map(x => x.h)) + ', max ' + Math.max(...R.map(x => x.h)) + ')');
+    ok(R.every(x => x.h >= 44 && x.h <= (w < 1100 ? 600 : 260)), rot + ': linhas de 44 a 260px (min ' + Math.min(...R.map(x => x.h)) + ', max ' + Math.max(...R.map(x => x.h)) + ')');
     ok(R.every(x => x.estouro.length === 0), rot + ': nenhum texto estoura a coluna (nome longo/hostil, CNPJ, situacao)' + (R.some(x => x.estouro.length) ? ' -> ' + R.filter(x => x.estouro.length).map(x => x.id + ' ' + x.estouro.join(';')).slice(0, 3).join(' | ') : ''));
     ok(R.every(x => /^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/.test(x.cnpj) && x.cnpjFmt === 'tabular-nums|nowrap'), rot + ': CNPJ formatado 00.000.000/0000-00 em fonte tabular e sem quebra (' + (R[0] ? R[0].cnpj : '') + ')');
     ok(R.every(x => /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/.test(x.criado) && x.temTime), rot + ': data de criacao dd/mm/aaaa hh:mm em <time datetime>');
@@ -2166,7 +2167,7 @@ async function verificarTabelaCad(page, rot, w, tipo, opc) {
         ok(R.every(x => x.excEst.endsWith('Excluir')) && R.filter(x => x.totens.t !== '0').length > 0, rot + ': "Excluir" continua presente (habilitado) mesmo na empresa COM totens (o servidor recusa)');
     }
     if (w >= 1366) { ok(!t.wrapRolagem, rot + ': a >= 1366px a tabela cabe sem rolagem horizontal (wrap ' + t.wrapW + 'px, tabela ' + t.tabelaW + 'px)'); }
-    if (w < 1100) { ok(t.wrapRolagem && t.tabelaW >= E.minW, rot + ': < 1100px a rolagem horizontal fica SO no .gestao-tabela-wrap (tabela ' + t.tabelaW + 'px)'); }
+    if (w < 1100) { ok(!t.wrapRolagem && t.tabelaW <= t.wrapW + 1, rot + ': < 1100px a tabela vira cartoes: sem rolagem horizontal no .gestao-tabela-wrap (tabela ' + t.tabelaW + 'px)'); }
     // acoes clicaveis SEM rolar a tabela (a coluna Acoes e fixa a direita)
     const cl = await page.evaluate(E => {
         const tr = Array.from(document.querySelectorAll('#' + E.tabela + ' tbody tr[' + E.attr + ']'))[0], wrap = document.querySelector('.gestao-tabela-wrap');
@@ -2350,7 +2351,7 @@ async function cenarioCadastrosViewport(browser, srv, w, h, contadores) {
     await irPara(page, srv.base, '/gestao/clientes.php?q=LONGO');
     await checagemGeral(page, rot + ' clientes longo', contadores);
     const lg = await page.evaluate(() => { const td = document.querySelector('#tabela-clientes .col-nome'); return { t: td.textContent.length, sw: td.scrollWidth, cw: td.clientWidth, h: Math.round(td.closest('tr').getBoundingClientRect().height) }; });
-    ok(lg.t === 150 && lg.sw <= lg.cw + 1 && lg.h <= 260, rot + ' clientes longo: nome de 150 caracteres quebra DENTRO da coluna (sem estourar) ' + JSON.stringify(lg));
+    ok(lg.t === 150 && lg.sw <= lg.cw + 1 && lg.h <= (w < 1100 ? 600 : 260), rot + ' clientes longo: nome de 150 caracteres quebra DENTRO da coluna (sem estourar) ' + JSON.stringify(lg));
     await verificarTabelaCad(page, rot + ' clientes longo', w, 'cliente');
     await page.screenshot({ path: path.join(CAPTURAS, 'clientes-longo-' + w + '.png') });
 
