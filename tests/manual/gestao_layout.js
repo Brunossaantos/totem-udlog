@@ -1491,7 +1491,7 @@ async function cenarioTotensVazio(browser, srv, contadores) {
  * ============================================================================================ */
 const IDS_ORDENS = ['ordens-abas', 'ordens-painel', 'ordens-descricao', 'ordens-filtros', 'ordens-aba-campo', 'btn-aplicar-filtros', 'btn-limpar-filtros', 'ordens-contador', 'aba-ativas', 'aba-ativas-15d', 'aba-inativas', 'aba-baixas'];
 const IDS_ORDEM_DETALHE = ['ordem-voltar', 'ordem-detalhe', 'ordem-situacao', 'ordem-idade', 'ordem-dados', 'ordem-numero', 'ordem-criada', 'ordem-inativada', 'ordem-cliente', 'ordem-transportadora', 'ordem-motorista', 'ordem-acao-form', 'ordem-pdf'];
-const LARGURAS_ORDENS = { numero: 150, cliente: 162, transportadora: 140, situacao: 100, criada: 130, pdf: 92, acoes: 226 };
+const LARGURAS_ORDENS = { motorista: 104, placa: 84, numero: 104, cliente: 126, transportadora: 116, situacao: 100, criada: 102, pdf: 82, acoes: 226 };
 const LARGURAS_BAIXAS = { atendimento: 110, 'numero-oc': 210, 'baixa-criada': 140, 'baixa-situacao': 190, acoes: 350 };
 
 async function paginaOrdens(browser, srv, w, h, rot, contadores, semJs) {
@@ -1617,9 +1617,17 @@ async function verificarTabelaOrdens(page, rot, w, h, opc) {
     });
     ok((w < 1100 || t.layout === 'fixed') && t.fs === '14px' && t.n > 0 && t.alturas.every(x => x >= 44 && x <= (w < 1100 ? 600 : 150)), rot + ': tabela fixed, 14px, ' + t.n + ' linhas de 44 a 150px (min ' + Math.min(...t.alturas) + ', max ' + Math.max(...t.alturas) + ')');
     ok(t.wrapRole === 'region' && t.wrapTab === '0' && t.wrapLabel === 'Tabela de ordens de coleta' && t.legenda, rot + ': .gestao-tabela-wrap com role=region, tabindex=0, aria-label e a tabela com caption');
-    ok(JSON.stringify(t.cab) === JSON.stringify(['Número', 'Cliente', 'Transportadora', 'Situação', 'Criada em', 'PDF', 'Ações']) && t.scopes.every(s => s === 'col'), rot + ': 7 cabecalhos, todos th scope=col (' + t.cab.join(',') + ')');
+    ok(JSON.stringify(t.cab) === JSON.stringify(['Motorista', 'Placa', 'Número', 'Cliente', 'Transportadora', 'Situação', 'Criada em', 'PDF', 'Ações']) && t.scopes.every(s => s === 'col'), rot + ': 9 cabecalhos (Motorista e Placa primeiro), todos th scope=col (' + t.cab.join(',') + ')');
+    const mp = await page.evaluate(() => {
+        const tab = document.getElementById('ordens-tabela'), linhas = Array.from(tab.tBodies[0].rows);
+        const lab = (td) => getComputedStyle(td, '::before').content.replace(/"/g, '');
+        return linhas.map(l => { const m = l.cells[0], p = l.cells[1], n = l.cells[2]; const rm = m.getBoundingClientRect(), rp = p.getBoundingClientRect(), rn = n.getBoundingClientRect(); return { cm: m.className, cp: p.className, cn: n.className, tm: m.textContent.trim(), tp: p.textContent.trim(), filhos: m.querySelectorAll('*:not(.gestao-celula-principal)').length + p.children.length, lm: lab(m), lp: lab(p), ordemH: rm.left < rp.left && rp.left < rn.left, ordemV: rm.top < rp.top && rp.top <= rn.top + 1, ordemC: rm.top <= rp.top + 1 && rp.top <= rn.top + 1 }; });
+    });
+    ok(mp.length > 0 && mp.every(x => x.cm.split(' ')[0] === 'col-motorista' && x.cp.split(' ')[0] === 'col-placa' && x.cn.split(' ')[0] === 'col-numero' && x.tm !== '' && x.tp !== ''), rot + ': em toda linha as duas primeiras celulas sao Motorista e Placa (nunca em branco; vazio = Nao informado), antes do Numero');
+    ok(mp.every(x => x.filhos === 0), rot + ': motorista e placa sem elemento HTML injetado (texto escapado)');
+    ok(w >= 1100 ? mp.every(x => x.ordemH) : mp.every(x => x.lm === 'Motorista' && x.lp === 'Placa' && x.ordemC), rot + (w >= 1100 ? ': Motorista, Placa e Numero em ordem da esquerda para a direita' : ': cartao com rotulos Motorista e Placa, e as duas primeiras linhas do cartao'));
     ok(t.cortados.length === 0, rot + ': nenhum cabecalho cortado' + (t.cortados.length ? ' -> ' + t.cortados.join(',') : ''));
-    ok(w < 1100 || Object.entries(LARGURAS_ORDENS).every(([k, v]) => t.col[k] >= v - 2), rot + ': colunas fixas >= 150/162/140/100/130/92/226 (' + JSON.stringify(t.col) + ')');
+    ok(w < 1100 || Object.entries(LARGURAS_ORDENS).every(([k, v]) => t.col[k] >= v - 2), rot + ': colunas fixas >= 104/84/104/126/116/100/102/82/226 (' + JSON.stringify(t.col) + ')');
     ok(t.sort.numero === (opc.sortNumero || 'none') && t.sort.cliente === 'none' && t.sort.criada === opc.sortCriada && t.sort.acoes === null && t.sort.situacao === null, rot + ': aria-sort so nas 3 colunas ordenaveis (criada=' + t.sort.criada + ')');
     ok(t.ordAltura.length === 3 && t.ordAltura.every(x => x >= 44) && t.ordSeta.length === 1 && /[▲▼]/.test(t.ordSeta[0]), rot + ': links de ordenacao >= 44px (' + t.ordAltura.join(',') + ') e seta na coluna ativa (' + t.ordSeta.join(',') + ')');
     ok(t.transbordo.length === 0, rot + ': nenhum texto estoura a coluna (numero longo, razao social, transportadora)' + (t.transbordo.length ? ' -> ' + t.transbordo.join(' | ') : ''));

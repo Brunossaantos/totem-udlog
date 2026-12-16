@@ -8,6 +8,7 @@
 <?php return; endif; ?>
 <?php
 $ehBaixas = $aba === 'baixas';
+$vazio = static fn (mixed $v): string => trim((string) $v) === '' ? 'Não informado' : (string) $v;
 $rotuloData = static function (mixed $valor): string {
     return preg_match('/\A(\d{4})-(\d{2})-(\d{2})/', (string) $valor, $m) === 1 ? $m[3] . '/' . $m[2] . '/' . $m[1] : '';
 };
@@ -135,6 +136,8 @@ $rotuloData = static function (mixed $valor): string {
 <caption class="gestao-tabela__legenda">Ordens de coleta</caption>
 <thead>
 <tr>
+<th scope="col" class="col-motorista">Motorista</th>
+<th scope="col" class="col-placa">Placa</th>
 <?php foreach (['numero' => 'col-numero', 'cliente' => 'col-cliente'] as $chave => $classe): ?>
 <th scope="col" class="<?= $classe ?>" aria-sort="<?= h($cabecalhos[$chave]['aria']) ?>"><a class="gestao-ordenar" href="<?= h($cabecalhos[$chave]['href']) ?>"><?= h($cabecalhos[$chave]['rotulo']) ?></a></th>
 <?php endforeach; ?>
@@ -149,6 +152,8 @@ $rotuloData = static function (mixed $valor): string {
 <?php foreach ($itens as $o): ?>
 <?php $idOrdem = (int) $o['id']; ?>
 <tr class="gestao-tabela__linha" data-id-ordem="<?= $idOrdem ?>" data-status="<?= h($o['situacao_slug']) ?>" data-idade="<?= $o['idade_atencao'] ? 'atencao' : 'normal' ?>">
+<td class="col-motorista"><span class="gestao-celula-principal"><?= h($vazio($o['motorista_nome_previsto'] ?? '')) ?></span></td>
+<td class="col-placa"><?= h($vazio($o['placa_prevista'] ?? '')) ?></td>
 <td class="col-numero"><?= h($o['numero']) ?><?php if ((int) $o['mesmo_numero_outros_clientes'] > 0): ?> <span class="gestao-sinal gestao-sinal--outros-clientes" data-outros-clientes="<?= (int) $o['mesmo_numero_outros_clientes'] ?>"><?= gestaoIcone('alerta') ?><span aria-hidden="true">Repetido em outro cliente</span><span class="gestao-sr">Mesmo número em outros clientes</span></span><?php endif; ?></td>
 <td class="col-cliente"><span class="gestao-celula-principal"><?= h($o['razao_social']) ?></span> <span class="gestao-celula-sec"><?= h($o['cnpj_cliente_fmt']) ?></span><?php if ($o['cliente_inativo']): ?> <span class="gestao-sinal gestao-sinal--cliente-inativo" data-cliente-inativo="1"><?= gestaoIcone('alerta') ?><span aria-hidden="true">Cliente inativo</span><span class="gestao-sr">Cliente inativo: o totem não mostra esta ordem</span></span><?php endif; ?></td>
 <td class="col-transportadora"><?php if (($o['transportadora_nome'] ?? '') !== '' || ($o['transportadora_cnpj'] ?? '') !== ''): ?><span class="gestao-celula-principal"><?= h($o['transportadora_nome'] ?? '') ?></span> <span class="gestao-celula-sec"><?= h($o['cnpj_transportadora_fmt']) ?></span><?php else: ?><span class="gestao-celula-sec">Não informada</span><?php endif; ?></td>

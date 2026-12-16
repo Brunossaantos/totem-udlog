@@ -538,16 +538,19 @@ form[aria-busy="true"] .gestao-botao {
 .gestao-nota .gestao-icone { margin-top: 2px; color: var(--texto); }
 
 .gestao-tabela--ordens, .gestao-tabela--baixas { table-layout: fixed; min-width: 1000px; }
+.gestao-tabela--ordens { min-width: 1044px; }
 .gestao-tabela--ordens th, .gestao-tabela--baixas th { padding: 0 6px; height: 48px; white-space: normal; }
 .gestao-tabela--ordens td, .gestao-tabela--baixas td { padding: 6px; height: 56px; }
-.gestao-tabela--ordens th.col-numero { width: 150px; }
-.gestao-tabela--ordens th.col-cliente { width: 162px; }
-.gestao-tabela--ordens th.col-transportadora { width: 140px; }
+.gestao-tabela--ordens th.col-motorista { width: 104px; }
+.gestao-tabela--ordens th.col-placa { width: 84px; }
+.gestao-tabela--ordens th.col-numero { width: 104px; }
+.gestao-tabela--ordens th.col-cliente { width: 126px; }
+.gestao-tabela--ordens th.col-transportadora { width: 116px; }
 .gestao-tabela--ordens th.col-situacao { width: 100px; }
 .gestao-tabela--ordens .col-situacao { overflow-wrap: anywhere; }
 .gestao-tabela--ordens .col-situacao .gestao-celula-sec { margin-top: 2px; font-size: 13px; line-height: 1.25; }
-.gestao-tabela--ordens th.col-criada { width: 130px; }
-.gestao-tabela--ordens th.col-pdf { width: 92px; }
+.gestao-tabela--ordens th.col-criada { width: 102px; }
+.gestao-tabela--ordens th.col-pdf { width: 82px; }
 .gestao-tabela--ordens th.col-acoes { width: 226px; }
 .gestao-tabela--baixas th.col-atendimento { width: 110px; }
 .gestao-tabela--baixas th.col-numero-oc { width: 210px; }
@@ -557,12 +560,14 @@ form[aria-busy="true"] .gestao-botao {
 .gestao-tabela--ordens .col-acoes, .gestao-tabela--baixas .col-acoes { min-width: 0; }
 .gestao-tabela--ordens .col-numero, .gestao-tabela--baixas .col-numero-oc { overflow-wrap: anywhere; }
 .gestao-tabela--ordens .col-numero { font-weight: 600; }
+.gestao-tabela--ordens .col-motorista, .gestao-tabela--ordens .col-placa { overflow-wrap: break-word; }
 .gestao-tabela--ordens .col-cliente, .gestao-tabela--ordens .col-transportadora, .gestao-tabela--ordens .col-pdf { overflow-wrap: anywhere; }
 .gestao-tabela--ordens th.col-acoes, .gestao-tabela--ordens td.col-acoes,
 .gestao-tabela--baixas th.col-acoes, .gestao-tabela--baixas td.col-acoes { position: sticky; right: 0; background: var(--branco); box-shadow: -1px 0 0 var(--borda); }
 
 .gestao-celula-principal { display: block; font-weight: 600; }
 .gestao-celula-sec { display: block; font-size: 14px; font-weight: 400; color: var(--texto); }
+.gestao-tabela--ordens .col-motorista .gestao-celula-principal,
 .gestao-tabela--ordens .col-cliente .gestao-celula-principal,
 .gestao-tabela--ordens .col-transportadora .gestao-celula-principal {
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
@@ -717,6 +722,8 @@ th[aria-sort="descending"] .gestao-ordenar::after { content: "\25BC"; content: "
     .col-url::before { content: "URL do quiosque"; }
     .col-cnpj::before { content: "CNPJ"; }
     .col-totens::before { content: "Totens vinculados"; }
+    .col-motorista::before { content: "Motorista"; }
+    .col-placa::before { content: "Placa"; }
     .col-numero::before { content: "Número"; }
     .col-cliente::before { content: "Cliente"; }
     .col-transportadora::before { content: "Transportadora"; }

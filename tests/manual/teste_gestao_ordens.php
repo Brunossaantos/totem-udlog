@@ -128,7 +128,8 @@ try {
     $oB3 = ogOrdem($ext, $cB, 'OC-1003', 'ATIVA', $dias(5));
     $oB1 = ogOrdem($ext, $cB, 'OC-1001', 'ATIVA', $dias(1));
     $oAnd = ogOrdem($ext, $cA, 'OC-AND', 'ATIVA', $dias(2));
-    $oX = ogOrdem($ext, $cX, $numHostil, 'ATIVA', $dias(1), null, ['transportadora_nome' => '<img src=x onerror=alert(8)>']);
+    $oX = ogOrdem($ext, $cX, $numHostil, 'ATIVA', $dias(1), null, ['transportadora_nome' => '<img src=x onerror=alert(8)>', 'motorista_nome_previsto' => '<b>"x"</b>', 'placa_prevista' => '<i>"P"</i>']);
+    $oLongo = ogOrdem($ext, $cB, 'OC-MOTLONGO', 'ATIVA', $dias(1), null, ['motorista_nome_previsto' => str_repeat('MOTORISTA ', 15), 'placa_prevista' => 'LNG1A23']);
     $oI1 = ogOrdem($ext, $cA, 'OC-2001', 'INATIVA', $dias(10), $dias(3));
     $oI2 = ogOrdem($ext, $cA, 'OC-2002', 'INATIVA', $dias(30), $dias(20));
     $oBx = ogOrdem($ext, $cA, 'OC-BX', 'INATIVA', $dias(8), $dias(1));
@@ -339,7 +340,16 @@ try {
     $linhas1 = idsOrdens($c);
     afirmar('lista: 25 por pagina, ordem padrao criada em DESC (mais recente primeiro)', count($linhas1) === 25 && $linhas1 === array_map('intval', array_column(gtLinhas($ext, "SELECT id FROM tb_ordens_coleta WHERE status = 'ATIVA' ORDER BY criado_em DESC, id DESC LIMIT 25"), 'id')));
     afirmar('lista: contador "Exibindo 1 a 25 de ' . $nAtivas . ' ordens." e paginacao Pagina 1 de ' . (int) ceil($nAtivas / 25), str_contains($c, 'id="ordens-contador" role="status">Exibindo 1 a 25 de ' . $nAtivas . ' ordens.<') && str_contains($c, '<span class="gestao-paginacao__posicao" id="pag-posicao">Página 1 de ' . (int) ceil($nAtivas / 25) . '</span>') && str_contains($c, 'id="pag-anterior" aria-disabled="true"') && str_contains($c, 'id="pag-proxima" href="'));
-    afirmar('lista: colunas e classes do contrato (col-numero, col-cliente, col-transportadora, col-situacao, col-criada, col-pdf, col-acoes), caption e th scope', preg_match('/<caption[^>]*>.+<\/caption>/', $c) === 1 && substr_count($c, '<th scope="col"') === 7 && str_contains($c, 'class="col-transportadora"') && str_contains($c, 'class="col-pdf"') && str_contains($c, 'class="col-acoes"') && str_contains($c, 'table class="gestao-tabela gestao-tabela--ordens" id="ordens-tabela"'));
+    afirmar('lista: colunas e classes do contrato (col-motorista, col-placa, col-numero, col-cliente, col-transportadora, col-situacao, col-criada, col-pdf, col-acoes), caption e th scope', preg_match('/<caption[^>]*>.+<\/caption>/', $c) === 1 && substr_count($c, '<th scope="col"') === 9 && str_contains($c, 'class="col-transportadora"') && str_contains($c, 'class="col-pdf"') && str_contains($c, 'class="col-acoes"') && str_contains($c, 'table class="gestao-tabela gestao-tabela--ordens" id="ordens-tabela"'));
+    $trCabecalho = (string) preg_replace('/\A.*?<table[^>]*id="ordens-tabela".*?<thead>\s*<tr>(.*?)<\/tr>.*\z/s', '$1', $c);
+    preg_match_all('/<th scope="col" class="(col-[a-z]+)"/', $trCabecalho, $mCab);
+    afirmar('lista: Motorista e Placa sao as DUAS primeiras colunas (cabecalho scope=col, nessa ordem, antes de numero e cliente)', array_slice($mCab[1], 0, 4) === ['col-motorista', 'col-placa', 'col-numero', 'col-cliente'] && str_contains($c, '<th scope="col" class="col-motorista">Motorista</th>') && str_contains($c, '<th scope="col" class="col-placa">Placa</th>'));
+    $pMotPrev = $get('ordens.php', $lUsu, ['numero' => 'OC-1001']);
+    afirmar('lista: linha com motorista/placa previstos exibe os valores nas duas primeiras celulas, antes do numero', preg_match('/<tr class="gestao-tabela__linha" data-id-ordem="' . $oA1 . '"[^>]*>\s*<td class="col-motorista"><span class="gestao-celula-principal">JOAO DA SILVA<\/span><\/td>\s*<td class="col-placa">ABC1D23<\/td>\s*<td class="col-numero">/', $pMotPrev['corpo']) === 1);
+    $pVazioMot = $get('ordens.php', $lUsu, ['numero' => 'OC-1002']);
+    afirmar('lista: motorista e placa vazios mostram "Não informado" (nunca celula em branco)', idsOrdens($pVazioMot['corpo']) === [$oA2] && str_contains($pVazioMot['corpo'], '<td class="col-motorista"><span class="gestao-celula-principal">Não informado</span></td>') && str_contains($pVazioMot['corpo'], '<td class="col-placa">Não informado</td>'));
+    $pMotLongo = $get('ordens.php', $lUsu, ['numero' => 'OC-MOTLONGO']);
+    afirmar('lista: motorista com 150 caracteres sai inteiro no HTML (a quebra/limite visual e so CSS)', idsOrdens($pMotLongo['corpo']) === [$oLongo] && str_contains($pMotLongo['corpo'], trim(str_repeat('MOTORISTA ', 15))) && str_contains($pMotLongo['corpo'], '<td class="col-placa">LNG1A23</td>'));
     $pTudo = $get('ordens.php', $lUsu, ['numero' => 'OC-1001']);
     afirmar('filtro numero exato/prefixo: OC-1001 devolve as DUAS OCs de clientes diferentes (e nenhuma outra)', idsOrdens($pTudo['corpo']) === [$oB1, $oA1] || idsOrdens($pTudo['corpo']) === [$oA1, $oB1]);
     $linhaA1 = (string) preg_replace('/\A.*?(<tr class="gestao-tabela__linha" data-id-ordem="' . $oA1 . '".*?<\/tr>).*\z/s', '$1', $pTudo['corpo']);
@@ -464,6 +474,7 @@ try {
     // XSS
     $pXss = $get('ordens.php', $lUsu, ['cliente' => (string) $cX]);
     afirmar('XSS: numero da OC e razao social hostis saem escapados (sem tag crua, sem handler), botao com aria-label escapado', idsOrdens($pXss['corpo']) === [$oX] && !str_contains($pXss['corpo'], '<script>alert(7)') && str_contains($pXss['corpo'], '&lt;script&gt;alert(7)&lt;/script&gt;OC') && !str_contains($pXss['corpo'], '<b>"X"') && str_contains($pXss['corpo'], '&lt;b&gt;&quot;X&quot;&amp;&#039; Hostil&lt;/b&gt;') && !str_contains($pXss['corpo'], '<img src=x') && str_contains($pXss['corpo'], 'aria-label="Inativar a ordem &lt;script&gt;alert(7)&lt;/script&gt;OC do cliente &lt;b&gt;&quot;X&quot;&amp;&#039; Hostil&lt;/b&gt;"') && str_contains($pXss['corpo'], 'aria-label="Abrir a ordem &lt;script&gt;alert(7)&lt;/script&gt;OC do cliente '));
+    afirmar('XSS: motorista e placa hostis (<b>"x"</b>, <i>"P"</i>) saem escapados na lista, sem tag crua', str_contains($pXss['corpo'], '&lt;b&gt;&quot;x&quot;&lt;/b&gt;') && str_contains($pXss['corpo'], '&lt;i&gt;&quot;P&quot;&lt;/i&gt;') && !str_contains($pXss['corpo'], '<b>"x"</b>') && !str_contains($pXss['corpo'], '<i>"P"</i>'));
     $pXssFiltro = $get('ordens.php', $lUsu, ['numero' => '"><img src=x onerror=alert(9)>']);
     afirmar('XSS: filtro hostil no numero nao e refletido no HTML (nem no value, nem no retorno)', !str_contains($pXssFiltro['corpo'], 'onerror=alert(9)') && !str_contains($pXssFiltro['corpo'], '"><img'));
     $pDXss = $get('ordem.php', $lUsu, ['id' => (string) $oX]);
@@ -632,7 +643,7 @@ try {
     afirmar('lista (Ativas): OC ATIVA do cliente inativo tem o sinal e NAO tem data de inativacao nem "PDF será apagado"', str_contains($pAtivasLista['corpo'], 'gestao-sinal--cliente-inativo') && !str_contains($pAtivasLista['corpo'], 'gestao-situacao__inativada') && !str_contains($pAtivasLista['corpo'], 'PDF será apagado'));
     $pAtivoLista = $get('ordens.php', $lUsu, ['aba' => 'inativas', 'cliente' => (string) $cA]);
     afirmar('lista (Inativas, cliente ATIVO): SEM sinal de cliente inativo, mas com a data de inativacao na situacao', !str_contains($pAtivoLista['corpo'], 'gestao-sinal--cliente-inativo') && !str_contains($pAtivoLista['corpo'], 'Cliente inativo') && str_contains($pAtivoLista['corpo'], 'gestao-situacao__inativada'));
-    afirmar('lista: larguras das colunas inalteradas (1000px) e ids do contrato preservados (th.col-situacao 100px; sem coluna nova)', substr_count($pCiLista['corpo'], '<th scope="col"') === 7 && str_contains($pCiLista['corpo'], '<th scope="col" class="col-situacao">Situação</th>') && preg_match('/\.gestao-tabela--ordens th\.col-situacao \{ width: 100px; \}/', (string) file_get_contents($raiz . '/public/gestao/assets/gestao.css')) === 1);
+    afirmar('lista: larguras das colunas (min 1160px com Motorista e Placa) e ids do contrato preservados (th.col-situacao 100px)', substr_count($pCiLista['corpo'], '<th scope="col"') === 9 && str_contains($pCiLista['corpo'], '<th scope="col" class="col-situacao">Situação</th>') && preg_match('/\.gestao-tabela--ordens th\.col-situacao \{ width: 100px; \}/', (string) file_get_contents($raiz . '/public/gestao/assets/gestao.css')) === 1);
     // ativar sem confirmar: aviso, NADA muda, sem auditoria
     $nAuditCi = $nAudit();
     $snapCi = $snapExt();
