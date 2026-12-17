@@ -24,6 +24,7 @@ A mesma de [banco-dados.md](../banco-dados.md), com a correspondência pedida pa
 | [vio-api-br.md](vio-api-br.md) | validação de CNH/CRLV por QR | PHP -> vio.api.br; o polling é do front, via `documento.php` |
 | [talent-checkin.md](talent-checkin.md) | check-in no Talent WMS | PHP -> Talent (`POST /Portaria/Checkin`) |
 | [sic-envio-unico.md](sic-envio-unico.md) | envio único ao SIC após o sucesso do Talent | PHP -> SIC (`POST` JSON, header `X-Api-Token`) |
+| [sic-consulta-ordem.md](sic-consulta-ordem.md) | `public/api/sic-consulta-ordem.php` (consulta de ordens de coleta por placa, somente leitura; documento para entregar ao SIC) | SIC -> servidor PHP (`GET`, Bearer) |
 | [banco-gestao-coletas.md](banco-gestao-coletas.md) | ordens de coleta no banco externo | PHP -> banco externo por PDO (não é HTTP) |
 | [n8n-anexo-ordem-coleta.md](n8n-anexo-ordem-coleta.md) | `public/api/ordem-coleta-anexo.php` | n8n -> servidor PHP |
 | [gestao-rotas.md](gestao-rotas.md) | páginas e ações de `public/gestao/*.php` | navegador do gestor -> servidor PHP |
@@ -66,7 +67,7 @@ Integrações que **não** estão ativas (não documentadas como API):
 - Totem inativo ou desativado = 401 (a linha não casa).
 - O `id_totem` do token é o escopo de posse. Toda ação com `id_atendimento` confere `id_totem` do atendimento == totem autenticado; senão **404** `Atendimento nao encontrado` (anti-IDOR). **[C]**
 - A autenticação é "Bearer" por convenção do front, mas o código aceita qualquer valor depois de remover a palavra `Bearer`.
-- A exceção é `ordem-coleta-anexo.php`, que **não** usa o token do totem (chave própria do n8n; ver [n8n-anexo-ordem-coleta.md](n8n-anexo-ordem-coleta.md)).
+- As exceções são `ordem-coleta-anexo.php`, que **não** usa o token do totem (chave própria do n8n; ver [n8n-anexo-ordem-coleta.md](n8n-anexo-ordem-coleta.md)), e `sic-consulta-ordem.php` (chave própria do SIC, `SIC_CONSULTA_ORDEM_API_KEY`; ver [sic-consulta-ordem.md](sic-consulta-ordem.md)).
 - O serviço local de impressão tem token **próprio** (ver [impressao-servico-local.md](impressao-servico-local.md)).
 
 ### Formato de resposta (`Util\Resposta`)

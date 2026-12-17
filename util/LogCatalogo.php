@@ -137,6 +137,16 @@ final class LogCatalogo
             'mensagem' => 'Erro ao processar o anexo de ordem de coleta.',
             'janela' => 300, 'contexto' => ['excecao', 'http', 'motivo'],
         ],
+        'sic_consulta_recusada' => [
+            'origem' => 'API', 'nivel' => 'AVISO',
+            'mensagem' => 'Consulta de ordens de coleta do SIC recusada pela API.',
+            'janela' => 300, 'contexto' => ['http', 'motivo'], 'throttle_escrita' => true,
+        ],
+        'sic_consulta_erro' => [
+            'origem' => 'API', 'nivel' => 'ERRO',
+            'mensagem' => 'Erro ao processar a consulta de ordens de coleta do SIC.',
+            'janela' => 300, 'contexto' => ['excecao', 'http', 'motivo'],
+        ],
         'talent_erro_reprocessavel' => [
             'origem' => 'por_tipo', 'nivel' => 'ERRO',
             'mensagem' => 'Talent recusou o check-in (erro reprocessável).',

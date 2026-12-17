@@ -447,6 +447,48 @@ class OrdemColetaGestaoDao
         return array_map('intval', $linhas);
     }
 
+    public function listarAtivasPorPlaca(string $placaNormalizada, int $limite): array
+    {
+        if (preg_match('/\A[A-Z0-9]{7}\z/D', $placaNormalizada) !== 1 || $limite < 1) {
+            return ['total' => 0, 'linhas' => []];
+        }
+        $comHifen = substr($placaNormalizada, 0, 3) . '-' . substr($placaNormalizada, 3);
+        $pdo = $this->pdoExterno();
+        $filtro = "WHERE oc.placa_prevista IN (:placa_limpa, :placa_hifen) AND oc.status = 'ATIVA' AND " . self::JANELA_SQL;
+        $binds = [
+            'placa_limpa' => [$placaNormalizada, PDO::PARAM_STR],
+            'placa_hifen' => [$comHifen, PDO::PARAM_STR],
+        ];
+
+        $total = (int) $this->executar(
+            $pdo,
+            'SELECT COUNT(oc.id) FROM tb_ordens_coleta oc INNER JOIN tb_clientes c ON c.id = oc.cliente_id ' . $filtro,
+            $binds
+        )->fetchColumn();
+        if ($total === 0) {
+            return ['total' => 0, 'linhas' => []];
+        }
+
+        $binds['limite'] = [$limite, PDO::PARAM_INT];
+        $linhas = $this->executar(
+            $pdo,
+            'SELECT oc.numero_ordem_coleta, oc.criado_em, oc.transportadora_nome, oc.transportadora_cnpj,
+                    oc.motorista_nome_previsto, oc.placa_prevista,
+                    c.razao_social AS cliente_nome, c.cnpj AS cliente_cnpj,
+                    a.caminho_relativo AS arquivo_caminho, a.sha256 AS arquivo_sha256, a.tamanho_bytes AS arquivo_tamanho
+             FROM tb_ordens_coleta oc
+             INNER JOIN tb_clientes c ON c.id = oc.cliente_id
+             LEFT JOIN tb_ordem_coleta_arquivos a
+                    ON a.cnpj_cliente = c.cnpj AND a.numero_ordem_coleta = oc.numero_ordem_coleta
+             ' . $filtro . '
+             ORDER BY oc.criado_em DESC, oc.id DESC
+             LIMIT :limite',
+            $binds
+        )->fetchAll();
+
+        return ['total' => $total, 'linhas' => $linhas];
+    }
+
     public function arquivoDaOc(int $id): ?array
     {
         if ($id < 1) {

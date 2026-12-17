@@ -73,6 +73,9 @@ Regras:
 | `ETIQUETA_ORIENTACAO` | Sim | `portrait` ou `landscape`. |
 | `ETIQUETA_CORTE_APOS_IMPRESSAO` | Sim | `true` ou `false`. |
 | `ORDEM_COLETA_ANEXO_API_KEY` | Sim para a rota do n8n | Bearer enviado pelo n8n; ausente/vazia: a rota responde 503. |
+| `SIC_CONSULTA_ORDEM_API_KEY` | Sim para a API do SIC | Bearer enviado pelo SIC em `GET /api/sic-consulta-ordem.php`; ausente/vazia: a rota responde 503 (fail-closed). Gerar com `php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"`, gravar só no `.env` do servidor (permissão 600) e entregar ao SIC por canal seguro, junto com [sic-consulta-ordem.md](apis/sic-consulta-ordem.md). Nunca reaproveitar `ORDEM_COLETA_ANEXO_API_KEY` nem o token do totem. Rotacionar: gerar outra, trocar no `.env` e avisar o SIC ao mesmo tempo. |
+| `SIC_CONSULTA_ORDEM_MAX_ORDENS` | Não (padrão 5) | Máximo de ordens por resposta da API do SIC (inteiro 1 a 999; valor inválido = 5). |
+| `SIC_CONSULTA_ORDEM_MAX_BYTES_TOTAL` | Não (padrão 10485760) | Máximo de bytes de PDF (decodificado) somando todas as ordens da resposta; por arquivo vale `ORDEM_COLETA_ANEXO_MAX_BYTES`. |
 | `ETIQUETA_AREA_UTIL_MM` | Não (padrão 48) | Largura útil do conteúdo da etiqueta (20 até a largura da página). |
 | `NOTA_IMAGEM_MAX_BYTES` | Não (padrão 5242880) | Teto do binário decodificado de imagens. |
 | `ORDEM_COLETA_ANEXO_MAX_BYTES` | Não (padrão 5242880) | Teto do PDF decodificado do anexo da OC. |
