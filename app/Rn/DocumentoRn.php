@@ -22,7 +22,6 @@ class DocumentoRn
     private const CAMPO_REAL_CNH_NOME = 'Nome';
     private const CAMPO_REAL_CNH_CPF = 'CPF';
     private const CAMPO_REAL_CNH_VALIDADE = 'Validade';
-    private const CAMPO_REAL_CNH_NUMERO = 'No Registro';
 
     private const CAMPO_REAL_CRLV_PLACA = 'Placa';
     private const CAMPO_REAL_CRLV_RENAVAM = 'Renavam';
@@ -443,7 +442,7 @@ class DocumentoRn
             return $this->respostaVioApiBrNaoAprovada($atendimento, 'cnh', 'tipo_invalido_campo');
         }
 
-        $cnhNumero = CnhNumero::normalizar($dados[self::CAMPO_REAL_CNH_NUMERO] ?? null);
+        $cnhNumero = CnhNumero::extrairDeLeitura($dados);
 
         $avaliacao = $this->avaliarCnh($atendimento, $nome, (string) $cpf, (string) $dataValidade, 'VIO_API_BR', false);
         $avaliacao['aviso_trial'] = false;
