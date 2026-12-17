@@ -66,7 +66,7 @@ final class GestaoContexto
         'oc_nao_encontrada' => ['erro', 'Ordem de coleta não encontrada. Nada foi alterado. Atualize a lista e tente de novo.'],
         'oc_banco_indisponivel' => ['erro', 'Não foi possível consultar as ordens de coleta agora. Tente novamente em instantes.'],
         'oc_confirmacao_necessaria' => ['info', 'Esta ordem precisa de confirmação antes da alteração. Leia o aviso abaixo. Nada foi alterado ainda.'],
-        'oc_pdf_indisponivel' => ['info', 'O PDF desta ordem não está disponível. Ele é apagado 15 dias depois que a ordem é inativada.'],
+        'oc_pdf_indisponivel' => ['info', 'O PDF desta ordem não está disponível. Ele é apagado 10 dias depois que a ordem é criada.'],
         'oc_baixa_resolvida' => ['sucesso', 'Baixa marcada como resolvida.'],
         'oc_baixa_ja_resolvida' => ['info', 'Nada foi alterado. Esta baixa já estava resolvida.'],
         'oc_baixa_nao_encontrada' => ['erro', 'Baixa pendente não encontrada. Nada foi alterado. Atualize a lista e tente de novo.'],

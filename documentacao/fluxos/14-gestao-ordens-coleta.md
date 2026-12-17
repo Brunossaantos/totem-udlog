@@ -24,10 +24,10 @@ Por decisão do usuário (F4) **não há máscara** de dado pessoal (motorista, 
 
 ### Lista (`ordens.php`, GET)
 
-Quatro abas: **Ativas**, **Ativas há mais de 15 dias** (ativas criadas há mais de 15 dias, da mais antiga para a mais nova; alerta visual de idade), **Inativas** e **Baixas pendentes**. Cada aba mostra sua contagem (as de OCs são limitadas a 10000 e passam a "mais de 10.000"). `[CÓDIGO: GestaoOrdemController::ABAS, OrdemColetaGestaoDao::TETO_CONTAGEM]`
+Três abas: **Ativas**, **Inativas** e **Baixas pendentes**. Só aparecem ordens com `criado_em` de até 10 dias (`OrdemColetaGestaoDao::DIAS_RETENCAO_ORDEM`): ordens mais antigas não aparecem em aba, contagem, busca, paginação, detalhe (tratado como OC não encontrada) nem na coluna da OC da aba Baixas (cai em "Ordem não localizada"). Não há aviso de retenção, descrição na aba Ativas nem alerta de idade; um link antigo com `aba=ativas_15d` cai na aba Ativas. Cada aba mostra sua contagem (as de OCs são limitadas a 10000 e passam a "mais de 10.000"). `[CÓDIGO: GestaoOrdemController::ABAS, OrdemColetaGestaoDao::TETO_CONTAGEM]`
 
-- Filtros das abas de OCs: cliente (lista de clientes), **número** (exato ou prefixo de 3 ou mais caracteres; `[A-Za-z0-9._/-]`, até 50), período de criação (`de`/`ate`) e, na aba Inativas, período de inativação. Ordenação por número, cliente ou data de criação. 25 por página, no máximo 400 páginas. `[CÓDIGO]`
-- Sinal "Cliente inativo" na linha quando o cliente da OC está inativo no cadastro do totem. Na aba Inativas a célula de situação mostra "Inativada em" e "PDF será apagado em" (15 dias após a inativação). `[CÓDIGO: decorarOrdens]`
+- Filtros das abas de OCs: cliente (lista de clientes), **número** (exato ou prefixo de 3 ou mais caracteres; `[A-Za-z0-9._/-]`, até 50), **motorista** (busca parcial por trecho do nome, sem diferenciar maiúsculas nem acentos; até 100 caracteres), **placa** (busca parcial; aceita minúsculas, hífen e espaços, comparada sem hífen/espaço e em maiúsculas; até 10 caracteres úteis), período de criação (`de`/`ate`) e, na aba Inativas, período de inativação. Ordenação por número, cliente ou data de criação. 25 por página, no máximo 400 páginas. `[CÓDIGO]`
+- Sinal "Cliente inativo" na linha quando o cliente da OC está inativo no cadastro do totem. Na aba Inativas a célula de situação mostra "Inativada em" e "PDF será apagado em" (10 dias após a criação da ordem). `[CÓDIGO: decorarOrdens]`
 - Aba **Baixas pendentes**: filtro "Mostrar" Pendentes (padrão), Resolvidas ou Todas, mais o período. Cada linha indica se a OC foi `localizada`, `ambígua` ou `não localizada` e só tem link para a OC quando é única. `[CÓDIGO: linhasBaixa]`
 
 ### Detalhe (`ordem.php?id=`, GET)
@@ -49,7 +49,7 @@ Botão "Marcar como resolvida" na aba Baixas, **um clique, sem confirmação** (
 
 ### PDF
 
-Botão abre o PDF por **POST** (`ordem-pdf.php`), como download `oc-<id>.pdf`. Arquivo ausente: volta ao detalhe com a mensagem de que o PDF não está disponível (ele é apagado 15 dias depois da inativação). `[CÓDIGO: pdf]`
+Botão abre o PDF por **POST** (`ordem-pdf.php`), como download `oc-<id>.pdf`. Arquivo ausente: volta ao detalhe com a mensagem de que o PDF não está disponível (ele é apagado 10 dias depois da criação da ordem). `[CÓDIGO: pdf]`
 
 ## Processamento interno
 
@@ -88,7 +88,7 @@ Auditoria `OC_BAIXA_RESOLVER` (alvo `oc_baixa`) aberta antes; recusas fecham `SE
 
 - Banco externo `tb_ordens_coleta`: `status` (ATIVA/INATIVA) e `inativada_em`. A Gestão é uma das duas origens dessa mudança (a outra é a baixa pelo totem). `[CÓDIGO]`
 - Banco do totem: `tb_ordem_coleta_pendente_baixa.resolvido_em`; `tb_gestao_auditoria`.
-- O PDF não é alterado; o cron `limpar-anexos-ordem-coleta.php` o apaga 15 dias após a inativação. `[CÓDIGO: 2026-10-05]`
+- O PDF não é alterado; o cron `limpar-anexos-ordem-coleta.php` o apaga 10 dias após a criação da ordem; o cron `inativar-ordens-coleta-antigas.php` inativa a ordem na mesma idade (nunca a exclui). `[CÓDIGO: 2026-10-05]`
 
 ## Integrações
 

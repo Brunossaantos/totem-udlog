@@ -327,7 +327,7 @@ try {
     $todos = [];
     foreach (['ordens.php' => [], 'ordem.php' => ['id' => (string) $oXss]] as $arq => $q) {
         foreach ([$lUsu, $lAdm] as $l) {
-            foreach ([[], ['aba' => 'inativas'], ['aba' => 'baixas'], ['aba' => 'ativas_15d'], ['acao' => 'inativar', 'status_visto' => 'ATIVA', 'id_ordem' => (string) $oXss, 'confirmar' => '1'], ['id_baixa' => '1', 'id_ordem' => (string) $oXss]] as $extra) {
+            foreach ([[], ['aba' => 'inativas'], ['aba' => 'baixas'], ['aba' => 'ativas'], ['acao' => 'inativar', 'status_visto' => 'ATIVA', 'id_ordem' => (string) $oXss, 'confirmar' => '1'], ['id_baixa' => '1', 'id_ordem' => (string) $oXss]] as $extra) {
                 $todos[] = $get($arq, $l, $q + $extra);
             }
         }

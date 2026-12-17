@@ -19,7 +19,7 @@ $ativa = $situacaoSlug === 'ativa';
 <dt>Situação</dt><dd id="ordem-situacao" data-situacao="<?= h($situacaoSlug) ?>"><span class="gestao-situacao gestao-situacao--<?= h($situacaoSlug) ?>"><?= gestaoIcone($ativa ? 'ok' : 'inativo') ?><span><?= h($situacaoRotulo) ?></span></span></dd>
 <dt>Criada em</dt><dd id="ordem-criada"><?= gestaoData($ordem['criado_em'] ?? null, 'Não informado') ?></dd>
 <dt>Inativada em</dt><dd id="ordem-inativada"><?= gestaoData($ordem['inativada_em'] ?? null, $ativa ? 'Ainda ativa' : 'Data não registrada') ?></dd>
-<dt>Idade</dt><dd id="ordem-idade" data-idade="<?= $idadeAtencao ? 'atencao' : 'normal' ?>"><?php if ($idadeAtencao): ?><span class="gestao-idade gestao-idade--atencao"><?= gestaoIcone('alerta') ?><span class="gestao-sr">Atenção: ativa há mais de 15 dias. </span><span><?= h($idadeTexto) ?></span></span><?php else: ?><?= h($idadeTexto) ?><?php endif; ?></dd>
+<dt>Idade</dt><dd id="ordem-idade"><?= h($idadeTexto) ?></dd>
 </dl>
 <?php if ((int) $ordem['mesmo_numero_outros_clientes'] > 0): ?>
 <p class="gestao-sinal gestao-sinal--outros-clientes" id="ordem-outros-clientes" data-outros-clientes="<?= (int) $ordem['mesmo_numero_outros_clientes'] ?>"><?= gestaoIcone('alerta') ?><span>Mesmo número em outros clientes. Esta ação vale só para esta ordem.</span></p>

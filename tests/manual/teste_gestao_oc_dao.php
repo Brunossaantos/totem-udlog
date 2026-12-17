@@ -209,38 +209,46 @@ try {
     // B. OrdemColetaGestaoDao: dados
     // =====================================================================
     $agora = time();
+    $rel = static fn (int $dias, int $segundos = 0): string => date('Y-m-d H:i:s', time() - $dias * 86400 - $segundos);
+    $diaRel = static fn (int $dias): string => date('Y-m-d', time() - $dias * 86400);
     $pagIds = [];
     for ($i = 1; $i <= 60; $i++) {
         $extra = $i === 1 ? ['transportadora_nome' => 'TRANSP X LTDA', 'transportadora_cnpj' => '55555555000155', 'placa_prevista' => 'ABC1D23', 'motorista_nome_previsto' => 'JOAO DA SILVA', 'cnh_prevista' => '12345678901'] : [];
-        $pagIds[$i] = ogOrdem($ext, $cA, sprintf('PAG-%04d', $i), 'ATIVA', date('Y-m-d H:i:s', $agora - 30 * 86400 + $i * 60), null, $extra);
+        $pagIds[$i] = ogOrdem($ext, $cA, sprintf('PAG-%04d', $i), 'ATIVA', date('Y-m-d H:i:s', $agora - 8 * 86400 + $i * 60), null, $extra);
     }
     $novaIds = [];
     foreach ([1, 2, 3] as $i) {
         $novaIds[] = ogOrdem($ext, $cA, 'NOVA-' . $i, 'ATIVA', date('Y-m-d H:i:s', $agora - 2 * 86400 - $i * 60));
     }
     $antId = ogOrdem($ext, $cA, 'ANT-1', 'ATIVA', date('Y-m-d H:i:s', $agora - 20 * 86400));
-    $quaseId = ogOrdem($ext, $cA, 'QUASE-1', 'ATIVA', date('Y-m-d H:i:s', $agora - 14 * 86400));
+    $quaseId = ogOrdem($ext, $cA, 'QUASE-1', 'ATIVA', date('Y-m-d H:i:s', $agora - 9 * 86400));
     $uvId = ogOrdem($ext, $cB, 'U_V-1');
     $uxId = ogOrdem($ext, $cB, 'UXV-1');
     $abcId = ogOrdem($ext, $cB, 'abc-77');
     $pontoId = ogOrdem($ext, $cB, 'A.B/C-1');
     for ($i = 1; $i <= 5; $i++) {
-        ogOrdem($ext, $cA, 'INA-' . $i, 'INATIVA', '2026-02-0' . $i . ' 08:00:00', '2026-03-0' . $i . ' 10:00:00');
+        ogOrdem($ext, $cA, 'INA-' . $i, 'INATIVA', $rel(9, $i * 60), $rel(4, -$i * 3600));
     }
     // periodo
     $cD = ogCliente($ext, '44444444000144', 'DELTA PERIODO');
-    $p1 = ogOrdem($ext, $cD, 'P-1', 'ATIVA', '2026-03-09 23:59:59');
-    $p2 = ogOrdem($ext, $cD, 'P-2', 'ATIVA', '2026-03-10 00:00:00');
-    $p3 = ogOrdem($ext, $cD, 'P-3', 'ATIVA', '2026-03-10 23:59:59');
-    $p4 = ogOrdem($ext, $cD, 'P-4', 'ATIVA', '2026-03-11 00:00:00');
-    $q1 = ogOrdem($ext, $cD, 'Q-1', 'INATIVA', '2026-01-01 08:00:00', '2026-04-05 23:59:59');
-    $q2 = ogOrdem($ext, $cD, 'Q-2', 'INATIVA', '2026-01-01 08:00:00', '2026-04-06 00:00:00');
+    $dPm = $diaRel(7);
+    $dP0 = $diaRel(6);
+    $dP1 = $diaRel(5);
+    $dP2 = $diaRel(4);
+    $dQ0 = $diaRel(3);
+    $dQ1 = $diaRel(2);
+    $p1 = ogOrdem($ext, $cD, 'P-1', 'ATIVA', $dPm . ' 23:59:59');
+    $p2 = ogOrdem($ext, $cD, 'P-2', 'ATIVA', $dP0 . ' 00:00:00');
+    $p3 = ogOrdem($ext, $cD, 'P-3', 'ATIVA', $dP0 . ' 23:59:59');
+    $p4 = ogOrdem($ext, $cD, 'P-4', 'ATIVA', $dP1 . ' 00:00:00');
+    $q1 = ogOrdem($ext, $cD, 'Q-1', 'INATIVA', $rel(9), $dQ0 . ' 23:59:59');
+    $q2 = ogOrdem($ext, $cD, 'Q-2', 'INATIVA', $rel(9), $dQ1 . ' 00:00:00');
     $z9Id = ogOrdem($ext, $cB, 'Z9');
     ogArquivo($ext, $cnpjA, 'PAG-0001');
     ogArquivo($ext, $cnpjB, 'DUP-1');
 
     $dao = new OrdemColetaGestaoDao($ext, $totem);
-    $oraculoIds = static fn (string $where): array => array_map('intval', $ext->query("SELECT oc.id FROM tb_ordens_coleta oc WHERE $where ORDER BY oc.criado_em DESC, oc.id DESC")->fetchAll(PDO::FETCH_COLUMN));
+    $oraculoIds = static fn (string $where): array => array_map('intval', $ext->query("SELECT oc.id FROM tb_ordens_coleta oc WHERE ($where) AND oc.criado_em >= DATE_SUB(NOW(), INTERVAL 10 DAY) ORDER BY oc.criado_em DESC, oc.id DESC")->fetchAll(PDO::FETCH_COLUMN));
     $ids = static fn (array $linhas): array => array_map(static fn (array $l): int => $l['id'], $linhas);
 
     // colunas e ausencia de mascara
@@ -271,14 +279,40 @@ try {
     $ct = $dao->contar([], 'ativas');
     afirmar('contar(ativas) = oraculo, sem truncar, rotulo formatado', $ct['total'] === count($oraAtivas) && $ct['truncado'] === false && $ct['rotulo'] === number_format(count($oraAtivas), 0, ',', '.'));
 
-    // ativas_15d
-    $ora15 = $oraculoIds("oc.status = 'ATIVA' AND oc.criado_em < DATE_SUB(NOW(), INTERVAL 15 DAY)");
-    $j15 = [];
-    for ($p = 1; $p <= 4; $p++) {
-        $j15 = array_merge($j15, $ids($dao->listar([], 'ativas_15d', $p)));
+    // janela de retencao: ordem com criado_em ha mais de 10 dias (qualquer status) nao aparece em lugar nenhum
+    afirmar('constante unica DIAS_RETENCAO_ORDEM = 10 e a aba ativas_15d NAO existe mais', OrdemColetaGestaoDao::DIAS_RETENCAO_ORDEM === 10 && OrdemColetaGestaoDao::ABAS === ['ativas', 'inativas'] && !defined(OrdemColetaGestaoDao::class . '::DIAS_ATIVAS_ANTIGAS')
+        && lancou(static fn () => $dao->listar([], 'ativas_15d', 1)) instanceof InvalidArgumentException && lancou(static fn () => $dao->contar([], 'ativas_15d')) instanceof InvalidArgumentException);
+    $foraInaId = ogOrdem($ext, $cA, 'JAN-FORA-INA', 'INATIVA', $rel(11), $rel(1));
+    $bordaDentroId = ogOrdem($ext, $cA, 'JAN-BORDA-DENTRO', 'ATIVA', date('Y-m-d H:i:s', time() - 10 * 86400 + 600));
+    $bordaForaId = ogOrdem($ext, $cA, 'JAN-BORDA-FORA', 'ATIVA', date('Y-m-d H:i:s', time() - 10 * 86400 - 600));
+    $janDupDentro = ogOrdem($ext, $cA, 'JAN-DUP', 'ATIVA', $rel(2));
+    $janDupFora = ogOrdem($ext, $cB, 'JAN-DUP', 'ATIVA', $rel(12));
+    ogArquivo($ext, $cnpjB, 'JAN-DUP');
+    $foraIds = [$antId, $foraInaId, $bordaForaId, $janDupFora];
+    $dentroIds = [$quaseId, $bordaDentroId, $janDupDentro];
+    $todasAtivas = [];
+    for ($p = 1; $p <= 6; $p++) {
+        $todasAtivas = array_merge($todasAtivas, $ids($dao->listar([], 'ativas', $p)));
     }
-    afirmar('ativas_15d: so ATIVA com criado_em > 15 dias (inclui ANT-1 e PAG, exclui NOVA e QUASE-1 de 14 dias e INATIVAS)', $j15 === $ora15 && in_array($antId, $j15, true) && !in_array($quaseId, $j15, true) && array_intersect($novaIds, $j15) === [] && in_array($pagIds[1], $j15, true));
-    afirmar('contar(ativas_15d) = oraculo', $dao->contar([], 'ativas_15d')['total'] === count($ora15));
+    $todasInativas = [];
+    for ($p = 1; $p <= 3; $p++) {
+        $todasInativas = array_merge($todasInativas, $ids($dao->listar(['cliente_id' => $cA], 'inativas', $p)));
+    }
+    afirmar('janela: ATIVA com 20 dias (ANT-1), ATIVA 10d+10min e ATIVA de outro cliente com 12 dias NAO aparecem na lista da aba ativas', array_intersect($foraIds, $todasAtivas) === [] && !in_array($antId, $todasAtivas, true));
+    afirmar('janela: INATIVA criada ha 11 dias (inativada ontem) NAO aparece na aba inativas', !in_array($foraInaId, $todasInativas, true) && array_column($dao->listar(['cliente_id' => $cA], 'inativas', 1), 'numero') === ['INA-5', 'INA-4', 'INA-3', 'INA-2', 'INA-1']);
+    afirmar('janela: ordem de 9 dias (QUASE-1), de 10 dias menos 10 min (fronteira) e de 2 dias APARECEM', array_diff($dentroIds, $todasAtivas) === []);
+    afirmar('janela: contar(ativas) = oraculo com a janela e exclui as fora (nenhuma aba conta ordem antiga)', $dao->contar([], 'ativas')['total'] === count($todasAtivas) && $dao->contar([], 'ativas')['total'] === count($oraculoIds("oc.status = 'ATIVA'"))
+        && $dao->contar(['cliente_id' => $cA], 'inativas')['total'] === 5 && $dao->contar(['numero' => 'ANT-1'], 'ativas')['total'] === 0 && $dao->contar(['numero' => 'JAN-FORA-INA'], 'inativas')['total'] === 0 && $dao->contar(['numero' => 'JAN-BORDA'], 'ativas')['total'] === 1);
+    afirmar('janela: busca por numero/cliente/periodo tambem ignora as antigas (ANT-1, JAN-FORA-INA, JAN-BORDA-FORA)', $dao->listar(['numero' => 'ANT-1'], 'ativas', 1) === [] && $dao->listar(['numero' => 'JAN-FORA-INA'], 'inativas', 1) === []
+        && array_column($dao->listar(['numero' => 'JAN-BORDA'], 'ativas', 1), 'numero') === ['JAN-BORDA-DENTRO'] && $dao->listar(['de' => $diaRel(30), 'ate' => $diaRel(12), 'cliente_id' => $cA], 'ativas', 1) === []);
+    afirmar('janela: buscarPorId de ordem fora da janela = null (como id inexistente) e de ordem dentro = linha', $dao->buscarPorId($antId) === null && $dao->buscarPorId($foraInaId) === null && $dao->buscarPorId($bordaForaId) === null && $dao->buscarPorId($janDupFora) === null && ($dao->buscarPorId($quaseId)['numero'] ?? null) === 'QUASE-1' && ($dao->buscarPorId($bordaDentroId)['numero'] ?? null) === 'JAN-BORDA-DENTRO');
+    $jd = $dao->listar(['numero' => 'JAN-DUP'], 'ativas', 1);
+    afirmar('janela: "mesmo numero em outro cliente" nao conta a ordem de outro cliente fora da janela (JAN-DUP: 1 linha, mesmo_numero_outros_clientes = 0)', count($jd) === 1 && $jd[0]['id'] === $janDupDentro && $jd[0]['mesmo_numero_outros_clientes'] === 0);
+    afirmar('janela: lookups da aba Baixas (por cliente+numero, individual e em lote) e status ignoram a ordem fora da janela', $dao->idsPorClienteNumero($cnpjB, 'JAN-DUP') === [] && $dao->idsPorClienteNumeroLote([[$cnpjB, 'JAN-DUP'], [$cnpjA, 'JAN-DUP']]) === [0 => [], 1 => [$janDupDentro]]
+        && $dao->statusPorClienteNumero($cnpjB, 'JAN-DUP') === [] && $dao->statusPorClienteNumero($cnpjA, 'JAN-DUP') === ['ATIVA'] && $dao->idsPorClienteNumero($cnpjA, 'ANT-1') === []);
+    afirmar('janela: PDF da ordem fora da janela nao e servido pela Gestao (arquivoDaOc = null) mesmo com a linha em tb_ordem_coleta_arquivos', $dao->arquivoDaOc($janDupFora) === null && $dao->arquivoDaOc($janDupDentro) === null);
+    $ext->exec("DELETE FROM tb_ordens_coleta WHERE id IN ($foraInaId, $bordaDentroId, $bordaForaId, $janDupDentro, $janDupFora)");
+    $ext->exec("DELETE FROM tb_ordem_coleta_arquivos WHERE numero_ordem_coleta = 'JAN-DUP'");
 
     // inativas
     $pinat = $dao->listar(['cliente_id' => $cA], 'inativas', 1);
@@ -331,19 +365,19 @@ try {
     }
     afirmar('filtros adversariais (numero/cliente_id/datas): nunca excecao, SEMPRE vazio (nao alargam)' . $detalheAdv, $okAdv);
     afirmar('apos os adversariais: nenhuma linha criada/apagada e as tabelas existem', (int) $ext->query('SELECT COUNT(*) FROM tb_ordens_coleta')->fetchColumn() === $antes && (int) $ext->query('SELECT COUNT(*) FROM tb_clientes')->fetchColumn() === 4);
-    afirmar('chaves desconhecidas no filtro sao ignoradas (nao viram SQL)', $ids($dao->listar(['x' => 'DROP', 'status' => 'INATIVA', 'placa' => 'ABC1D23', '1=1' => 1], 'ativas', 1)) === $ids($dao->listar([], 'ativas', 1)));
+    afirmar('chaves desconhecidas no filtro sao ignoradas (nao viram SQL)', $ids($dao->listar(['x' => 'DROP', 'status' => 'INATIVA', 'placa_prevista' => 'ABC1D23', '1=1' => 1], 'ativas', 1)) === $ids($dao->listar([], 'ativas', 1)));
     afirmar('aba fora da whitelist lanca InvalidArgumentException (nunca vira SQL)', lancou(static fn () => $dao->listar([], 'ativas; DROP', 1)) instanceof InvalidArgumentException && lancou(static fn () => $dao->contar([], 'x')) instanceof InvalidArgumentException);
     $n = OrdemColetaGestaoDao::normalizarFiltros(['numero' => '%', 'cliente_id' => 'x', 'de' => '2026-02-30'], 'ativas');
     afirmar('normalizarFiltros lista os invalidos para o controller mostrar mensagem', $n['invalidos'] === ['cliente_id', 'numero', 'de'] || $n['invalidos'] === ['numero', 'cliente_id', 'de'] || (count($n['invalidos']) === 3));
 
     // periodo
     $per = static fn (array $f, string $aba = 'ativas'): array => array_column($dao->listar($f + ['cliente_id' => $cD, 'ordem' => 'numero', 'dir' => 'ASC'], $aba, 1), 'numero');
-    afirmar('periodo criado_em: de=ate=2026-03-10 inclui 00:00:00 e 23:59:59 e exclui 09/23:59:59 e 11/00:00:00', $per(['de' => '2026-03-10', 'ate' => '2026-03-10']) === ['P-2', 'P-3']);
-    afirmar('periodo criado_em: so de / so ate', $per(['de' => '2026-03-10']) === ['P-2', 'P-3', 'P-4'] && $per(['ate' => '2026-03-10']) === ['P-1', 'P-2', 'P-3']);
-    afirmar('periodo invertido (de > ate) = vazio', $per(['de' => '2026-03-12', 'ate' => '2026-03-01']) === []);
-    afirmar('periodo inativada_em (aba inativas): 2026-04-06 so Q-2; 2026-04-05 so Q-1', $per(['inativada_de' => '2026-04-06', 'inativada_ate' => '2026-04-06'], 'inativas') === ['Q-2'] && $per(['inativada_de' => '2026-04-05', 'inativada_ate' => '2026-04-05'], 'inativas') === ['Q-1']);
+    afirmar('periodo criado_em: de=ate=dia D inclui 00:00:00 e 23:59:59 e exclui D-1/23:59:59 e D+1/00:00:00 (datas relativas a hoje, dentro da janela de 10 dias)', $per(['de' => $dP0, 'ate' => $dP0]) === ['P-2', 'P-3']);
+    afirmar('periodo criado_em: so de / so ate', $per(['de' => $dP0]) === ['P-2', 'P-3', 'P-4'] && $per(['ate' => $dP0]) === ['P-1', 'P-2', 'P-3']);
+    afirmar('periodo invertido (de > ate) = vazio', $per(['de' => $dP2, 'ate' => $diaRel(9)]) === []);
+    afirmar('periodo inativada_em (aba inativas): dia Q1 so Q-2; dia Q0 so Q-1', $per(['inativada_de' => $dQ1, 'inativada_ate' => $dQ1], 'inativas') === ['Q-2'] && $per(['inativada_de' => $dQ0, 'inativada_ate' => $dQ0], 'inativas') === ['Q-1']);
     afirmar('periodo inativada_em e IGNORADO fora da aba inativas (nao zera a lista)', $per(['inativada_de' => '2030-01-01'], 'ativas') === ['P-1', 'P-2', 'P-3', 'P-4']);
-    afirmar('datas combinadas com numero e cliente (AND)', $per(['de' => '2026-03-10', 'numero' => 'P-3']) === ['P-3']);
+    afirmar('datas combinadas com numero e cliente (AND)', $per(['de' => $dP0, 'numero' => 'P-3']) === ['P-3']);
 
     // ordenacao
     $pagCliente = static fn (string $ordem, string $dir, string $aba = 'ativas'): array => array_column($dao->listar(['cliente_id' => $cA, 'numero' => 'PAG', 'ordem' => $ordem, 'dir' => $dir], $aba, 1), 'numero');
@@ -375,16 +409,17 @@ try {
     }
     afirmar('dir fora da whitelist cai no padrao (ASC para numero), sem excecao; "asc" minusculo e aceito', $okDir && $pagCliente('numero', 'asc') === $esperadoNumAsc);
     afirmar('aba inativas aceita ordem=inativada_em ASC', array_column($dao->listar(['cliente_id' => $cA, 'ordem' => 'inativada_em', 'dir' => 'ASC'], 'inativas', 1), 'numero') === ['INA-1', 'INA-2', 'INA-3', 'INA-4', 'INA-5']);
-    afirmar('desempate por id DESC (criado_em igual)', (static function () use ($dao, $ext, $cD): bool {
-        $ext->exec("UPDATE tb_ordens_coleta SET criado_em = '2026-03-20 10:00:00' WHERE cliente_id = $cD AND numero_ordem_coleta IN ('P-1','P-2','P-3')");
-        $l = $dao->listar(['cliente_id' => $cD, 'de' => '2026-03-20', 'ate' => '2026-03-20'], 'ativas', 1);
+    afirmar('desempate por id DESC (criado_em igual)', (static function () use ($dao, $ext, $cD, $dP0, $diaRel): bool {
+        $dx = $diaRel(1);
+        $ext->exec("UPDATE tb_ordens_coleta SET criado_em = '$dx 10:00:00' WHERE cliente_id = $cD AND numero_ordem_coleta IN ('P-1','P-2','P-3')");
+        $l = $dao->listar(['cliente_id' => $cD, 'de' => $dx, 'ate' => $dx], 'ativas', 1);
         $esperado = array_map('intval', $ext->query("SELECT id FROM tb_ordens_coleta WHERE cliente_id = $cD AND numero_ordem_coleta IN ('P-1','P-2','P-3') ORDER BY id DESC")->fetchAll(PDO::FETCH_COLUMN));
-        $ext->exec("UPDATE tb_ordens_coleta SET criado_em = '2026-03-10 00:00:00' WHERE cliente_id = $cD AND numero_ordem_coleta = 'P-2'");
+        $ext->exec("UPDATE tb_ordens_coleta SET criado_em = '$dP0 00:00:00' WHERE cliente_id = $cD AND numero_ordem_coleta = 'P-2'");
 
         return array_column($l, 'id') === $esperado;
     })());
-    $ext->exec("UPDATE tb_ordens_coleta SET criado_em = '2026-03-09 23:59:59' WHERE id = $p1");
-    $ext->exec("UPDATE tb_ordens_coleta SET criado_em = '2026-03-10 23:59:59' WHERE id = $p3");
+    $ext->exec("UPDATE tb_ordens_coleta SET criado_em = '$dPm 23:59:59' WHERE id = $p1");
+    $ext->exec("UPDATE tb_ordens_coleta SET criado_em = '$dP0 23:59:59' WHERE id = $p3");
 
     // paginacao: borda e teto
     $pc = static fn (int $p): array => $ids($dao->listar(['cliente_id' => $cA, 'numero' => 'PAG'], 'ativas', $p));
@@ -416,8 +451,8 @@ try {
     $daoC = new OrdemColetaGestaoDao($contador, $totem);
     $contador->prepares = 0;
     $cpa = $daoC->contagensPorAba([]);
-    afirmar('contagensPorAba: exatamente 3 consultas, uma por aba, chaves ativas/ativas_15d/inativas', $contador->prepares === 3 && array_keys($cpa) === ['ativas', 'ativas_15d', 'inativas']);
-    afirmar('contagensPorAba: valores = oraculo (inativas truncadas pelo teto)', $cpa['ativas']['total'] === count($oraculoIds("oc.status = 'ATIVA'")) && $cpa['ativas_15d']['total'] === count($oraculoIds("oc.status = 'ATIVA' AND oc.criado_em < DATE_SUB(NOW(), INTERVAL 15 DAY)")) && $cpa['inativas']['truncado'] === true);
+    afirmar('contagensPorAba: exatamente 2 consultas, uma por aba, chaves ativas/inativas', $contador->prepares === 2 && array_keys($cpa) === ['ativas', 'inativas']);
+    afirmar('contagensPorAba: valores = oraculo com a janela de 10 dias (inativas truncadas pelo teto)', $cpa['ativas']['total'] === count($oraculoIds("oc.status = 'ATIVA'")) && $cpa['inativas']['truncado'] === true);
     $contador->prepares = 0;
     $daoC->listar([], 'ativas', 1);
     $daoC->contar([], 'ativas');
@@ -659,7 +694,7 @@ try {
     // cliente_status (JOIN ja existente, sem consulta extra): buscarPorId e listar trazem o status de tb_clientes
     $cStI = ogCliente($ext, '98989898000198', 'STATUS INATIVO SA', 'INATIVO');
     $ocStI = ogOrdem($ext, $cStI, 'ST-INAT-1', 'ATIVA');
-    $ocStI2 = ogOrdem($ext, $cStI, 'ST-INAT-2', 'INATIVA', '2026-05-01 08:00:00', '2026-05-02 09:00:00');
+    $ocStI2 = ogOrdem($ext, $cStI, 'ST-INAT-2', 'INATIVA', $rel(6), $rel(5));
     $ocStA = ogOrdem($ext, $cA, 'ST-ATIVO-1', 'ATIVA');
     $lstI = $dao->listar(['cliente_id' => $cStI], 'ativas', 1);
     $lstI2 = $dao->listar(['cliente_id' => $cStI], 'inativas', 1);
@@ -720,10 +755,10 @@ try {
     $baixaDao = new OrdemColetaPendenteBaixaDao($totem);
     $cX = ogCliente($ext, '12121212000112', 'X BAIXAS');
     $cY = ogCliente($ext, '13131313000113', 'Y BAIXAS');
-    $oX1 = ogOrdem($ext, $cX, 'BX-1', 'INATIVA', '2026-01-01 08:00:00', '2026-02-01 08:00:00');   // inativa: resolve
+    $oX1 = ogOrdem($ext, $cX, 'BX-1', 'INATIVA', $rel(6), $rel(3));   // inativa: resolve
     $oX2 = ogOrdem($ext, $cX, 'BX-2', 'ATIVA');                                                      // ativa: recusa
     $oX4 = ogOrdem($ext, $cX, 'BX-4', 'ATIVA');                                                      // ativa em X ...
-    $oY4 = ogOrdem($ext, $cY, 'BX-4', 'INATIVA', '2026-01-01 08:00:00', '2026-02-01 08:00:00');      // ... mas INATIVA em Y (mesmo numero)
+    $oY4 = ogOrdem($ext, $cY, 'BX-4', 'INATIVA', $rel(6), $rel(3));      // ... mas INATIVA em Y (mesmo numero)
     $atComPii = $mkAt('expedicao', 'BX-1', '12121212000112');
     $totem->prepare("UPDATE tb_atendimento SET motorista_nome = 'MOTORISTA SECRETO', motorista_cpf = '11144477735', placa = 'PII9X99' WHERE id_atendimento = :id")->execute(['id' => $atComPii]);
     $b1 = $atComPii;
@@ -848,7 +883,7 @@ try {
     // =====================================================================
     // I. Higiene estatica do DAO da gestao
     // =====================================================================
-    afirmar('DAO da gestao: LIKE so por prefixo (escaparLike(...) . \'%\'), nunca %x%', str_contains($srcGestao, "self::escaparLike(\$f['numero']) . '%'") && !preg_match("/'%'\s*\.\s*(self::escaparLike|\\\$f\['numero'\])/", $srcGestao));
+    afirmar('DAO da gestao: numero so por prefixo (escaparLike(...) . \'%\'), nunca %x%; %x% apenas em motorista e placa (bind + ESCAPE)', str_contains($srcGestao, "self::escaparLike(\$f['numero']) . '%'") && !preg_match("/'%'\s*\.\s*\\\$f\['numero'\]/", $srcGestao) && !preg_match("/'%'\s*\.\s*self::escaparLike\(\\\$f\['numero'\]/", $srcGestao) && substr_count($srcGestao, "'%' . self::escaparLike(\$f['motorista']) . '%'") === 1 && substr_count($srcGestao, "'%' . self::escaparLike(\$f['placa']) . '%'") === 1);
     afirmar('DAO da gestao: ORDER BY so por constantes (ORDEM_SQL) e LIMIT/OFFSET por bind', str_contains($srcGestao, "self::ORDEM_SQL[\$m['ordem']]") && str_contains($srcGestao, 'LIMIT :limite OFFSET :deslocamento') && !preg_match('/\$filtros\[[^\]]+\]\s*\./', $srcGestao));
     afirmar('DAO da gestao: nenhuma query concatena variavel de entrada (so constantes/binds)', !preg_match('/(prepare|query|exec)\(\s*"[^"]*\$/', $srcGestao));
 } catch (Throwable $e) {

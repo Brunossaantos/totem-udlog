@@ -127,9 +127,11 @@ try {
     $log('AVISO', 'GESTAO', 'auditoria_falhou', 'Falha ao gravar a trilha de auditoria.', null, 'motivo=auditoria_indisponivel', 2, 'NOW() - INTERVAL 2 HOUR');
     $idsLog = ['hostil' => $idLogHostil, 'longo' => $idLongo, 'cron' => $idCronInfo, 'semDetalhe' => (int) $pdo->query("SELECT id_log FROM tb_log_sistema WHERE origem = 'GESTAO' AND detalhe IS NULL LIMIT 1")->fetchColumn()];
 
-    // F4 (ordens de coleta): semente do banco externo QA. 4 abas: ativas (ativa recente, ativa > 15 dias, mesmo numero em
-    // 2 clientes, numero de 50 caracteres, texto hostil, 60 linhas para paginar), inativas (PDF disponivel, apagado, sem PDF)
+    // F4 (ordens de coleta): semente do banco externo QA. 3 abas: ativas (ativa recente, ativa com 8 dias, mesmo numero em
+    // 2 clientes, numero de 50 caracteres, texto hostil, 60 linhas para paginar), inativas (PDF disponivel, sem PDF)
     // e baixas pendentes/resolvida (OC localizada, nao localizada, ambigua, hostil, numero longo, 30+ linhas para paginar).
+    // Regra de 10 dias (2026-12-16): TODA ordem semeada para aparecer tem criado_em ate 9 dias; LAY-FORA-ATV (12 dias) e LAY-FORA-INA
+    // (14 dias) ficam fora da janela e NAO podem aparecer em lugar nenhum (nem nas contagens: 73 ativas e 7 inativas).
     $dias = static fn (int $d): string => date('Y-m-d H:i:s', time() - $d * 86400);
     $horas = static fn (int $h): string => date('Y-m-d H:i:s', time() - $h * 3600);
     $cnpjA = '11111111000111';
@@ -155,15 +157,17 @@ try {
     };
     $oAt = ogOrdem($ext, $cA, 'LAY-1001', 'ATIVA', $dias(3), null, ['placa_prevista' => 'ABC1D23', 'motorista_nome_previsto' => 'JOAO DA SILVA', 'cnh_prevista' => '12345678901', 'transportadora_nome' => 'TRANSPORTADORA RAPIDA LTDA', 'transportadora_cnpj' => $cnpjT]);
     $gravarPdf($cnpjA, 'LAY-1001');
-    $oAt15 = ogOrdem($ext, $cA, 'LAY-1002', 'ATIVA', $dias(20), null, ['placa_prevista' => 'XYZ9K88', 'motorista_nome_previsto' => 'MARIA SOUZA', 'cnh_prevista' => '98765432100', 'transportadora_nome' => 'TRANSPORTE LENTO SA', 'transportadora_cnpj' => $cnpjT]);
+    $oAt15 = ogOrdem($ext, $cA, 'LAY-1002', 'ATIVA', $dias(8), null, ['placa_prevista' => 'XYZ9K88', 'motorista_nome_previsto' => 'MARIA SOUZA', 'cnh_prevista' => '98765432100', 'transportadora_nome' => 'TRANSPORTE LENTO SA', 'transportadora_cnpj' => $cnpjT]);
     $gravarPdf($cnpjA, 'LAY-1002');
     $oAus = ogOrdem($ext, $cB, 'LAY-1003', 'ATIVA', $dias(2));
     for ($i = 1; $i <= 5; $i++) {
-        ogOrdem($ext, $cB, 'OLD-' . $i, 'ATIVA', $dias(15 + $i * 5), null, ['transportadora_nome' => 'TRANSPORTE LENTO SA']);
+        ogOrdem($ext, $cB, 'OLD-' . $i, 'ATIVA', $dias(4 + $i), null, ['transportadora_nome' => 'TRANSPORTE LENTO SA']);
     }
-    $oIn = ogOrdem($ext, $cA, 'LAY-2001', 'INATIVA', $dias(10), $dias(3), ['placa_prevista' => 'DEF2G34', 'motorista_nome_previsto' => 'PEDRO LIMA', 'cnh_prevista' => '11122233344']);
+    $oIn = ogOrdem($ext, $cA, 'LAY-2001', 'INATIVA', $dias(9), $dias(3), ['placa_prevista' => 'DEF2G34', 'motorista_nome_previsto' => 'PEDRO LIMA', 'cnh_prevista' => '11122233344']);
     $gravarPdf($cnpjA, 'LAY-2001');
-    $oInApag = ogOrdem($ext, $cA, 'LAY-2002', 'INATIVA', $dias(30), $dias(20));
+    $oInApag = ogOrdem($ext, $cA, 'LAY-2002', 'INATIVA', $dias(9), $dias(8));
+    $oForaAtv = ogOrdem($ext, $cA, 'LAY-FORA-ATV', 'ATIVA', $dias(12));
+    $oForaIna = ogOrdem($ext, $cB, 'LAY-FORA-INA', 'INATIVA', $dias(14), $dias(2));
     $oInSem = ogOrdem($ext, $cB, 'LAY-2003', 'INATIVA', $dias(5), $dias(2));
     $oDupA = ogOrdem($ext, $cA, 'LAY-DUP', 'ATIVA', $dias(1));
     $oDupB = ogOrdem($ext, $cB, 'LAY-DUP', 'ATIVA', $dias(2));
@@ -174,7 +178,7 @@ try {
     $cI = ogCliente($ext, $cnpjI, 'DELTA CLIENTE INATIVO SA', 'INATIVO');
     $oCliInat = ogOrdem($ext, $cI, 'LAY-CLIINAT', 'INATIVA', $dias(4), $dias(1));
     $oHostil = ogOrdem($ext, $cX, $numHostil, 'ATIVA', $dias(1), null, ['placa_prevista' => '"><b>X</b>', 'motorista_nome_previsto' => '"><script>window.__xss=34</script>', 'cnh_prevista' => '<i>1</i>', 'transportadora_nome' => '<img src=x onerror=window.__xss=35>', 'transportadora_cnpj' => $cnpjT]);
-    $oLongo = ogOrdem($ext, $cL, $numLongo, 'ATIVA', $dias(18), null, ['placa_prevista' => 'ABCDEFGHIJ', 'motorista_nome_previsto' => str_repeat('MOTORISTA', 14), 'cnh_prevista' => '12345678901234567890', 'transportadora_nome' => 'TRANSPORTADORA' . str_repeat('X', 120), 'transportadora_cnpj' => $cnpjT]);
+    $oLongo = ogOrdem($ext, $cL, $numLongo, 'ATIVA', $dias(9), null, ['placa_prevista' => 'ABCDEFGHIJ', 'motorista_nome_previsto' => str_repeat('MOTORISTA', 14), 'cnh_prevista' => '12345678901234567890', 'transportadora_nome' => 'TRANSPORTADORA' . str_repeat('X', 120), 'transportadora_cnpj' => $cnpjT]);
     $gravarPdf($cnpjL, $numLongo);
     $ext->exec('START TRANSACTION');
     for ($i = 1; $i <= 60; $i++) {
@@ -218,7 +222,7 @@ try {
     $mkBaixa($cnpjL, $numLongo);
     $mkBaixa($cnpjA, 'LAY-2001', true);
     $mkBaixa($cnpjD, 'AMB-1');
-    $idsOrdens = ['ativa' => $oAt, 'ativa15' => $oAt15, 'ausente' => $oAus, 'inativa' => $oIn, 'apagado' => $oInApag, 'inativaSemPdf' => $oInSem, 'dupA' => $oDupA, 'dupB' => $oDupB, 'conf' => $oConf, 'confA' => $oConfA, 'cliInativo' => $oCliInat, 'cliInativoConf' => $oCliInat, 'hostil' => $oHostil, 'longo' => $oLongo, 'numLongo' => $numLongo];
+    $idsOrdens = ['ativa' => $oAt, 'ativa8' => $oAt15, 'ausente' => $oAus, 'inativa' => $oIn, 'inativaSemPdf2' => $oInApag, 'foraAtv' => $oForaAtv, 'foraIna' => $oForaIna, 'inativaSemPdf' => $oInSem, 'dupA' => $oDupA, 'dupB' => $oDupB, 'conf' => $oConf, 'confA' => $oConfA, 'cliInativo' => $oCliInat, 'cliInativoConf' => $oCliInat, 'hostil' => $oHostil, 'longo' => $oLongo, 'numLongo' => $numLongo];
 
     // F6 (cadastros): clientes do totem (tb_cliente). 67 linhas = 3 paginas de 25: ativos (um com atendimento em andamento), 2 inativos,
     // acentuacao, nome hostil e nome de 150 caracteres com palavra de 60 sem espaco, mais 60 de preenchimento para paginar.

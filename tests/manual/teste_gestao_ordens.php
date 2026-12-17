@@ -53,7 +53,7 @@ function semInlineOrdens(string $html): bool
 /** @return list<int> data-id-ordem das linhas, na ordem */
 function idsOrdens(string $corpo): array
 {
-    preg_match_all('/<tr class="gestao-tabela__linha" data-id-ordem="(\d+)" data-status="(?:ativa|inativa)" data-idade="(?:atencao|normal)"/', $corpo, $m);
+    preg_match_all('/<tr class="gestao-tabela__linha" data-id-ordem="(\d+)" data-status="(?:ativa|inativa)"/', $corpo, $m);
 
     return array_map('intval', $m[1]);
 }
@@ -124,14 +124,17 @@ try {
     $numHostil = '<script>alert(7)</script>OC';
 
     $oA1 = ogOrdem($ext, $cA, 'OC-1001', 'ATIVA', $dias(3), null, ['placa_prevista' => 'ABC1D23', 'motorista_nome_previsto' => 'JOAO DA SILVA', 'cnh_prevista' => '12345678901', 'transportadora_nome' => 'TRANSP RAPIDA', 'transportadora_cnpj' => $cnpjT]);
-    $oA2 = ogOrdem($ext, $cA, 'OC-1002', 'ATIVA', $dias(20));
+    $oA2 = ogOrdem($ext, $cA, 'OC-1002', 'ATIVA', $dias(8));
     $oB3 = ogOrdem($ext, $cB, 'OC-1003', 'ATIVA', $dias(5));
     $oB1 = ogOrdem($ext, $cB, 'OC-1001', 'ATIVA', $dias(1));
     $oAnd = ogOrdem($ext, $cA, 'OC-AND', 'ATIVA', $dias(2));
     $oX = ogOrdem($ext, $cX, $numHostil, 'ATIVA', $dias(1), null, ['transportadora_nome' => '<img src=x onerror=alert(8)>', 'motorista_nome_previsto' => '<b>"x"</b>', 'placa_prevista' => '<i>"P"</i>']);
     $oLongo = ogOrdem($ext, $cB, 'OC-MOTLONGO', 'ATIVA', $dias(1), null, ['motorista_nome_previsto' => str_repeat('MOTORISTA ', 15), 'placa_prevista' => 'LNG1A23']);
-    $oI1 = ogOrdem($ext, $cA, 'OC-2001', 'INATIVA', $dias(10), $dias(3));
-    $oI2 = ogOrdem($ext, $cA, 'OC-2002', 'INATIVA', $dias(30), $dias(20));
+    $oI1 = ogOrdem($ext, $cA, 'OC-2001', 'INATIVA', $dias(9), $dias(3));
+    $oI2 = ogOrdem($ext, $cA, 'OC-2002', 'INATIVA', $dias(7), $dias(6));
+    $oForaAtv = ogOrdem($ext, $cA, 'OC-FORA-ATV', 'ATIVA', $dias(12));
+    $oForaIna = ogOrdem($ext, $cA, 'OC-FORA-INA', 'INATIVA', $dias(15), $dias(1));
+    $oForaB = ogOrdem($ext, $cB, 'OC-1002', 'ATIVA', $dias(13));
     $oBx = ogOrdem($ext, $cA, 'OC-BX', 'INATIVA', $dias(8), $dias(1));
     $oIDentro = ogOrdem($ext, $cA, 'OC-INSEMPDF', 'INATIVA', $dias(6), $dias(2));
     $oSem = ogOrdem($ext, $cB, 'OC-SEMPDF', 'ATIVA', $dias(2));
@@ -184,7 +187,8 @@ try {
     $oPPref = ogOrdem($ext, $cA, 'P-PREF', 'ATIVA', $dias(2));
     file_put_contents($storage . '/ordens_coleta/' . $cnpjB . '/P-PREF_20260101000000.pdf', $pdfBytes);
     $gravarPdf($cnpjA, 'P-PREF', $pdfBytes, null, $cnpjB . '/P-PREF_20260101000000.pdf');
-    // PDF de OC INATIVA ha mais de 15 dias nao tem arquivo (apagado pelo cron): OC-2002 sem registro
+    $gravarPdf($cnpjA, 'OC-FORA-ATV', $pdfBytes);
+    // ordens com mais de 10 dias (criado_em) nao aparecem em lugar nenhum da Gestao: OC-FORA-ATV, OC-FORA-INA e a OC-1002 do cliente B de 13 dias
 
     // totem + atendimentos (banco do totem)
     $pdo->exec("INSERT INTO tb_empresa (nome, cnpj) VALUES ('Maua I', '14706199000182')");
@@ -224,6 +228,7 @@ try {
     [$bFeita, $atFeita] = $mkBaixa($cnpjA, 'OC-BX', true);
     $pdo->prepare("UPDATE tb_ordem_coleta_pendente_baixa SET criado_em = NOW() - INTERVAL 40 DAY WHERE id = :i")->execute(['i' => $bFeita]);
     [$bFalha] = $mkBaixa($cnpjA, 'OC-2002');
+    [$bFora] = $mkBaixa($cnpjA, 'OC-FORA-INA');
     [$bAud] = $mkBaixa($cnpjA, 'OC-2001');   // mesmo numero em outro atendimento
     // ambiguidade real: dois clientes com o MESMO cnpj (indice unico removido so neste banco QA)
     $ext->exec('ALTER TABLE tb_clientes DROP INDEX uk_clientes_cnpj');
@@ -330,15 +335,15 @@ try {
 ";
     }
     $c = $p1['corpo'];
-    $nAtivas = (int) gtEscalar($ext, "SELECT COUNT(*) FROM tb_ordens_coleta WHERE status = 'ATIVA'");
-    $nAtivas15 = (int) gtEscalar($ext, "SELECT COUNT(*) FROM tb_ordens_coleta WHERE status = 'ATIVA' AND criado_em < NOW() - INTERVAL 15 DAY");
-    $nInativas = (int) gtEscalar($ext, "SELECT COUNT(*) FROM tb_ordens_coleta WHERE status = 'INATIVA'");
+    $nAtivas = (int) gtEscalar($ext, "SELECT COUNT(*) FROM tb_ordens_coleta WHERE status = 'ATIVA' AND criado_em >= NOW() - INTERVAL 10 DAY");
+    $nForaJanela = (int) gtEscalar($ext, "SELECT COUNT(*) FROM tb_ordens_coleta WHERE criado_em < NOW() - INTERVAL 10 DAY");
+    $nInativas = (int) gtEscalar($ext, "SELECT COUNT(*) FROM tb_ordens_coleta WHERE status = 'INATIVA' AND criado_em >= NOW() - INTERVAL 10 DAY");
     afirmar('lista: 200, aba padrao = ativas (aria-current so nela), 4 abas em nav com aria-label e sem roles de tablist', $p1['status'] === 200 && substr_count($c, 'aria-current="page"') === 2 /* menu + aba */ && preg_match('/id="aba-ativas"[^>]*aria-current="page"/', $c) === 1 && str_contains($c, '<nav class="gestao-abas" id="ordens-abas" aria-label="Categorias de ordens">') && !str_contains($c, 'role="tab') && !str_contains($c, 'role="tablist"'));
-    afirmar('lista: ids das abas (aba-ativas, aba-ativas-15d, aba-inativas, aba-baixas), painel, descricao e formulario de busca', str_contains($c, 'id="aba-ativas-15d"') && str_contains($c, 'id="aba-inativas"') && str_contains($c, 'id="aba-baixas"') && str_contains($c, 'id="ordens-painel"') && str_contains($c, 'id="ordens-descricao"') && str_contains($c, 'id="ordens-filtros" method="get"') && str_contains($c, 'role="search"') && str_contains($c, 'id="ordens-aba-campo" value="ativas"'));
-    afirmar("contagens por aba pelo banco: ativas=$nAtivas, ativas_15d=$nAtivas15, inativas=$nInativas, baixas pendentes=$totalPendentes (aria-hidden + texto para leitor de tela)", contagemAba($c, 'aba-ativas') === (string) $nAtivas && contagemAba($c, 'aba-ativas-15d') === (string) $nAtivas15 && contagemAba($c, 'aba-inativas') === (string) $nInativas && contagemAba($c, 'aba-baixas') === (string) $totalPendentes && str_contains($c, '<span class="gestao-sr"> (' . $nAtivas . ' registros)</span>'));
-    afirmar('lista: aviso permanente de retencao do PDF (15 dias) e sem erro de carga', str_contains($c, 'id="ordens-aviso-retencao"') && str_contains($c, 'Depois que uma ordem é inativada, o PDF dela é apagado em 15 dias.') && !str_contains($c, 'ordens-erro-carga'));
+    afirmar('lista: 3 abas (aba-ativas, aba-inativas, aba-baixas; a aba "ativas ha mais de 15 dias" NAO existe mais), painel e formulario de busca; a aba Ativas NAO tem descricao (sem paragrafo vazio)', !str_contains($c, 'aba-ativas-15d') && !str_contains($c, '15 dias') && preg_match_all('/<a class="gestao-aba[" ]/', $c) === 3 && str_contains($c, 'id="aba-inativas"') && str_contains($c, 'id="aba-baixas"') && str_contains($c, 'id="ordens-painel"') && !str_contains($c, 'id="ordens-descricao"') && !str_contains($c, 'class="gestao-descricao"') && !str_contains($c, 'Ordens com o alerta') && str_contains($c, 'id="ordens-filtros" method="get"') && str_contains($c, 'role="search"') && str_contains($c, 'id="ordens-aba-campo" value="ativas"'));
+    afirmar("contagens por aba pelo banco (so ordens com criado_em ate 10 dias; $nForaJanela fora da janela nao contam): ativas=$nAtivas, inativas=$nInativas, baixas pendentes=$totalPendentes (aria-hidden + texto para leitor de tela)", $nForaJanela === 3 && contagemAba($c, 'aba-ativas') === (string) $nAtivas && contagemAba($c, 'aba-inativas') === (string) $nInativas && contagemAba($c, 'aba-baixas') === (string) $totalPendentes && str_contains($c, '<span class="gestao-sr"> (' . $nAtivas . ' registros)</span>'));
+    afirmar('lista: SEM o aviso fixo de retencao do PDF (15 dias), sem erro de carga e sem nenhum alerta/idade de 15 dias (data-idade, barra, icone de atencao)', !str_contains($c, 'ordens-aviso-retencao') && !str_contains($c, 'Depois que uma ordem é inativada') && !str_contains($c, 'apagado em 15 dias') && !str_contains($c, 'data-idade') && !str_contains($c, 'gestao-idade--atencao') && !str_contains($c, 'Atenção: ativa há mais de 15 dias') && !str_contains($c, 'ordens-erro-carga'));
     $linhas1 = idsOrdens($c);
-    afirmar('lista: 25 por pagina, ordem padrao criada em DESC (mais recente primeiro)', count($linhas1) === 25 && $linhas1 === array_map('intval', array_column(gtLinhas($ext, "SELECT id FROM tb_ordens_coleta WHERE status = 'ATIVA' ORDER BY criado_em DESC, id DESC LIMIT 25"), 'id')));
+    afirmar('lista: 25 por pagina, ordem padrao criada em DESC (mais recente primeiro)', count($linhas1) === 25 && $linhas1 === array_map('intval', array_column(gtLinhas($ext, "SELECT id FROM tb_ordens_coleta WHERE status = 'ATIVA' AND criado_em >= NOW() - INTERVAL 10 DAY ORDER BY criado_em DESC, id DESC LIMIT 25"), 'id')));
     afirmar('lista: contador "Exibindo 1 a 25 de ' . $nAtivas . ' ordens." e paginacao Pagina 1 de ' . (int) ceil($nAtivas / 25), str_contains($c, 'id="ordens-contador" role="status">Exibindo 1 a 25 de ' . $nAtivas . ' ordens.<') && str_contains($c, '<span class="gestao-paginacao__posicao" id="pag-posicao">Página 1 de ' . (int) ceil($nAtivas / 25) . '</span>') && str_contains($c, 'id="pag-anterior" aria-disabled="true"') && str_contains($c, 'id="pag-proxima" href="'));
     afirmar('lista: colunas e classes do contrato (col-motorista, col-placa, col-numero, col-cliente, col-transportadora, col-situacao, col-criada, col-pdf, col-acoes), caption e th scope', preg_match('/<caption[^>]*>.+<\/caption>/', $c) === 1 && substr_count($c, '<th scope="col"') === 9 && str_contains($c, 'class="col-transportadora"') && str_contains($c, 'class="col-pdf"') && str_contains($c, 'class="col-acoes"') && str_contains($c, 'table class="gestao-tabela gestao-tabela--ordens" id="ordens-tabela"'));
     $trCabecalho = (string) preg_replace('/\A.*?<table[^>]*id="ordens-tabela".*?<thead>\s*<tr>(.*?)<\/tr>.*\z/s', '$1', $c);
@@ -353,7 +358,7 @@ try {
     $pTudo = $get('ordens.php', $lUsu, ['numero' => 'OC-1001']);
     afirmar('filtro numero exato/prefixo: OC-1001 devolve as DUAS OCs de clientes diferentes (e nenhuma outra)', idsOrdens($pTudo['corpo']) === [$oB1, $oA1] || idsOrdens($pTudo['corpo']) === [$oA1, $oB1]);
     $linhaA1 = (string) preg_replace('/\A.*?(<tr class="gestao-tabela__linha" data-id-ordem="' . $oA1 . '".*?<\/tr>).*\z/s', '$1', $pTudo['corpo']);
-    afirmar('linha da OC-1001 (cliente A): ATIVA, idade normal, "Há 3 dias", PDF Disponivel, razao social + CNPJ formatado, transportadora, sinal de mesmo numero em outros clientes', str_contains($linhaA1, 'data-status="ativa" data-idade="normal"') && str_contains($linhaA1, 'Há 3 dias') && str_contains($linhaA1, 'Disponível') && str_contains($linhaA1, 'ACME LOGISTICA SA') && str_contains($linhaA1, '11.111.111/0001-11') && str_contains($linhaA1, 'TRANSP RAPIDA') && str_contains($linhaA1, '55.555.555/0001-55') && str_contains($linhaA1, 'Mesmo número em outros clientes') && str_contains($linhaA1, 'data-outros-clientes="1"'));
+    afirmar('linha da OC-1001 (cliente A): ATIVA, idade normal, "Há 3 dias", PDF Disponivel, razao social + CNPJ formatado, transportadora, sinal de mesmo numero em outros clientes', str_contains($linhaA1, 'data-status="ativa"') && !str_contains($linhaA1, 'data-idade') && str_contains($linhaA1, 'Há 3 dias') && str_contains($linhaA1, 'Disponível') && str_contains($linhaA1, 'ACME LOGISTICA SA') && str_contains($linhaA1, '11.111.111/0001-11') && str_contains($linhaA1, 'TRANSP RAPIDA') && str_contains($linhaA1, '55.555.555/0001-55') && str_contains($linhaA1, 'Mesmo número em outros clientes') && str_contains($linhaA1, 'data-outros-clientes="1"'));
     $pOne = $get('ordens.php', $lUsu, ['numero' => 'OC-1003']);
     afirmar('OC sem outro cliente com o mesmo numero NAO tem o sinal; PDF "Não disponível" quando nao ha anexo', !str_contains($pOne['corpo'], 'Mesmo número em outros clientes') && str_contains($pOne['corpo'], 'Não disponível') && idsOrdens($pOne['corpo']) === [$oB3]);
     $pPrefixo = $get('ordens.php', $lUsu, ['numero' => 'OC-10']);
@@ -362,20 +367,26 @@ try {
     afirmar('curinga "%" no numero e ignorado (mensagem no campo) e nao vira LIKE aberto', $pCoringa['status'] === 200 && str_contains($pCoringa['corpo'], 'id="erro-numero" role="alert"') && count(idsOrdens($pCoringa['corpo'])) === 25);
 
     $p15 = $get('ordens.php', $lUsu, ['aba' => 'ativas_15d']);
-    afirmar('aba "Ativas há mais de 15 dias": so a OC de 20 dias, idade em atencao ("Há 20 dias"), mais antiga primeiro por padrao', idsOrdens($p15['corpo']) === [$oA2] && str_contains($p15['corpo'], 'data-idade="atencao"') && str_contains($p15['corpo'], 'Há 20 dias') && preg_match('/id="aba-ativas-15d"[^>]*aria-current="page"/', $p15['corpo']) === 1);
+    afirmar('aba antiga ativas_15d (link velho) cai na aba padrao Ativas: mesma lista, aba-ativas atual, sem aba/alerta de 15 dias; a OC de 8 dias aparece como idade comum "Há 8 dias"', $p15['status'] === 200 && idsOrdens($p15['corpo']) === $linhas1 && preg_match('/id="aba-ativas"[^>]*aria-current="page"/', $p15['corpo']) === 1 && !str_contains($p15['corpo'], 'aba-ativas-15d') && !str_contains($p15['corpo'], 'data-idade') && !str_contains($p15['corpo'], 'Atenção: ativa há mais de 15 dias') && str_contains($get('ordens.php', $lUsu, ['numero' => 'OC-1002'])['corpo'], 'Há 8 dias'));
+    $todasAtivasIds = [];
+    for ($pgJ = 1; $pgJ <= (int) ceil($nAtivas / 25); $pgJ++) {
+        $todasAtivasIds = array_merge($todasAtivasIds, idsOrdens($get('ordens.php', $lUsu, ['pagina' => (string) $pgJ])['corpo']));
+    }
+    afirmar('janela de 10 dias: OC ativa de 12 dias, OC-1002 do cliente B de 13 dias e OC inativa criada ha 15 dias NAO aparecem em nenhuma pagina nem aba; a de 9 dias (OC-2001) aparece em Inativas', array_intersect([$oForaAtv, $oForaB, $oForaIna], $todasAtivasIds) === [] && count($todasAtivasIds) === $nAtivas && !in_array($oForaIna, idsOrdens($get('ordens.php', $lUsu, ['aba' => 'inativas'])['corpo']), true) && in_array($oI1, idsOrdens($get('ordens.php', $lUsu, ['aba' => 'inativas'])['corpo']), true));
+    afirmar('janela de 10 dias: a busca por numero/cliente tambem ignora as antigas (OC-FORA-ATV, OC-FORA-INA; OC-1002 do cliente B de 13 dias nao aparece e o sinal de "mesmo numero em outro cliente" da OC-1002 do cliente A ja considera a janela)', idsOrdens($get('ordens.php', $lUsu, ['numero' => 'OC-FORA'])['corpo']) === [] && idsOrdens($get('ordens.php', $lUsu, ['aba' => 'inativas', 'numero' => 'OC-FORA'])['corpo']) === [] && idsOrdens($get('ordens.php', $lUsu, ['numero' => 'OC-1002'])['corpo']) === [$oA2] && !str_contains($get('ordens.php', $lUsu, ['numero' => 'OC-1002'])['corpo'], 'Mesmo número em outros clientes'));
     $pIn = $get('ordens.php', $lUsu, ['aba' => 'inativas']);
-    afirmar('aba Inativas: so INATIVAS, "Inativada em dd/mm/aaaa", sem "Há N dias", idade normal, botao Ativar (nao Inativar)', count(idsOrdens($pIn['corpo'])) === $nInativas && str_contains($pIn['corpo'], 'Inativada em ' . date('d/m/Y', time() - 3 * 86400)) && !str_contains($pIn['corpo'], 'Há ') && str_contains($pIn['corpo'], 'id="btn-ordem-ativar-' . $oI1 . '"') && !str_contains($pIn['corpo'], 'btn-ordem-inativar-') && !str_contains($pIn['corpo'], 'data-idade="atencao"'));
+    afirmar('aba Inativas: so INATIVAS, "Inativada em dd/mm/aaaa", sem "Há N dias", idade normal, botao Ativar (nao Inativar)', count(idsOrdens($pIn['corpo'])) === $nInativas && str_contains($pIn['corpo'], 'Inativada em ' . date('d/m/Y', time() - 3 * 86400)) && !str_contains($pIn['corpo'], 'Há ') && str_contains($pIn['corpo'], 'id="btn-ordem-ativar-' . $oI1 . '"') && !str_contains($pIn['corpo'], 'btn-ordem-inativar-') && !str_contains($pIn['corpo'], 'data-idade'));
     afirmar('aba Inativas: filtros de periodo da inativacao (inativada-de/ate) existem so aqui', str_contains($pIn['corpo'], 'id="filtro-inativada-de"') && str_contains($pIn['corpo'], 'id="filtro-inativada-ate"') && !str_contains($c, 'filtro-inativada-de') && !str_contains($p15['corpo'], 'filtro-inativada-ate'));
     $pInPer = $get('ordens.php', $lUsu, ['aba' => 'inativas', 'inativada_de' => date('Y-m-d', time() - 5 * 86400), 'inativada_ate' => date('Y-m-d', time() - 2 * 86400)]);
-    $esperaInPer = array_map('intval', array_column(gtLinhas($ext, "SELECT id FROM tb_ordens_coleta WHERE status = 'INATIVA' AND inativada_em >= :d AND inativada_em < :a ORDER BY criado_em DESC, id DESC", ['d' => date('Y-m-d', time() - 5 * 86400) . ' 00:00:00', 'a' => date('Y-m-d', time() - 1 * 86400) . ' 00:00:00']), 'id'));
+    $esperaInPer = array_map('intval', array_column(gtLinhas($ext, "SELECT id FROM tb_ordens_coleta WHERE status = 'INATIVA' AND criado_em >= NOW() - INTERVAL 10 DAY AND inativada_em >= :d AND inativada_em < :a ORDER BY criado_em DESC, id DESC", ['d' => date('Y-m-d', time() - 5 * 86400) . ' 00:00:00', 'a' => date('Y-m-d', time() - 1 * 86400) . ' 00:00:00']), 'id'));
     afirmar('periodo da inativacao filtra (inativadas entre ha 5 e ha 2 dias, inclusive; OC-BX de ha 1 dia fica de fora)', idsOrdens($pInPer['corpo']) === $esperaInPer && in_array($oI1, $esperaInPer, true) && !in_array($oBx, $esperaInPer, true) && !in_array($oI2, $esperaInPer, true));
     $pCriada = $get('ordens.php', $lUsu, ['aba' => 'inativas', 'de' => date('Y-m-d', time() - 12 * 86400), 'ate' => date('Y-m-d', time() - 9 * 86400)]);
-    afirmar('periodo da criacao filtra (OC-2001 criada ha 10 dias e OC-BX ha 8 => so OC-2001)', idsOrdens($pCriada['corpo']) === [$oI1]);
+    afirmar('periodo da criacao filtra (OC-2001 criada ha 9 dias e OC-BX ha 8 => so OC-2001; a OC inativa de 15 dias, fora da janela, nao entra)', idsOrdens($pCriada['corpo']) === [$oI1]);
     afirmar('contagem das abas respeita SO o periodo (nao cliente/numero): com numero=OC-2001 as abas mantem os totais', contagemAba($get('ordens.php', $lUsu, ['numero' => 'OC-2001'])['corpo'], 'aba-ativas') === (string) $nAtivas);
     $nAtivasPer = (int) gtEscalar($ext, "SELECT COUNT(*) FROM tb_ordens_coleta WHERE status = 'ATIVA' AND criado_em >= :d", ['d' => date('Y-m-d', time() - 2 * 86400) . ' 00:00:00']);
     afirmar('contagem das abas muda com o periodo (de = ha 2 dias)', contagemAba($get('ordens.php', $lUsu, ['de' => date('Y-m-d', time() - 2 * 86400)])['corpo'], 'aba-ativas') === (string) $nAtivasPer);
     $pCli = $get('ordens.php', $lUsu, ['cliente' => (string) $cB]);
-    afirmar('filtro de cliente (select): so OCs do cliente B, opcao marcada, rotulo "razao (CNPJ)"', idsOrdens($pCli['corpo']) === array_map('intval', array_column(gtLinhas($ext, "SELECT id FROM tb_ordens_coleta WHERE status='ATIVA' AND cliente_id = :c ORDER BY criado_em DESC, id DESC", ['c' => $cB]), 'id')) && str_contains($pCli['corpo'], '<option value="' . $cB . '" selected>BETA TRANSPORTES LTDA (22.222.222/0001-22)</option>'));
+    afirmar('filtro de cliente (select): so OCs do cliente B, opcao marcada, rotulo "razao (CNPJ)"', idsOrdens($pCli['corpo']) === array_map('intval', array_column(gtLinhas($ext, "SELECT id FROM tb_ordens_coleta WHERE status='ATIVA' AND criado_em >= NOW() - INTERVAL 10 DAY AND cliente_id = :c ORDER BY criado_em DESC, id DESC", ['c' => $cB]), 'id')) && str_contains($pCli['corpo'], '<option value="' . $cB . '" selected>BETA TRANSPORTES LTDA (22.222.222/0001-22)</option>'));
     foreach (['99999999' => 'inexistente', '1 OR 1=1' => 'forma invalida', '0' => 'zero', "$cB
 " => 'newline'] as $cliHostil => $rotCli) {
         $pCliH = $get('ordens.php', $lUsu, ['cliente' => (string) $cliHostil]);
@@ -385,12 +396,12 @@ try {
 
     // ordenacao
     $pNum = $get('ordens.php', $lUsu, ['ordem' => 'numero', 'dir' => 'asc', 'cliente' => (string) $cB]);
-    $esperaNum = array_map('intval', array_column(gtLinhas($ext, "SELECT id FROM tb_ordens_coleta WHERE status='ATIVA' AND cliente_id = :c ORDER BY numero_ordem_coleta ASC, id DESC", ['c' => $cB]), 'id'));
+    $esperaNum = array_map('intval', array_column(gtLinhas($ext, "SELECT id FROM tb_ordens_coleta WHERE status='ATIVA' AND criado_em >= NOW() - INTERVAL 10 DAY AND cliente_id = :c ORDER BY numero_ordem_coleta ASC, id DESC", ['c' => $cB]), 'id'));
     afirmar('ordenar por numero ASC: ordem do banco, aria-sort="ascending" no cabecalho Numero e "none" nos outros, link de cabecalho alterna para DESC', idsOrdens($pNum['corpo']) === $esperaNum && preg_match('/class="col-numero" aria-sort="ascending"><a class="gestao-ordenar" href="[^"]*dir=desc/', $pNum['corpo']) === 1 && str_contains($pNum['corpo'], 'class="col-cliente" aria-sort="none"') && str_contains($pNum['corpo'], 'class="col-criada" aria-sort="none"'));
     $pCliOrd = $get('ordens.php', $lUsu, ['ordem' => 'cliente', 'dir' => 'desc']);
     afirmar('ordenar por cliente DESC: aria-sort descending', preg_match('/class="col-cliente" aria-sort="descending"/', $pCliOrd['corpo']) === 1 && $pCliOrd['status'] === 200);
     afirmar('ordenar por criada em: default DESC no cabecalho (aria-sort descending na coluna criada)', preg_match('/class="col-criada" aria-sort="descending"/', $c) === 1);
-    afirmar('aba ativas_15d: cabecalho "Criada em" ja em ascending por padrao', preg_match('/class="col-criada" aria-sort="ascending"/', $p15['corpo']) === 1);
+    afirmar('aba antiga ativas_15d (agora Ativas): cabecalho "Criada em" em descending por padrao (nao mais ascending)', preg_match('/class="col-criada" aria-sort="descending"/', $p15['corpo']) === 1 && !preg_match('/class="col-criada" aria-sort="ascending"/', $p15['corpo']));
     foreach (['numero;DROP TABLE tb_ordens_coleta', 'inativada_em', 'id', 'oc.id DESC', 'NUMERO', '1', 'razao_social'] as $ord) {
         $pO = $get('ordens.php', $lUsu, ['ordem' => $ord]);
         afirmar('ordem hostil ' . json_encode($ord) . ' => ordenacao padrao (sem erro de SQL)', $pO['status'] === 200 && idsOrdens($pO['corpo']) === $linhas1 && !str_contains($pO['corpo'], 'SQLSTATE'));
@@ -444,7 +455,7 @@ try {
     afirmar('sem resultados e pagina > 1 => redireciona para a pagina 1 (sem loop)', $rVazioPg['status'] === 302 && !isset(queryDe(locOrdens($rVazioPg))['pagina']));
     $pVazio = $get('ordens.php', $lUsu, ['aba' => 'inativas', 'numero' => 'NAO-EXISTE']);
     afirmar('estado vazio com filtro: contador "Nenhuma ordem.", #ordens-vazio com link "Limpar filtros", sem tabela nem paginacao', str_contains($pVazio['corpo'], 'id="ordens-contador" role="status">Nenhuma ordem.<') && str_contains($pVazio['corpo'], 'id="ordens-vazio"') && str_contains($pVazio['corpo'], 'id="ordens-vazio-limpar"') && !str_contains($pVazio['corpo'], 'id="ordens-tabela"') && !str_contains($pVazio['corpo'], 'id="ordens-paginacao"'));
-    $pVazio2 = $get('ordens.php', $lUsu, ['aba' => 'ativas_15d', 'cliente' => (string) $cB]);
+    $pVazio2 = $get('ordens.php', $lUsu, ['aba' => 'inativas', 'cliente' => (string) $cB]);
     afirmar('estado vazio sem busca util: "Nenhuma ordem encontrada com estes filtros." e link Limpar', str_contains($pVazio2['corpo'], 'Nenhuma ordem encontrada com estes filtros.') && idsOrdens($pVazio2['corpo']) === []);
 
     // links: so filtros validados
@@ -485,7 +496,7 @@ try {
     afirmar('nenhum campo de totem (codigo/token_api) nas telas de OC (so campos da OC)', array_reduce($respostasLeitura, static fn ($ok, $r) => $ok && !str_contains($r['corpo'], $codigoTotem) && !str_contains($r['corpo'], $tokenTotem) && !str_contains($r['corpo'], 'token_api') && !preg_match('/name="codigo"|"codigo"/', $r['corpo']), true));
     afirmar('sem script/style/on* inline nas telas', array_reduce($respostasLeitura, static fn ($ok, $r) => $ok && semInlineOrdens($r['corpo']), true));
     afirmar('cabecalhos: no-store, X-Frame-Options, nosniff e CSP da gestao', str_contains((string) gtCabecalho($p1, 'cache-control'), 'no-store') && gtCabecalho($p1, 'x-frame-options') === 'DENY' && gtCabecalho($p1, 'x-content-type-options') === 'nosniff' && str_contains((string) gtCabecalho($p1, 'content-security-policy'), "script-src 'self'"));
-    afirmar('acentuacao correta (sem mojibake) em portugues', str_contains($c, 'Ordens de coleta') && str_contains($c, 'Número') && str_contains($c, 'Situação') && str_contains($c, 'Ações') && str_contains($c, 'Ativas há mais de 15 dias') && !preg_match('/Ã|â€|�/', $c));
+    afirmar('acentuacao correta (sem mojibake) em portugues', str_contains($c, 'Ordens de coleta') && str_contains($c, 'Número') && str_contains($c, 'Situação') && str_contains($c, 'Ações') && str_contains($c, 'Baixas pendentes') && !preg_match('/Ã|â€|�/', $c));
     afirmar('menu: usuario e admin veem "Ordens de coleta"; usuario nao ve Usuarios/Logs/Totens; item atual marcado', str_contains($c, 'href="/gestao/ordens.php"') && str_contains($c, 'gestao-menu__item--atual') && !str_contains($c, '/gestao/usuarios.php') && !str_contains($c, '/gestao/logs.php') && str_contains($get('ordens.php', $lAdm)['corpo'], 'href="/gestao/ordens.php"') && !str_contains($c, '/gestao/anexos.php'));
     afirmar('abrir a lista nao alterou nenhuma OC nem gravou auditoria', $snapExt() === $snapAntesLeitura && $nAudit() === 0);
     $ids5 = idsOrdens($get('ordens.php', $lUsu)['corpo']);
@@ -496,18 +507,22 @@ try {
     // ------------------------------------------------------------------
     $pD = $get('ordem.php', $lUsu, ['id' => (string) $oA1]);
     $d = $pD['corpo'];
-    afirmar('detalhe: 200, contrato de ids (ordem-detalhe[data-id-ordem][data-status], ordem-numero, situacao, idade, criada, inativada, cliente, transportadora, motorista, acao-form, pdf)', $pD['status'] === 200 && str_contains($d, 'id="ordem-detalhe" data-id-ordem="' . $oA1 . '" data-status="ativa"') && str_contains($d, 'id="ordem-numero">OC-1001<') && str_contains($d, 'id="ordem-situacao"') && str_contains($d, 'id="ordem-idade" data-idade="normal">Há 3 dias<') && str_contains($d, 'id="ordem-criada"') && str_contains($d, 'id="ordem-inativada"') && str_contains($d, 'id="ordem-dados"') && str_contains($d, 'id="ordem-cliente"') && str_contains($d, 'id="ordem-transportadora"') && str_contains($d, 'id="ordem-motorista"') && str_contains($d, 'id="ordem-acao-form"'));
+    afirmar('detalhe: 200, contrato de ids (ordem-detalhe[data-id-ordem][data-status], ordem-numero, situacao, idade, criada, inativada, cliente, transportadora, motorista, acao-form, pdf)', $pD['status'] === 200 && str_contains($d, 'id="ordem-detalhe" data-id-ordem="' . $oA1 . '" data-status="ativa"') && str_contains($d, 'id="ordem-numero">OC-1001<') && str_contains($d, 'id="ordem-situacao"') && str_contains($d, 'id="ordem-idade">Há 3 dias<') && !str_contains($d, 'data-idade') && !str_contains($d, 'gestao-idade--atencao') && str_contains($d, 'id="ordem-criada"') && str_contains($d, 'id="ordem-inativada"') && str_contains($d, 'id="ordem-dados"') && str_contains($d, 'id="ordem-cliente"') && str_contains($d, 'id="ordem-transportadora"') && str_contains($d, 'id="ordem-motorista"') && str_contains($d, 'id="ordem-acao-form"'));
     afirmar('detalhe: dados EM CLARO (sem mascara): cliente, CNPJ formatado, transportadora, motorista, CNH e placa', str_contains($d, 'ACME LOGISTICA SA') && str_contains($d, '11.111.111/0001-11') && str_contains($d, 'TRANSP RAPIDA') && str_contains($d, 'JOAO DA SILVA') && str_contains($d, '12345678901') && str_contains($d, 'ABC1D23'));
     afirmar('detalhe: ATIVA tem botao Inativar com aria-label, formulario POST em ordem-status com CSRF, id_ordem, status_visto=ATIVA, origem=detalhe e retorno', str_contains($d, 'id="btn-ordem-inativar"') && str_contains($d, 'aria-label="Inativar a ordem OC-1001"') && str_contains($d, 'action="/gestao/ordem-status.php"') && str_contains($d, 'name="csrf_token"') && str_contains($d, 'name="id_ordem" value="' . $oA1 . '"') && str_contains($d, 'name="status_visto" value="ATIVA"') && str_contains($d, 'name="origem" value="detalhe"') && str_contains($d, 'name="retorno"') && !str_contains($d, 'btn-ordem-ativar'));
-    afirmar('detalhe: PDF disponivel => botao "Baixar PDF" (com " (abre em uma nova aba)" so para leitor de tela) em form POST ordem-pdf com target=_blank, rel=noopener, CSRF e id_ordem; data-pdf=disponivel; aviso de retencao', str_contains($d, 'id="ordem-pdf" data-pdf="disponivel"') && str_contains($d, 'method="post" action="/gestao/ordem-pdf.php" target="_blank" rel="noopener"') && str_contains($d, 'id="btn-ordem-pdf"') && str_contains($d, '<span>Baixar PDF</span><span class="gestao-sr"> (abre em uma nova aba)</span>') && !str_contains($d, 'Ver PDF') && str_contains($d, 'id="ordem-pdf-aviso"') && str_contains($d, 'Depois que a ordem for inativada, o PDF dela é apagado em 15 dias.') && str_contains($d, '#i-externo'));
+    afirmar('detalhe: PDF disponivel => botao "Baixar PDF" (com " (abre em uma nova aba)" so para leitor de tela) em form POST ordem-pdf com target=_blank, rel=noopener, CSRF e id_ordem; data-pdf=disponivel; aviso de retencao', str_contains($d, 'id="ordem-pdf" data-pdf="disponivel"') && str_contains($d, 'method="post" action="/gestao/ordem-pdf.php" target="_blank" rel="noopener"') && str_contains($d, 'id="btn-ordem-pdf"') && str_contains($d, '<span>Baixar PDF</span><span class="gestao-sr"> (abre em uma nova aba)</span>') && !str_contains($d, 'Ver PDF') && str_contains($d, 'id="ordem-pdf-aviso"') && str_contains($d, 'Este PDF será apagado em ' . date('d/m/Y', time() - 3 * 86400 + 10 * 86400) . ' (10 dias depois da criação da ordem).') && !str_contains($d, '15 dias') && str_contains($d, '#i-externo'));
     afirmar('detalhe: sinal de mesmo numero em outros clientes (OC-1001)', str_contains($d, 'id="ordem-outros-clientes"'));
     $pDI = $get('ordem.php', $lUsu, ['id' => (string) $oI1]);
-    $dataApagada = date('d/m/Y', time() - 3 * 86400 + 15 * 86400);
-    afirmar('detalhe INATIVA com PDF: botao Ativar, data de apagamento prevista (inativacao + 15 dias), Idade "Inativada em"', str_contains($pDI['corpo'], 'id="btn-ordem-ativar"') && !str_contains($pDI['corpo'], 'btn-ordem-inativar') && str_contains($pDI['corpo'], 'data-status="inativa"') && str_contains($pDI['corpo'], 'Este PDF será apagado em ' . $dataApagada) && str_contains($pDI['corpo'], 'id="ordem-pdf" data-pdf="disponivel"'));
-    $pDAp = $get('ordem.php', $lUsu, ['id' => (string) $oI2]);
-    afirmar('detalhe INATIVA ha mais de 15 dias sem anexo => data-pdf=apagado, sem botao de PDF, texto unico "apagado automaticamente" e SEM aviso redundante', str_contains($pDAp['corpo'], 'data-pdf="apagado"') && !str_contains($pDAp['corpo'], 'btn-ordem-pdf') && str_contains($pDAp['corpo'], 'O PDF foi apagado automaticamente, 15 dias depois da inativação.') && !str_contains($pDAp['corpo'], 'id="ordem-pdf-aviso"'));
+    $dataApagada = date('d/m/Y', time() - 9 * 86400 + 10 * 86400);
+    afirmar('detalhe INATIVA com PDF: botao Ativar, data de apagamento prevista (criacao + 10 dias), Idade "Inativada em"', str_contains($pDI['corpo'], 'id="btn-ordem-ativar"') && !str_contains($pDI['corpo'], 'btn-ordem-inativar') && str_contains($pDI['corpo'], 'data-status="inativa"') && str_contains($pDI['corpo'], 'Este PDF será apagado em ' . $dataApagada) && str_contains($pDI['corpo'], 'id="ordem-pdf" data-pdf="disponivel"'));
+    $rForaD = [];
+    foreach ([['ATIVA com PDF, 12 dias', $oForaAtv], ['INATIVA, 15 dias', $oForaIna], ['cliente B, 13 dias', $oForaB]] as [$rotFora, $idFora]) {
+        $rForaD[$rotFora] = $get('ordem.php', $lUsu, ['id' => (string) $idFora, 'aba' => 'inativas']);
+        afirmar("detalhe de ordem fora da janela de 10 dias ($rotFora): igual a id inexistente => 302 para a lista com msg=oc_nao_encontrada (e o filtro valido), sem dado da ordem", $rForaD[$rotFora]['status'] === 302 && queryDe(locOrdens($rForaD[$rotFora]))['msg'] === 'oc_nao_encontrada' && queryDe(locOrdens($rForaD[$rotFora]))['aba'] === 'inativas' && !str_contains($rForaD[$rotFora]['corpo'], 'OC-FORA'));
+    }
+    afirmar('detalhe fora da janela: o estado "PDF apagado automaticamente" nao existe mais no codigo (data-pdf so disponivel/ausente)', !str_contains((string) file_get_contents($raiz . '/app/Controller/GestaoOrdemController.php'), "'apagado'") && !str_contains((string) file_get_contents($raiz . '/app/Views/gestao/ordem.php'), 'apagad'));
     $pDInDentro = $get('ordem.php', $lUsu, ['id' => (string) $oIDentro]);
-    afirmar('detalhe INATIVA ha menos de 15 dias SEM anexo => data-pdf=ausente com o texto "Esta ordem não tem PDF anexado."', str_contains($pDInDentro['corpo'], 'data-pdf="ausente"') && str_contains($pDInDentro['corpo'], 'Esta ordem não tem PDF anexado.') && !str_contains($pDInDentro['corpo'], 'PDF não disponível'));
+    afirmar('detalhe INATIVA SEM anexo => data-pdf=ausente com o texto "Esta ordem não tem PDF anexado."', str_contains($pDInDentro['corpo'], 'data-pdf="ausente"') && str_contains($pDInDentro['corpo'], 'Esta ordem não tem PDF anexado.') && !str_contains($pDInDentro['corpo'], 'PDF não disponível'));
     $pDAus = $get('ordem.php', $lUsu, ['id' => (string) $oSem]);
     afirmar('detalhe ATIVA sem anexo => data-pdf=ausente, texto "Esta ordem não tem PDF anexado.", sem botao', str_contains($pDAus['corpo'], 'data-pdf="ausente"') && str_contains($pDAus['corpo'], 'Esta ordem não tem PDF anexado.') && !str_contains($pDAus['corpo'], 'btn-ordem-pdf'));
     $pDIsolada = $get('ordem.php', $lAdm, ['id' => (string) $oSem]);
@@ -523,7 +538,7 @@ try {
     $rIhSem = $get('ordem.php', $lUsu);
     afirmar('detalhe com id em array ou ausente => 302 oc_nao_encontrada', $rIhArr['status'] === 302 && $rIhSem['status'] === 302 && queryDe(locOrdens($rIhSem))['msg'] === 'oc_nao_encontrada');
     $pFlD = $get('ordem.php', $lUsu, ['id' => (string) $oA1, 'msg' => 'oc_pdf_indisponivel']);
-    afirmar('detalhe mostra a mensagem de PDF indisponivel (retencao)', str_contains($pFlD['corpo'], 'O PDF desta ordem não está disponível. Ele é apagado 15 dias depois que a ordem é inativada.') && !str_contains($pFlD['corpo'], 'não está mais disponível'));
+    afirmar('detalhe mostra a mensagem de PDF indisponivel (retencao)', str_contains($pFlD['corpo'], 'O PDF desta ordem não está disponível. Ele é apagado 10 dias depois que a ordem é criada.') && !str_contains($pFlD['corpo'], '15 dias') && !str_contains($pFlD['corpo'], 'não está mais disponível'));
     afirmar('detalhe: sem confirmar na query nao mostra #ordem-confirmacao (parametro confirmar sozinho nao altera nada)', !str_contains($pD['corpo'], 'ordem-confirmacao') && $stOc($oA1)['status'] === 'ATIVA');
 
     // ------------------------------------------------------------------
@@ -636,9 +651,10 @@ try {
     };
     $lCi = $lnOrdem($pCiLista['corpo'], $oCI);
     $lCiSem = $lnOrdem($pCiLista['corpo'], $oCISem);
-    $apagarEm = (new DateTimeImmutable($inativadaCli, new DateTimeZone('-03:00')))->modify('+15 days')->format('d/m/Y');
+    $criadaCli = (string) gtEscalar($ext, 'SELECT criado_em FROM tb_ordens_coleta WHERE id = :i', ['i' => $oCI]);
+    $apagarEm = (new DateTimeImmutable($criadaCli, new DateTimeZone('-03:00')))->modify('+10 days')->format('d/m/Y');
     afirmar('lista (Inativas, cliente INATIVO): sinal "Cliente inativo" (icone alerta + texto + texto para leitor de tela) na coluna Cliente', $pCiLista['status'] === 200 && str_contains($lCi, 'class="gestao-sinal gestao-sinal--cliente-inativo" data-cliente-inativo="1"') && str_contains($lCi, '<span aria-hidden="true">Cliente inativo</span>') && str_contains($lCi, 'Cliente inativo: o totem não mostra esta ordem') && preg_match('/<td class="col-cliente">.*gestao-sinal--cliente-inativo.*?<\/td>/s', $lCi) === 1);
-    afirmar('lista (Inativas): celula de situacao com "Inativada em dd/mm/aaaa hh:mm" (<time>) em linha propria e, com PDF, "PDF será apagado em ' . $apagarEm . '" (inativada_em + 15 dias); sem PDF nao ha a linha', preg_match('/<td class="col-situacao">.*?Inativa<\/span><\/span> <span class="gestao-celula-sec gestao-situacao__inativada">Inativada em <time datetime="[^"]+">\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}<\/time><\/span> <span class="gestao-celula-sec gestao-situacao__pdf-apagado">PDF será apagado em ' . preg_quote($apagarEm, '/') . '<\/span><\/td>/s', $lCi) === 1 && str_contains($lCiSem, 'gestao-situacao__inativada') && !str_contains($lCiSem, 'PDF será apagado') && str_contains($lCi, '<td class="col-pdf">Disponível</td>'));
+    afirmar('lista (Inativas): celula de situacao com "Inativada em dd/mm/aaaa hh:mm" (<time>) em linha propria e, com PDF, "PDF será apagado em ' . $apagarEm . '" (criado_em + 10 dias); sem PDF nao ha a linha', preg_match('/<td class="col-situacao">.*?Inativa<\/span><\/span> <span class="gestao-celula-sec gestao-situacao__inativada">Inativada em <time datetime="[^"]+">\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}<\/time><\/span> <span class="gestao-celula-sec gestao-situacao__pdf-apagado">PDF será apagado em ' . preg_quote($apagarEm, '/') . '<\/span><\/td>/s', $lCi) === 1 && str_contains($lCiSem, 'gestao-situacao__inativada') && !str_contains($lCiSem, 'PDF será apagado') && str_contains($lCi, '<td class="col-pdf">Disponível</td>'));
     $pAtivasLista = $get('ordens.php', $lUsu, ['aba' => 'ativas', 'cliente' => (string) $cI]);
     afirmar('lista (Ativas): OC ATIVA do cliente inativo tem o sinal e NAO tem data de inativacao nem "PDF será apagado"', str_contains($pAtivasLista['corpo'], 'gestao-sinal--cliente-inativo') && !str_contains($pAtivasLista['corpo'], 'gestao-situacao__inativada') && !str_contains($pAtivasLista['corpo'], 'PDF será apagado'));
     $pAtivoLista = $get('ordens.php', $lUsu, ['aba' => 'inativas', 'cliente' => (string) $cA]);
@@ -739,7 +755,7 @@ try {
     $cb = $pB['corpo'];
     $esperaBaixas = static fn (string $where, int $limite, int $offset = 0, array $p = []): array => array_map('intval', array_column(gtLinhas($pdo, "SELECT b.id FROM tb_ordem_coleta_pendente_baixa b INNER JOIN tb_atendimento a ON a.id_atendimento = b.id_atendimento $where ORDER BY b.criado_em DESC, b.id DESC LIMIT $limite OFFSET $offset", $p), 'id'));
     afirmar('baixas: 200, aba atual, filtro Mostrar (padrao Pendentes), sem filtros de cliente/numero, tabela baixas-tabela com 25 linhas ordenadas por criada em DESC', $pB['status'] === 200 && preg_match('/id="aba-baixas"[^>]*aria-current="page"/', $cb) === 1 && str_contains($cb, 'id="filtro-baixas-mostrar"') && str_contains($cb, '<option value="pendentes" selected>') && !str_contains($cb, 'id="filtro-cliente"') && !str_contains($cb, 'id="filtro-numero"') && str_contains($cb, 'id="baixas-tabela"') && idsBaixas($cb) === $esperaBaixas('WHERE b.resolvido_em IS NULL', 25));
-    afirmar('baixas: colunas do contrato (col-atendimento, col-numero-oc, col-baixa-criada, col-baixa-situacao, col-acoes), contador "Exibindo 1 a 25 de ' . $totalPendentes . ' baixas." e paginacao', str_contains($cb, 'class="col-atendimento"') && str_contains($cb, 'class="col-numero-oc"') && str_contains($cb, 'class="col-baixa-criada"') && str_contains($cb, 'class="col-baixa-situacao"') && str_contains($cb, 'Exibindo 1 a 25 de ' . $totalPendentes . ' baixas.') && str_contains($cb, 'id="pag-proxima" href="') && str_contains($cb, 'Página 1 de ' . (int) ceil($totalPendentes / 25)) && !str_contains($cb, 'id="ordens-aviso-retencao"') && str_contains($cb, '>Número da ordem</th>') && !str_contains($cb, 'Número da OC') && str_contains($c, 'id="ordens-aviso-retencao"'));
+    afirmar('baixas: colunas do contrato (col-atendimento, col-numero-oc, col-baixa-criada, col-baixa-situacao, col-acoes), contador "Exibindo 1 a 25 de ' . $totalPendentes . ' baixas." e paginacao', str_contains($cb, 'class="col-atendimento"') && str_contains($cb, 'class="col-numero-oc"') && str_contains($cb, 'class="col-baixa-criada"') && str_contains($cb, 'class="col-baixa-situacao"') && str_contains($cb, 'Exibindo 1 a 25 de ' . $totalPendentes . ' baixas.') && str_contains($cb, 'id="pag-proxima" href="') && str_contains($cb, 'Página 1 de ' . (int) ceil($totalPendentes / 25)) && !str_contains($cb, 'id="ordens-aviso-retencao"') && str_contains($cb, '>Número da ordem</th>') && !str_contains($cb, 'Número da OC') && !str_contains($c, 'id="ordens-aviso-retencao"'));
     $pB2 = $get('ordens.php', $lUsu, ['aba' => 'baixas', 'pagina' => '2']);
     afirmar('baixas: pagina 2 tem o restante sem repetir as linhas da 1', idsBaixas($pB2['corpo']) === $esperaBaixas('WHERE b.resolvido_em IS NULL', 25, 25) && array_intersect(idsBaixas($cb), idsBaixas($pB2['corpo'])) === [] && str_contains($pB2['corpo'], 'Exibindo 26 a ' . $totalPendentes . ' de ' . $totalPendentes . ' baixas.'));
     $rBP = $get('ordens.php', $lUsu, ['aba' => 'baixas', 'pagina' => '99']);
@@ -758,6 +774,8 @@ try {
     afirmar('baixa ambigua (2 OCs com o mesmo cliente+numero): "Mais de uma ordem com este número" e SEM link', str_contains($linhaBaixa($todasPendentes, $bAmb), 'Mais de uma ordem com este número') && !str_contains($linhaBaixa($todasPendentes, $bAmb), 'btn-baixa-abrir-') && !str_contains($todasPendentes, 'OC ambígua'));
     afirmar('baixa com numero hostil: escapado e linka a OC certa', !str_contains($todasPendentes, '<script>alert(7)') && str_contains($linhaBaixa($todasPendentes, $bHostil), '&lt;script&gt;alert(7)&lt;/script&gt;OC') && str_contains($linhaBaixa($todasPendentes, $bHostil), 'ordem.php?id=' . $oX));
     afirmar('ajuste 1: baixa pendente com OC NAO localizada (sem cliente / OC inexistente) ou AMBIGUA NAO renderiza o formulario nem o botao "Marcar como resolvida"', !str_contains($linhaBaixa($todasPendentes, $bSemCnpj), 'form-baixa-resolver-') && !str_contains($linhaBaixa($todasPendentes, $bSemCnpj), 'btn-baixa-resolver-') && !str_contains($linhaBaixa($todasPendentes, $bNaoExiste), 'form-baixa-resolver-') && !str_contains($linhaBaixa($todasPendentes, $bNaoExiste), 'btn-baixa-resolver-') && !str_contains($linhaBaixa($todasPendentes, $bAmb), 'form-baixa-resolver-') && !str_contains($linhaBaixa($todasPendentes, $bAmb), 'btn-baixa-resolver-') && !str_contains($linhaBaixa($todasPendentes, $bAmb), 'Marcar como resolvida') && str_contains($linhaBaixa($todasPendentes, $bAmb), 'id="baixa-oc-estado-' . $bAmb . '"') && str_contains($linhaBaixa($todasPendentes, $bSemCnpj), 'id="baixa-oc-estado-' . $bSemCnpj . '"'));
+    $lFora = $linhaBaixa($todasPendentes, $bFora);
+    afirmar('janela de 10 dias (Baixas): baixa cuja ordem foi criada ha mais de 10 dias cai em "Ordem não localizada" (como ordem sumida), sem link Abrir e sem botao de resolver; a pagina nao quebra', str_contains($lFora, 'OC-FORA-INA') && str_contains($lFora, '<span>Ordem não localizada</span>') && !str_contains($lFora, 'btn-baixa-abrir-') && !str_contains($lFora, 'form-baixa-resolver-') && str_contains($lFora, 'id="baixa-oc-estado-' . $bFora . '"') && $pB['status'] === 200);
     afirmar('ajuste 1: OC unica mantem o botao (INATIVA e tambem ATIVA: o servidor recusa com oc_baixa_recusada_oc_ativa); nenhuma linha sem "Abrir" tem formulario de resolver', str_contains($linhaBaixa($todasPendentes, $bAtiva), 'id="form-baixa-resolver-' . $bAtiva . '"') && str_contains($linhaBaixa($todasPendentes, $bHostil), 'id="btn-baixa-resolver-' . $bHostil . '"') && substr_count($todasPendentes, 'id="form-baixa-resolver-') === substr_count($todasPendentes, 'id="btn-baixa-abrir-'));
     afirmar('ajuste 2: resolver baixa continua SEM confirmacao (um clique): nenhum data-confirmar no formulario/botao e o servidor resolve direto sem confirmar', !str_contains($todasPendentes, 'data-confirmar') && !str_contains($lResolve, 'confirmar'));
     $pBRes = $get('ordens.php', $lUsu, ['aba' => 'baixas', 'mostrar' => 'resolvidas']);
@@ -949,7 +967,7 @@ try {
     $semH = [];
     preg_match_all('/<\?=\s*(.+?)\s*\?>/s', $fonteViews, $mexp);
     foreach ($mexp[1] as $ex) {
-        if (!preg_match('/\A(h\(|\(int\)|gestaoIcone\(|gestaoData\(|gestaoCsrfInput\(|\$idOrdem\b|\$idBaixa\b|\$classe\b|\$ehBaixas|\$a\[\'ativa\'\]|\$b\[\'resolvida\'\]|\$o\[\'tem_pdf\'\]|\$o\[\'idade_atencao\'\]|\$o\[\'situacao_slug\'\] === |\$ativa\b|\$confirmacao|\$idadeAtencao|\$total === |\$temFiltros|\$filtros\[\'[a-z_]+\'\] === |isset\(\$errosFiltro|\$b\[\'oc_estado\'\] === |\$b\[\'resolvida\'\])/', $ex)) {
+        if (!preg_match('/\A(h\(|\(int\)|gestaoIcone\(|gestaoData\(|gestaoCsrfInput\(|\$idOrdem\b|\$idBaixa\b|\$classe\b|\$ehBaixas|\$a\[\'ativa\'\]|\$b\[\'resolvida\'\]|\$o\[\'tem_pdf\'\]|\$o\[\'situacao_slug\'\] === |\$ativa\b|\$confirmacao|\$total === |\$temFiltros|\$filtros\[\'[a-z_]+\'\] === |isset\(\$errosFiltro|\$b\[\'oc_estado\'\] === |\$b\[\'resolvida\'\])/', $ex)) {
             $semH[] = substr($ex, 0, 50);
         }
     }

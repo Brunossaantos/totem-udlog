@@ -94,7 +94,7 @@ Erros 4xx e 5xx são registrados no log central (`n8n_anexo_recusado` e `n8n_ane
 
 ## Retenção e uso do arquivo
 
-- O cron `cron/limpar-anexos-ordem-coleta.php` apaga o PDF 15 dias depois de a OC ficar `INATIVA` (`inativada_em`) ou 15 dias após o recebimento se não houver OC correspondente; OC `ATIVA` nunca perde o arquivo (lote de 200). **[C]**
+- O cron `cron/limpar-anexos-ordem-coleta.php` apaga o PDF e a linha 10 dias depois da criação da OC (`criado_em`, em qualquer status, inclusive `ATIVA`) ou 10 dias após o recebimento se não houver OC correspondente (lote de 200). **[C]**
 - No check-in, o PDF é anexado como `Ordem de Coleta` ([talent-checkin.md](talent-checkin.md)); a Gestão o entrega por POST autenticado ([gestao-rotas.md](gestao-rotas.md)).
 - O vínculo é feito por (CNPJ, número) **exatamente** como estão em `tb_ordens_coleta.numero_ordem_coleta`; qualquer diferença (zero à esquerda, hífen, prefixo) quebra o vínculo e o check-in segue sem anexo.
 - Decisão do usuário (2026-10-05): só PDF chega ao totem; Word ou imagem não são convertidos nem enviados. **[A]**

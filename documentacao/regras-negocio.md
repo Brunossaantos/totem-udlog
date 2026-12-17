@@ -281,7 +281,7 @@ Fluxos: [consulta e baixa](fluxos/06-consulta-e-baixa-ordem-coleta.md), [anexo n
 - Regras: `cnpj_cliente` com 14 dígitos; número da OC de 1 a 50 caracteres sem controles; base64 estrito; até **5 MiB**; começa com `%PDF-` (senão 422). Mesmo conteúdo (SHA-256 e tamanho) já presente = 200 `duplicado`; novo = 201 `criado`/`atualizado`. **Um arquivo por (CNPJ, número)**: o novo substitui o anterior. **[C]** [T: teste_oc_anexo_logica]
 - Só PDF chega ao totem (decisão do usuário); OC sem anexo faz check-in sem anexo. **[C]**
 - O arquivo fica em `STORAGE_PATH/ordens_coleta/<cnpj>/`, fora do webroot. **[C]**
-- **Retenção de 15 dias:** o cron apaga o arquivo e a linha 15 dias após a inativação da OC (`inativada_em`), ou 15 dias após o recebimento se não existe OC correspondente (órfão). OC **ATIVA nunca perde** o arquivo. **[C]** [T: teste_oc_anexo_lacunas]
+- **Retenção de 10 dias (decisão do usuário, 2026-12-16):** o cron apaga o arquivo e a linha 10 dias após a **criação da OC** (`criado_em`, em qualquer status, inclusive ATIVA), ou 10 dias após o recebimento se não existe OC correspondente (órfão). A ordem em si **nunca é excluída**: o cron `inativar-ordens-coleta-antigas` a inativa aos 10 dias e a Gestão deixa de exibi-la. **[C]** [T: teste_oc_anexo_lacunas]
 
 ---
 
@@ -324,7 +324,8 @@ Fluxo: [cancelamento e abandono](fluxos/09-cancelamento-e-abandono.md). Crons de
 |---|---|---|
 | Abandono (`abandonar-atendimentos`) | `em_andamento` com Talent `NAO_ENVIADO`/`ERRO_REPROCESSAVEL` e **24 h** (86400 s) sem atividade (maior entre `atualizado_em` e atividade das notas) vira `cancelado`; fotos das notas vão para quarentena; lote de 500; transação com `FOR UPDATE` e recheck; compensa (restaura fotos) em falha | 03:15 **[A]** |
 | Quarentena de notas | apaga `.del` com mais de 24 h | 03:30 **[A]** |
-| Anexos de OC | 15 dias (seção 8.3) | 03:55 **[A]** |
+| Anexos de OC | 10 dias a partir de `criado_em` da OC (seção 8.3) | 03:55 **[A]** |
+| Inativação de OCs antigas | `ATIVA` com `criado_em` há mais de 10 dias vira `INATIVA`; nunca exclui | novo, agendar no cPanel (sugestão 03:45) **[P]** |
 | Rate limit OCR | apaga janelas com mais de 24 h | hora cheia **[A]** |
 | Logs e auditoria | 90 dias (seção 13.5) | 04:10 (decisão); agendamento em produção **[P]** |
 
@@ -371,7 +372,7 @@ Fluxos: [acesso e usuários](fluxos/11-gestao-acesso-e-usuarios.md), [totens](fl
 
 ### 13.3 Ordens de coleta (`usuario` e `admin`)
 
-- **Sem máscara** de dados pessoais (motorista, CNH, placa em claro para ambos os perfis) e **sem rate limit por usuário** (decisões da F4). Abas: ativas, ativas há mais de 15 dias, inativas, baixas pendentes; filtros por cliente, número (exato ou prefixo de 3+ caracteres) e período; 25 por página. **[C]**
+- **Sem máscara** de dados pessoais (motorista, CNH, placa em claro para ambos os perfis) e **sem rate limit por usuário** (decisões da F4). Abas: ativas, inativas, baixas pendentes (ordens com `criado_em` há mais de 10 dias não aparecem em nenhuma aba, contagem, busca ou detalhe; sem aviso nem alerta de 15 dias); filtros por cliente, número (exato ou prefixo de 3+ caracteres) e período; 25 por página. **[C]**
 - **Ativar/inativar:** POST com `status_visto`; se o estado mudou, recusa (`estado_mudou`). Confirmação em **dois passos** quando: inativa OC com atendimento em andamento do mesmo cliente+número, ativa OC já baixada por atendimento concluído, ou ativa OC de cliente inativo. A auditoria é aberta ANTES do UPDATE externo; UPDATE por `id` com CAS de status. Banco externo fora: 503 + log. **[C]** [T: teste_gestao_ordens, teste_gestao_oc_dao]
 - **Resolver baixa pendente:** um clique, sem confirmação; só resolve se a OC (cliente do atendimento + número) for **única e INATIVA**; recusas: `cliente_ausente`, `oc_inexistente`, `oc_ambigua`, `oc_ativa`, `externo_indisponivel`. **[C]**
 - **PDF:** por POST, auditoria aberta antes do primeiro byte, caminho só por `OrdemColetaArquivoStorage::ler` (5 MiB, SHA-256 do registro, prefixo do CNPJ conferido), `attachment`, `no-store`, `nosniff`, CSP restritiva; arquivo ausente redireciona com mensagem; integridade divergente = 500 + log. **[C]**

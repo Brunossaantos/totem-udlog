@@ -24,7 +24,7 @@ final class GestaoOrdemController
 
     public const PDF_MAX_BYTES = 5 * 1024 * 1024;
 
-    public const DIAS_RETENCAO_PDF = 15;
+    public const DIAS_RETENCAO_ORDEM = OrdemColetaGestaoDao::DIAS_RETENCAO_ORDEM;
 
     public const CLIENTE_INATIVO = 'INATIVO';
 
@@ -38,12 +38,7 @@ final class GestaoOrdemController
         'ativas' => [
             'rotulo' => 'Ativas',
             'id' => 'aba-ativas',
-            'descricao' => 'Ordens de coleta ativas, que ainda podem ser usadas em um check-in. Ordens com o alerta têm mais de 15 dias e talvez precisem ser inativadas.',
-        ],
-        'ativas_15d' => [
-            'rotulo' => 'Ativas há mais de 15 dias',
-            'id' => 'aba-ativas-15d',
-            'descricao' => 'Ordens ainda ativas criadas há mais de 15 dias, da mais antiga para a mais recente. Confira se alguma precisa ser inativada.',
+            'descricao' => '',
         ],
         'inativas' => [
             'rotulo' => 'Inativas',
@@ -103,7 +98,7 @@ final class GestaoOrdemController
                 $paginas = 1;
             } else {
                 $filtrosDao = $this->filtrosDao($f);
-                if ($f['cliente'] === '' && $f['numero'] === '' && $f['inativada_de'] === '' && $f['inativada_ate'] === '') {
+                if ($f['cliente'] === '' && $f['numero'] === '' && $f['motorista'] === '' && $f['placa'] === '' && $f['inativada_de'] === '' && $f['inativada_ate'] === '') {
                     $cont = $contagens[$f['aba']];
                 } else {
                     $cont = $this->ordens->contar($filtrosDao, $f['aba']);
@@ -163,7 +158,7 @@ final class GestaoOrdemController
             $opcoesCliente[] = ['valor' => (string) $c['id'], 'rotulo' => $c['razao_social'] . ' (' . self::formatarCnpj($c['cnpj']) . ')'];
         }
 
-        $temFiltros = $f['cliente'] !== '' || $f['cliente_invalido'] ||$f['numero'] !== '' || $f['de'] !== '' || $f['ate'] !== '' || $f['inativada_de'] !== '' || $f['inativada_ate'] !== '' || ($f['aba'] === 'baixas' && $f['mostrar'] !== 'pendentes');
+        $temFiltros = $f['cliente'] !== '' || $f['cliente_invalido'] ||$f['numero'] !== '' || $f['motorista'] !== '' || $f['placa'] !== '' || $f['de'] !== '' || $f['ate'] !== '' || $f['inativada_de'] !== '' || $f['inativada_ate'] !== '' || ($f['aba'] === 'baixas' && $f['mostrar'] !== 'pendentes');
 
         return [
             'view' => 'ordens',
@@ -190,7 +185,6 @@ final class GestaoOrdemController
                 'urlProxima' => $f['pagina'] < $paginas ? self::CAMINHO_ORDENS . '?' . $this->query($f, ['pagina' => $f['pagina'] + 1]) : null,
                 'urlLimpar' => self::CAMINHO_ORDENS . '?' . $this->queryAba($f, $f['aba'], true),
                 'retorno' => $this->query($f),
-                'diasRetencaoPdf' => self::DIAS_RETENCAO_PDF,
             ],
         ];
     }
@@ -250,23 +244,18 @@ final class GestaoOrdemController
         }
 
         $agora = $this->agora();
-        $inativadaEm = $this->data($oc['inativada_em'] ?? null);
         $pdf = 'ausente';
         $pdfTexto = 'Esta ordem não tem PDF anexado.';
         $pdfAviso = '';
         if ($oc['tem_pdf']) {
             $pdf = 'disponivel';
-            if ($oc['status'] === 'INATIVA' && $inativadaEm !== null) {
-                $pdfAviso = 'Este PDF será apagado em ' . $inativadaEm->modify('+' . self::DIAS_RETENCAO_PDF . ' days')->format('d/m/Y') . ' (' . self::DIAS_RETENCAO_PDF . ' dias depois da inativação).';
-            } elseif ($oc['status'] === 'ATIVA') {
-                $pdfAviso = 'Depois que a ordem for inativada, o PDF dela é apagado em ' . self::DIAS_RETENCAO_PDF . ' dias.';
+            $apagadoEm = $this->pdfApagadoEm($oc);
+            if ($apagadoEm !== null) {
+                $pdfAviso = 'Este PDF será apagado em ' . $apagadoEm . ' (' . self::DIAS_RETENCAO_ORDEM . ' dias depois da criação da ordem).';
             }
-        } elseif ($oc['status'] === 'INATIVA' && $inativadaEm !== null && $inativadaEm->modify('+' . self::DIAS_RETENCAO_PDF . ' days') <= $agora) {
-            $pdf = 'apagado';
-            $pdfTexto = 'O PDF foi apagado automaticamente, ' . self::DIAS_RETENCAO_PDF . ' dias depois da inativação.';
         }
 
-        [$idadeTexto, $atencao] = $this->idade($oc, $agora);
+        $idadeTexto = $this->idade($oc, $agora);
 
         return [
             'view' => 'ordem',
@@ -278,7 +267,6 @@ final class GestaoOrdemController
                 'situacaoSlug' => $oc['status'] === 'ATIVA' ? 'ativa' : 'inativa',
                 'situacaoRotulo' => $oc['status'] === 'ATIVA' ? 'Ativa' : 'Inativa',
                 'idadeTexto' => $idadeTexto,
-                'idadeAtencao' => $atencao,
                 'cnpjCliente' => self::formatarCnpj((string) $oc['cnpj']),
                 'cnpjTransportadora' => self::formatarCnpj((string) ($oc['transportadora_cnpj'] ?? '')),
                 'confirmacao' => $confirmacao,
@@ -287,7 +275,6 @@ final class GestaoOrdemController
                 'pdf' => $pdf,
                 'pdfTexto' => $pdfTexto,
                 'pdfAviso' => $pdfAviso,
-                'diasRetencaoPdf' => self::DIAS_RETENCAO_PDF,
                 'urlVoltar' => self::CAMINHO_ORDENS . '?' . $this->query($f),
                 'retorno' => $this->query($f),
             ],
@@ -571,6 +558,26 @@ final class GestaoOrdemController
             }
         }
 
+        $motorista = '';
+        $bruto = trim($texto('motorista'));
+        if ($aba !== 'baixas' && $bruto !== '') {
+            if (OrdemColetaGestaoDao::motoristaValido($bruto)) {
+                $motorista = $bruto;
+            } else {
+                $erros['motorista'] = 'O nome do motorista é inválido e foi ignorado. Use até ' . OrdemColetaGestaoDao::MOTORISTA_MAX . ' caracteres, sem caracteres de controle.';
+            }
+        }
+
+        $placa = '';
+        $bruto = trim($texto('placa'));
+        if ($aba !== 'baixas' && $bruto !== '') {
+            if (OrdemColetaGestaoDao::placaValida($bruto)) {
+                $placa = $bruto;
+            } else {
+                $erros['placa'] = 'A placa é inválida e foi ignorada. Use só letras e números, com ou sem hífen (até ' . OrdemColetaGestaoDao::PLACA_MAX . ' caracteres).';
+            }
+        }
+
         $de = $this->lerData($texto('de'), 'de', 'A data inicial', $erros);
         $ate = $this->lerData($texto('ate'), 'ate', 'A data final', $erros);
         if ($de !== '' && $ate !== '' && $de > $ate) {
@@ -610,6 +617,7 @@ final class GestaoOrdemController
 
         return [
             'aba' => $aba, 'cliente' => $cliente, 'cliente_invalido' => $clienteInvalido, 'numero' => $numero,
+            'motorista' => $motorista, 'placa' => $placa,
             'de' => $de, 'ate' => $ate, 'inativada_de' => $inativadaDe, 'inativada_ate' => $inativadaAte,
             'mostrar' => $mostrar, 'ordem' => $ordem, 'dir' => $dir, 'pagina' => $pagina, 'erros' => $erros,
         ];
@@ -637,7 +645,7 @@ final class GestaoOrdemController
             return 'asc';
         }
 
-        return $aba === 'ativas_15d' ? 'asc' : 'desc';
+        return 'desc';
     }
 
     private function filtrosDePeriodo(array $f): array
@@ -656,7 +664,7 @@ final class GestaoOrdemController
     private function filtrosDao(array $f): array
     {
         $dao = $this->filtrosDePeriodo($f);
-        foreach (['inativada_de', 'inativada_ate', 'numero'] as $k) {
+        foreach (['inativada_de', 'inativada_ate', 'numero', 'motorista', 'placa'] as $k) {
             if ($f[$k] !== '') {
                 $dao[$k] = $f[$k];
             }
@@ -674,7 +682,7 @@ final class GestaoOrdemController
     {
         $v = array_merge($f, $extra);
         $q = ['aba' => (string) $v['aba']];
-        foreach (['cliente', 'numero', 'de', 'ate', 'inativada_de', 'inativada_ate'] as $k) {
+        foreach (['cliente', 'numero', 'motorista', 'placa', 'de', 'ate', 'inativada_de', 'inativada_ate'] as $k) {
             if (($v[$k] ?? '') !== '') {
                 $q[$k] = (string) $v[$k];
             }
@@ -699,7 +707,7 @@ final class GestaoOrdemController
 
     private function queryAba(array $f, string $slug, bool $limpar = false): string
     {
-        $troca = ['aba' => $slug, 'cliente' => '', 'numero' => '', 'inativada_de' => '', 'inativada_ate' => '', 'mostrar' => 'pendentes', 'ordem' => 'criado_em', 'dir' => self::dirPadrao($slug, 'criado_em'), 'pagina' => 1];
+        $troca = ['aba' => $slug, 'cliente' => '', 'numero' => '', 'motorista' => '', 'placa' => '', 'inativada_de' => '', 'inativada_ate' => '', 'mostrar' => 'pendentes', 'ordem' => 'criado_em', 'dir' => self::dirPadrao($slug, 'criado_em'), 'pagina' => 1];
         if ($limpar) {
             $troca['de'] = '';
             $troca['ate'] = '';
@@ -757,19 +765,14 @@ final class GestaoOrdemController
         $retorno = $this->query($f);
         $saida = [];
         foreach ($linhas as $l) {
-            [$idadeTexto, $atencao] = $this->idade($l, $agora);
             $l['situacao_slug'] = $l['status'] === 'ATIVA' ? 'ativa' : 'inativa';
             $l['situacao_rotulo'] = $l['status'] === 'ATIVA' ? 'Ativa' : 'Inativa';
-            $l['idade_texto'] = $idadeTexto;
-            $l['idade_atencao'] = $atencao;
+            $l['idade_texto'] = $this->idade($l, $agora);
             $l['cnpj_cliente_fmt'] = self::formatarCnpj((string) $l['cnpj']);
             $l['cnpj_transportadora_fmt'] = self::formatarCnpj((string) ($l['transportadora_cnpj'] ?? ''));
             $l['href_abrir'] = self::CAMINHO_ORDEM . '?id=' . (int) $l['id'] . '&' . $retorno;
             $l['cliente_inativo'] = $l['cliente_status'] === self::CLIENTE_INATIVO;
-            $inativadaEm = $l['status'] === 'INATIVA' ? $this->data($l['inativada_em'] ?? null) : null;
-            $l['pdf_apagado_em'] = $l['tem_pdf'] && $inativadaEm !== null
-                ? $inativadaEm->modify('+' . self::DIAS_RETENCAO_PDF . ' days')->format('d/m/Y')
-                : null;
+            $l['pdf_apagado_em'] = $l['tem_pdf'] && $l['status'] === 'INATIVA' ? $this->pdfApagadoEm($l) : null;
             $saida[] = $l;
         }
 
@@ -803,22 +806,28 @@ final class GestaoOrdemController
         return $saida;
     }
 
-    private function idade(array $oc, DateTimeImmutable $agora): array
+    private function pdfApagadoEm(array $oc): ?string
+    {
+        $criada = $this->data($oc['criado_em'] ?? null);
+
+        return $criada === null ? null : $criada->modify('+' . self::DIAS_RETENCAO_ORDEM . ' days')->format('d/m/Y');
+    }
+
+    private function idade(array $oc, DateTimeImmutable $agora): string
     {
         if ($oc['status'] !== 'ATIVA') {
             $d = $this->data($oc['inativada_em'] ?? null);
 
-            return [$d === null ? 'Inativada' : 'Inativada em ' . $d->format('d/m/Y'), false];
+            return $d === null ? 'Inativada' : 'Inativada em ' . $d->format('d/m/Y');
         }
         $criada = $this->data($oc['criado_em'] ?? null);
         if ($criada === null) {
-            return ['', false];
+            return '';
         }
         $segundos = max(0, $agora->getTimestamp() - $criada->getTimestamp());
         $dias = intdiv($segundos, 86400);
-        $texto = $dias === 0 ? 'Hoje' : ($dias === 1 ? 'Há 1 dia' : 'Há ' . $dias . ' dias');
 
-        return [$texto, $segundos > OrdemColetaGestaoDao::DIAS_ATIVAS_ANTIGAS * 86400];
+        return $dias === 0 ? 'Hoje' : ($dias === 1 ? 'Há 1 dia' : 'Há ' . $dias . ' dias');
     }
 
     private function data(mixed $valor): ?DateTimeImmutable

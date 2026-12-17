@@ -201,18 +201,19 @@ Verificação feita em produção (2026-10-08/09): `/storage`, `/app`, `/sql`, `
 
 ## 9. Jobs agendados (cron do cPanel)
 
-São 5 jobs, todos somente PHP CLI (o script recusa execução fora do CLI), sem credencial no comando, caminho absoluto só no painel. Comando-modelo:
+São 6 jobs, todos somente PHP CLI (o script recusa execução fora do CLI), sem credencial no comando, caminho absoluto só no painel. Comando-modelo:
 
 `/usr/local/bin/ea-php83 <INSTALACAO>/cron/<job>.php >> /home2/<CONTA_CPANEL>/logs/totem-cron.log 2>&1`
 
-Fuso do servidor: -03. Os 5 jobs, incluindo `limpar-logs-gestao`, estão no crontab de produção e executando corretamente (confirmado pelo responsável do projeto em 2026-10-10). O cPanel injetou a linha `SHELL="/usr/local/cpanel/bin/jailshell"` no crontab; o crontab pode conter entradas de outros sistemas da mesma conta, que devem ser preservadas.
+Fuso do servidor: -03. Os 5 primeiros jobs, incluindo `limpar-logs-gestao`, estão no crontab de produção e executando corretamente (confirmado pelo responsável do projeto em 2026-10-10). O 6º job, `inativar-ordens-coleta-antigas`, é novo (2026-12-16) e **precisa ser agendado pelo responsável no cPanel**; o horário abaixo é uma sugestão. O cPanel injetou a linha `SHELL="/usr/local/cpanel/bin/jailshell"` no crontab; o crontab pode conter entradas de outros sistemas da mesma conta, que devem ser preservadas.
 
 | Job | Horário | O que faz |
 |---|---|---|
 | `limpar-rate-limit-ocr.php` | `0 * * * *` | Apaga linhas de `tb_rate_limit_ocr` com mais de 24 h (lotes de 500). |
 | `abandonar-atendimentos.php` | `15 3 * * *` | Atendimentos `em_andamento` sem atividade há 24 h ou mais passam a `cancelado`; fotos das notas vão para quarentena (`.del`). Limite 500 por execução. Nunca abandona ENVIANDO/ENVIADO/ENVIO_INDETERMINADO. Exige banco e `STORAGE_PATH`. |
 | `limpar-notas-quarentena.php` | `30 3 * * *` | Apaga `nota_0[1-5].jpg.<id>.del` com mais de 24 h. Limite 500 por execução. Não depende do banco para limpar; o resumo em `tb_log_sistema` (`cron_resumo`/`cron_falhou`) usa o banco, com fallback para `error_log`. Exige `STORAGE_PATH`. |
-| `limpar-anexos-ordem-coleta.php` | `55 3 * * *` | Apaga PDFs de OC INATIVA há mais de 15 dias, ou sem OC e com mais de 15 dias; OC ATIVA nunca. Usa o banco externo e `STORAGE_PATH`. |
+| `inativar-ordens-coleta-antigas.php` | `45 3 * * *` (sugestão; rodar antes do job de anexos) | Inativa (`ATIVA` para `INATIVA`, `inativada_em=NOW()`) as ordens de coleta com `criado_em` há mais de 10 dias, em lotes de 500, com `GET_LOCK`. **Nunca exclui** linhas de `tb_ordens_coleta`. Aceita `--dry-run` (só conta quantas seriam inativadas; não escreve). Resumo em `tb_log_sistema` (job `inativar_ordens_antigas`, só contagens). Usa o banco externo. |
+| `limpar-anexos-ordem-coleta.php` | `55 3 * * *` | Apaga o PDF e a linha de `tb_ordem_coleta_arquivos` das OCs com `criado_em` há mais de 10 dias (qualquer status), e anexos sem OC com mais de 10 dias. Usa o banco externo e `STORAGE_PATH`. |
 | `limpar-logs-gestao.php` | `10 4 * * *` | Poda `tb_log_sistema` e `tb_gestao_auditoria` com retenção fixa de 90 dias (aceita `--dry-run`). Usa GET_LOCK; trilha `RETENCAO_EXECUTAR`. |
 
 Notas:
@@ -221,7 +222,8 @@ Notas:
 - Código de saída `0` = sucesso; `1` = falha. Os logs são agregados, sem placa, CNPJ, número de OC ou caminho.
 - Antes do primeiro disparo de `abandonar-atendimentos` em uma base nova, conferir a contagem de candidatos (pode cancelar muitos atendimentos de uma vez).
 - Desabilitar um job: remover a entrada no cPanel; nenhum dado é corrompido.
-- Agendamento e execução dos 5 jobs: confirmados (confirmado pelo responsável do projeto em 2026-10-10; crontab e execução OK).
+- Retenção das ordens de coleta (2026-12-16): ordem com mais de 10 dias a partir de `criado_em` é inativada pelo cron e **some de todas as telas da Gestão** (a própria consulta já ignora ordens fora da janela de 10 dias, mesmo antes do cron rodar). Entre o dia 10 e a próxima execução do cron, uma ordem ainda `ATIVA` continua visível ao totem (Expedição); o horário do cron é do responsável no cPanel. `tb_emails_recebidos` não é apagada.
+- Agendamento e execução dos 5 primeiros jobs: confirmados (confirmado pelo responsável do projeto em 2026-10-10; crontab e execução OK).
 
 ## 10. Sequência segura de atualização (produção)
 

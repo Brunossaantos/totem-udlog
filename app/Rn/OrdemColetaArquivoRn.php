@@ -4,6 +4,7 @@ namespace App\Rn;
 
 use App\Dao\CaminhoJaRegistradoException;
 use App\Dao\OrdemColetaArquivoDao;
+use App\Dao\OrdemColetaGestaoDao;
 use Util\OrdemColetaArquivoStorage;
 
 class OrdemColetaArquivoRn
@@ -12,7 +13,7 @@ class OrdemColetaArquivoRn
 
     public const LOTE_RETENCAO = 200;
 
-    public const DIAS_RETENCAO = 15;
+    public const DIAS_RETENCAO = OrdemColetaGestaoDao::DIAS_RETENCAO_ORDEM;
 
     private const MAX_TENTATIVAS_NOME = 3;
 

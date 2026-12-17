@@ -88,7 +88,7 @@ Todas com CSRF e `Origin` válida. Sucesso redireciona com `?msg=<codigo>`. Alvo
 
 ### Consultas (GET)
 
-- `ordens.php`: abas Ativas, Ativas há mais de 15 dias, Inativas e Baixas pendentes; filtros por cliente, número (exato ou prefixo de 3 ou mais caracteres) e período; 25 por página.
+- `ordens.php`: abas Ativas, Inativas e Baixas pendentes (só ordens com `criado_em` até 10 dias; a aba antiga `ativas_15d` cai em Ativas); filtros por cliente, número (exato ou prefixo de 3 ou mais caracteres), motorista (trecho do nome), placa (trecho, com ou sem hífen) e período (motorista e placa não valem na aba Baixas); 25 por página.
 - `ordem.php?id=<n>`, `log.php?id=<n>`: detalhe. `logs.php`: query `aba` (API, Recebimento, Expedição, Cron, Gestão), `nivel`, `categoria`, `totem`, `pagina` e período, todos por whitelist; sem busca de texto livre. Abrir a tela não é auditado.
 
 ## Auditoria

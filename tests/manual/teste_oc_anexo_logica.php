@@ -548,18 +548,19 @@ try {
     $cli = ocQaCliente($pdo, $cnpjA);
     $cliDup = ocQaCliente($pdo, $cnpjA); // cliente DUPLICADO (dado sujo): ATIVA em um deles protege
     $cenarios = [
-        // chave => [oc criada?, status, inativada_em (SQL), criado_em do anexo (SQL), apagar?]
-        'INATIVA_16d' => ['INATIVA', 'NOW() - INTERVAL 16 DAY', 'NOW() - INTERVAL 1 DAY', true],
-        'INATIVA_14d' => ['INATIVA', 'NOW() - INTERVAL 14 DAY', 'NOW() - INTERVAL 40 DAY', false],
-        'INATIVA_SEM_DATA' => ['INATIVA', null, 'NOW() - INTERVAL 40 DAY', false],
-        'ATIVA_ANTIGA' => ['ATIVA', null, 'NOW() - INTERVAL 400 DAY', false],
-        'ATIVA_REATIVADA' => ['ATIVA', 'NOW() - INTERVAL 40 DAY', 'NOW() - INTERVAL 400 DAY', false], // reativada com inativada_em antigo: status ATIVA protege
-        'ORFAO_16d' => [null, null, 'NOW() - INTERVAL 16 DAY', true],
-        'ORFAO_14d' => [null, null, 'NOW() - INTERVAL 14 DAY', false],
-        'ORFAO_ARQUIVO_AUSENTE_16d' => [null, null, 'NOW() - INTERVAL 16 DAY', true],
+        // chave => [status da oc (null = orfao), inativada_em (SQL), criado_em do anexo (SQL), criado_em da ORDEM (SQL), apagar?]
+        // regra 2026-12-16: o anexo expira pela IDADE DA ORDEM (criado_em > 10 dias, em qualquer status); inativada_em nao conta mais
+        'INATIVA_11d' => ['INATIVA', 'NOW() - INTERVAL 1 DAY', 'NOW() - INTERVAL 1 DAY', 'NOW() - INTERVAL 11 DAY', true],
+        'INATIVA_9d' => ['INATIVA', 'NOW() - INTERVAL 8 DAY', 'NOW() - INTERVAL 40 DAY', 'NOW() - INTERVAL 9 DAY', false],
+        'INATIVA_SEM_DATA' => ['INATIVA', null, 'NOW() - INTERVAL 40 DAY', 'NOW() - INTERVAL 9 DAY', false],
+        'ATIVA_11d' => ['ATIVA', null, 'NOW() - INTERVAL 400 DAY', 'NOW() - INTERVAL 11 DAY', true], // decisao do usuario: ATIVA com mais de 10 dias tambem perde o PDF
+        'ATIVA_9d' => ['ATIVA', 'NOW() - INTERVAL 40 DAY', 'NOW() - INTERVAL 400 DAY', 'NOW() - INTERVAL 9 DAY', false], // ordem recente protege mesmo com anexo antigo
+        'ORFAO_11d' => [null, null, 'NOW() - INTERVAL 11 DAY', null, true],
+        'ORFAO_9d' => [null, null, 'NOW() - INTERVAL 9 DAY', null, false],
+        'ORFAO_ARQUIVO_AUSENTE_11d' => [null, null, 'NOW() - INTERVAL 11 DAY', null, true],
     ];
     $ids = [];
-    foreach ($cenarios as $chave => [$statusOc, $inatSql, $criadoSql, $apagar]) {
+    foreach ($cenarios as $chave => [$statusOc, $inatSql, $criadoSql, $ordemCriadoSql, $apagar]) {
         $relC = $st->gravar($cnpjA, $chave, rnPdf($chave));
         usleep(1000);
         $relReal = $relC;
@@ -567,20 +568,20 @@ try {
             ->execute(['c' => $cnpjA, 'n' => $chave, 'p' => $relReal, 's' => str_repeat('a', 64)]);
         $ids[$chave] = ['rel' => $relReal, 'apagar' => $apagar];
         if ($statusOc !== null) {
-            $pdo->exec('INSERT INTO tb_ordens_coleta (numero_ordem_coleta, cliente_id, status, inativada_em) VALUES (' . $pdo->quote($chave) . ", $cli, '$statusOc', " . ($inatSql ?? 'NULL') . ')');
+            $pdo->exec('INSERT INTO tb_ordens_coleta (numero_ordem_coleta, cliente_id, status, inativada_em, criado_em) VALUES (' . $pdo->quote($chave) . ", $cli, '$statusOc', " . ($inatSql ?? 'NULL') . ', ' . $ordemCriadoSql . ')');
         }
     }
-    unlink($raizOc . '/' . $ids['ORFAO_ARQUIVO_AUSENTE_16d']['rel']); // linha sem arquivo = ausente (ok)
+    unlink($raizOc . '/' . $ids['ORFAO_ARQUIVO_AUSENTE_11d']['rel']); // linha sem arquivo = ausente (ok)
     // cliente duplicado: uma OC INATIVA antiga em um cliente e ATIVA no outro => mantem
     $st2 = new OrdemColetaArquivoStorage($storage, static fn () => $relogioFixo->modify('+30 seconds'));
     $relDup = $st2->gravar($cnpjA, 'DUP_ATIVA_E_INATIVA', rnPdf('dup'));
     $pdo->prepare('INSERT INTO tb_ordem_coleta_arquivos (cnpj_cliente, numero_ordem_coleta, caminho_relativo, tamanho_bytes, sha256, criado_em) VALUES (:c,:n,:p,10,:s, NOW() - INTERVAL 90 DAY)')
         ->execute(['c' => $cnpjA, 'n' => 'DUP_ATIVA_E_INATIVA', 'p' => $relDup, 's' => str_repeat('a', 64)]);
-    $pdo->exec("INSERT INTO tb_ordens_coleta (numero_ordem_coleta, cliente_id, status, inativada_em) VALUES ('DUP_ATIVA_E_INATIVA', $cli, 'INATIVA', NOW() - INTERVAL 60 DAY)");
-    $pdo->exec("INSERT INTO tb_ordens_coleta (numero_ordem_coleta, cliente_id, status) VALUES ('DUP_ATIVA_E_INATIVA', $cliDup, 'ATIVA')");
+    $pdo->exec("INSERT INTO tb_ordens_coleta (numero_ordem_coleta, cliente_id, status, inativada_em, criado_em) VALUES ('DUP_ATIVA_E_INATIVA', $cli, 'INATIVA', NOW() - INTERVAL 60 DAY, NOW() - INTERVAL 70 DAY)");
+    $pdo->exec("INSERT INTO tb_ordens_coleta (numero_ordem_coleta, cliente_id, status, criado_em) VALUES ('DUP_ATIVA_E_INATIVA', $cliDup, 'ATIVA', NOW())");
 
     $dao2 = new OrdemColetaArquivoDao($pdo);
-    $elegiveis = array_column($dao2->listarExpirados(200, 15), 'id');
+    $elegiveis = array_column($dao2->listarExpirados(200, 10), 'id');
     $esperados = [];
     foreach ($ids as $chave => $info) {
         if ($info['apagar']) {
@@ -589,24 +590,25 @@ try {
     }
     sort($esperados);
     sort($elegiveis);
-    afirmar('retencao: elegiveis = INATIVA>15d + orfao>15d (e so eles)', $elegiveis === $esperados && count($esperados) === 3);
-    afirmar('retencao: lote respeita o limite', count($dao2->listarExpirados(2, 15)) === 2);
+    afirmar('retencao: elegiveis = anexos de ordens com criado_em > 10 dias (INATIVA e ATIVA) + orfao > 10 dias (e so eles; inativada_em nao conta)', $elegiveis === $esperados && count($esperados) === 4);
+    afirmar('retencao: lote respeita o limite', count($dao2->listarExpirados(2, 10)) === 2);
+    afirmar('retencao: o padrao e 10 dias (constante unica) tanto no DAO quanto na Rn', OrdemColetaArquivoRn::DIAS_RETENCAO === 10 && $dao2->listarExpirados(200) === $dao2->listarExpirados(200, 10));
 
     $rnRet = new OrdemColetaArquivoRn($dao2, new OrdemColetaArquivoStorage($storage));
     // linha hostil: caminho que escapa da raiz + arquivo fora da raiz que NAO pode ser apagado
     file_put_contents($storage . DIRECTORY_SEPARATOR . 'intocavel_20260101000000.pdf', rnPdf('intocavel'));
     $pdo->prepare('INSERT INTO tb_ordem_coleta_arquivos (cnpj_cliente, numero_ordem_coleta, caminho_relativo, tamanho_bytes, sha256, criado_em) VALUES (:c,:n,:p,10,:s, NOW() - INTERVAL 90 DAY)')
         ->execute(['c' => '55666777000188', 'n' => 'HOSTIL', 'p' => '../intocavel_20260101000000.pdf', 's' => str_repeat('a', 64)]);
-    $res = $rnRet->limparExpirados(200, 15);
-    afirmar('retencao: 3 apagados/ausentes e 1 falha (caminho hostil)', $res['elegiveis'] === 4 && $res['apagados'] === 2 && $res['ausentes'] === 1 && $res['falhas'] === 1);
+    $res = $rnRet->limparExpirados(200, 10);
+    afirmar('retencao: 4 apagados/ausentes e 1 falha (caminho hostil)', $res['elegiveis'] === 5 && $res['apagados'] === 3 && $res['ausentes'] === 1 && $res['falhas'] === 1);
     afirmar('retencao: caminho hostil NAO apaga arquivo fora da raiz e MANTEM a linha', is_file($storage . DIRECTORY_SEPARATOR . 'intocavel_20260101000000.pdf') && (int) $pdo->query("SELECT COUNT(*) FROM tb_ordem_coleta_arquivos WHERE numero_ordem_coleta='HOSTIL'")->fetchColumn() === 1);
     $restantes = $pdo->query('SELECT numero_ordem_coleta FROM tb_ordem_coleta_arquivos ORDER BY numero_ordem_coleta')->fetchAll(PDO::FETCH_COLUMN);
-    afirmar('retencao: restam ATIVA, INATIVA<=15d, INATIVA sem data, orfao<=15d, dup ATIVA+INATIVA e o hostil', $restantes === ['ATIVA_ANTIGA', 'ATIVA_REATIVADA', 'DUP_ATIVA_E_INATIVA', 'HOSTIL', 'INATIVA_14d', 'INATIVA_SEM_DATA', 'ORFAO_14d']);
-    afirmar('retencao: arquivos das linhas apagadas removidos; os das mantidas permanecem', !is_file($raizOc . '/' . $ids['INATIVA_16d']['rel']) && !is_file($raizOc . '/' . $ids['ORFAO_16d']['rel']) && is_file($raizOc . '/' . $ids['ATIVA_ANTIGA']['rel']) && is_file($raizOc . '/' . $ids['INATIVA_14d']['rel']) && is_file($raizOc . '/' . $ids['ORFAO_14d']['rel']) && is_file($raizOc . '/' . $relDup));
-    $res2 = $rnRet->limparExpirados(200, 15);
+    afirmar('retencao: restam ATIVA<=10d, INATIVA<=10d, INATIVA sem data (ordem recente), orfao<=10d, dup ATIVA recente+INATIVA antiga e o hostil', $restantes === ['ATIVA_9d', 'DUP_ATIVA_E_INATIVA', 'HOSTIL', 'INATIVA_9d', 'INATIVA_SEM_DATA', 'ORFAO_9d']);
+    afirmar('retencao: arquivos das linhas apagadas removidos; os das mantidas permanecem', !is_file($raizOc . '/' . $ids['INATIVA_11d']['rel']) && !is_file($raizOc . '/' . $ids['ORFAO_11d']['rel']) && !is_file($raizOc . '/' . $ids['ATIVA_11d']['rel']) && is_file($raizOc . '/' . $ids['ATIVA_9d']['rel']) && is_file($raizOc . '/' . $ids['INATIVA_9d']['rel']) && is_file($raizOc . '/' . $ids['ORFAO_9d']['rel']) && is_file($raizOc . '/' . $relDup));
+    $res2 = $rnRet->limparExpirados(200, 10);
     afirmar('retencao: segunda execucao idempotente (so a linha hostil segue como falha)', $res2['elegiveis'] === 1 && $res2['falhas'] === 1 && $res2['apagados'] === 0);
     // sobrescrita concorrente: linha com outro caminho NAO e apagada pelo cron
-    $linhaTroca = $pdo->query("SELECT id, caminho_relativo FROM tb_ordem_coleta_arquivos WHERE numero_ordem_coleta='ORFAO_14d'")->fetch();
+    $linhaTroca = $pdo->query("SELECT id, caminho_relativo FROM tb_ordem_coleta_arquivos WHERE numero_ordem_coleta='ORFAO_9d'")->fetch();
     afirmar('dao.excluirPorIdECaminho: caminho diferente (linha ja sobrescrita) => nao apaga', $dao2->excluirPorIdECaminho((int) $linhaTroca['id'], $cnpjA . '/outro_20260101000000.pdf') === false && (int) $pdo->query("SELECT COUNT(*) FROM tb_ordem_coleta_arquivos WHERE id=" . (int) $linhaTroca['id'])->fetchColumn() === 1);
     // falha de unlink mantem a linha
     $stFalha = new class($storage) extends OrdemColetaArquivoStorage {
@@ -615,9 +617,9 @@ try {
             return 'falha';
         }
     };
-    $pdo->prepare("UPDATE tb_ordem_coleta_arquivos SET criado_em = NOW() - INTERVAL 30 DAY WHERE numero_ordem_coleta='ORFAO_14d'")->execute();
-    $resF = (new OrdemColetaArquivoRn($dao2, $stFalha))->limparExpirados(200, 15);
-    afirmar('retencao: falha de unlink MANTEM a linha e conta falha', $resF['apagados'] === 0 && $resF['falhas'] >= 1 && (int) $pdo->query("SELECT COUNT(*) FROM tb_ordem_coleta_arquivos WHERE numero_ordem_coleta='ORFAO_14d'")->fetchColumn() === 1);
+    $pdo->prepare("UPDATE tb_ordem_coleta_arquivos SET criado_em = NOW() - INTERVAL 30 DAY WHERE numero_ordem_coleta='ORFAO_9d'")->execute();
+    $resF = (new OrdemColetaArquivoRn($dao2, $stFalha))->limparExpirados(200, 10);
+    afirmar('retencao: falha de unlink MANTEM a linha e conta falha', $resF['apagados'] === 0 && $resF['falhas'] >= 1 && (int) $pdo->query("SELECT COUNT(*) FROM tb_ordem_coleta_arquivos WHERE numero_ordem_coleta='ORFAO_9d'")->fetchColumn() === 1);
     $resBanco = null;
     try {
         (new OrdemColetaArquivoRn(new DaoIndisponivel(), $st))->limparExpirados();

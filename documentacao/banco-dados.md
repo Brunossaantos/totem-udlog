@@ -361,7 +361,8 @@ Todos os crons são **somente CLI** (recusam outro SAPI), registram `cron_resumo
 | `tb_rate_limit_ocr` | 24 h (preserva janela atual e anterior); lote 500, até 50 lotes | `cron/limpar-rate-limit-ocr.php` | toda hora cheia |
 | `tb_atendimento` em andamento | Abandono após 24 h de inatividade (maior entre `atualizado_em` e atividade das notas): vai a `cancelado`, só se Talent `NAO_ENVIADO` ou `ERRO_REPROCESSAVEL`; 500 por execução; fotos das notas vão para quarentena | `cron/abandonar-atendimentos.php` | 03:15 |
 | Fotos em quarentena (`.del`) | 24 h; 500 arquivos por execução | `cron/limpar-notas-quarentena.php` | 03:30 |
-| PDFs de OC e `tb_ordem_coleta_arquivos` | 15 dias após a OC ficar INATIVA (`inativada_em`); sem OC correspondente (órfão), 15 dias após `criado_em`; OC ATIVA nunca perde o arquivo; lote 200 | `cron/limpar-anexos-ordem-coleta.php` | 03:55 |
+| PDFs de OC e `tb_ordem_coleta_arquivos` | 10 dias após `criado_em` da OC (qualquer status); sem OC correspondente (órfão), 10 dias após `criado_em` do anexo; lote 200 | `cron/limpar-anexos-ordem-coleta.php` | 03:55 |
+| `tb_ordens_coleta` (inativação, sem exclusão) | `ATIVA` com `criado_em` há mais de 10 dias passa a `INATIVA` (`inativada_em=NOW()`), lotes de 500; nenhuma linha é apagada | `cron/inativar-ordens-coleta-antigas.php` | a agendar (sugestão 03:45) |
 | `tb_log_sistema` e `tb_gestao_auditoria` | 90 dias fixos, com piso; lotes de 500, até 50 lotes por tabela, 240 s; `GET_LOCK`; `--dry-run`; abre a trilha `RETENCAO_EXECUTAR` antes e fecha depois (aborta se não conseguir abrir); a própria trilha também é podada em 90 dias | `cron/limpar-logs-gestao.php` | 04:10 |
 | `tb_gestao_sessao` expiradas e `tb_gestao_login_tentativa` antigas | Apagadas de forma oportunista pelo login | `AuthGestao` (sem cron) | n/a |
 | `tb_lgpd_aceite`, `tb_rate_limit_vio_status`, `tb_vio_cache_*`, `tb_vio_api_cache_*`, `tb_ordem_coleta_pendente_baixa`, `tb_atendimento`, `tb_atendimento_nota` (linhas), `tb_cliente`, `tb_totem`, `tb_empresa`, `tb_gestao_usuario` | **Nenhuma poda automática** | n/a | n/a |
@@ -403,7 +404,7 @@ Transição: `ATIVA <-> INATIVA`. Leituras: busca por placa (OC `ATIVA` e client
 `id` BIGINT UNSIGNED AI PK; `cnpj_cliente` CHAR(14); `numero_ordem_coleta` VARCHAR(50); `caminho_relativo` VARCHAR(255); `tamanho_bytes` INT UNSIGNED; `sha256` CHAR(64); `criado_em`; `atualizado_em`. UNIQUE `uk_oc_arquivo_cnpj_numero (cnpj_cliente, numero_ordem_coleta)` e UNIQUE `uk_oc_arquivo_caminho (caminho_relativo)`. Sem FK. Só caminho e hash; o PDF fica em `STORAGE_PATH/ordens_coleta/<cnpj>/<numero>_<AAAAMMDDHHMMSS>.pdf`. **[C]** (dump; cópia embutida em `tests/manual/qa_oc_anexo_infra.php`)
 
 - E `OrdemColetaArquivoDao` (`substituir`: INSERT ou UPDATE em transação com `SELECT ... FOR UPDATE`, até 5 tentativas; `excluirPorIdECaminho`: DELETE). L também `OrdemColetaGestaoDao` (para abrir o PDF).
-- Retenção: 15 dias (ver seção 4).
+- Retenção: 10 dias a partir de `criado_em` da OC (ver seção 4).
 - Testes: [T: teste_oc_anexo_logica], [T: teste_oc_anexo_http].
 
 O `tests/manual/qa_*` e a infra de teste criam essa estrutura em bancos `qa_` descartáveis; nunca devem apontar para o banco real. **[C]**

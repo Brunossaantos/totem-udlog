@@ -216,7 +216,7 @@ Resumo; passo a passo completo no [README do serviço](servico-impressao-local/R
 
 ### 7.10 Agendar os crons (produção, cron do cPanel)
 
-Cinco jobs, todos somente PHP CLI, sem credencial no comando: `limpar-rate-limit-ocr`, `abandonar-atendimentos`, `limpar-notas-quarentena`, `limpar-anexos-ordem-coleta` e `limpar-logs-gestao` (arquivos em `cron/`). Estão agendados e executando em produção (confirmado pelo responsável do projeto em 2026-10-10). Horários, o que cada um faz e o comando-modelo: [implantação, seção 9](documentacao/implantacao.md). **Nunca agende reenvio**: a fila de reenvio ao Talent foi removida.
+Seis jobs, todos somente PHP CLI, sem credencial no comando: `limpar-rate-limit-ocr`, `abandonar-atendimentos`, `limpar-notas-quarentena`, `limpar-anexos-ordem-coleta`, `limpar-logs-gestao` e `inativar-ordens-coleta-antigas` (arquivos em `cron/`). Os cinco primeiros estão agendados e executando em produção (confirmado pelo responsável do projeto em 2026-10-10); o `inativar-ordens-coleta-antigas` (novo, 2026-12-16) ainda precisa ser agendado no cPanel. Horários, o que cada um faz e o comando-modelo: [implantação, seção 9](documentacao/implantacao.md). **Nunca agende reenvio**: a fila de reenvio ao Talent foi removida.
 
 ### 7.11 Apontar o quiosque
 

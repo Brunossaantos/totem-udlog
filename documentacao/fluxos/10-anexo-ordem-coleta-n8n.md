@@ -37,7 +37,7 @@ Nenhuma. O motorista só se beneficia: o PDF segue no check-in sem ação dele.
 
 ### Retenção
 
-`cron/limpar-anexos-ordem-coleta.php` (lote 200, 15 dias; agenda 03:55): apaga arquivo e linha quando a OC correspondente está INATIVA com `inativada_em` de 15 dias ou mais, ou, sem OC correspondente, 15 dias após `criado_em` do anexo (órfão). OC ATIVA nunca perde o arquivo. `[CÓDIGO]` `[TESTE: teste_oc_anexo_logica, teste_oc_anexo_http, teste_oc_anexo_lacunas (sai com rc 0 mesmo com falhas, P58), teste_prepend_qa_guarda_externo]`
+`cron/limpar-anexos-ordem-coleta.php` (lote 200, 10 dias; agenda 03:55): apaga arquivo e linha quando a OC correspondente tem `criado_em` de mais de 10 dias (qualquer status, inclusive ATIVA), ou, sem OC correspondente, 10 dias após `criado_em` do anexo (órfão). A OC em si não é excluída (o cron `inativar-ordens-coleta-antigas.php` só a inativa aos 10 dias). `[CÓDIGO]` `[TESTE: teste_oc_anexo_logica, teste_oc_anexo_http, teste_oc_anexo_lacunas (sai com rc 0 mesmo com falhas, P58), teste_prepend_qa_guarda_externo]`
 
 ## Endpoints envolvidos
 

@@ -12,7 +12,7 @@
 // Rodada UX F2 (2026-10-08): "Copiar URL" copia de verdade na lista (data-copiar-*; sem JS vira "Abrir URL"), nota do legado, destaque do atendimento, nota permanente neutra da URL regerada, ajuda na tela da URL, maxlength 24.
 // F3c (logs, 2026-10-08): /gestao/logs.php e /gestao/log.php em 1366x768, 1920x1080 e 1000x700 (+ 680x900 estreito), 5 abas semeadas
 // (ERRO/AVISO/INFO, mensagem longa, repeticoes, 122 linhas na API para paginar), Cron/Gestao sem coluna Totem, filtros, vazio, detalhe e sem JS.
-// F4 (ordens de coleta, 2026-10-09): /gestao/ordens.php (4 abas: Ativas, Ativas ha mais de 15 dias, Inativas, Baixas pendentes) e /gestao/ordem.php
+// F4 (ordens de coleta, 2026-10-09): /gestao/ordens.php (3 abas: Ativas, Inativas, Baixas pendentes; sem aviso/alerta de 15 dias desde 2026-12-16: ordens com mais de 10 dias nao aparecem) e /gestao/ordem.php
 // em 1366x768, 1920x1080, 1000x700 e 680x900, sem JS e vazio; usa o banco QA do totem + um banco QA EXTERNO de coletas (qa_gestao_oc_infra.php).
 // F6 (cadastros, 2026-10-09): /gestao/clientes.php, cliente-form.php, empresas.php e empresa-form.php (so admin) em 1366x768, 1920x1080, 1000x700 e 680x900,
 // perfil usuario (403), sem JS e vazio; clientes semeados (67) e 3 empresas extras por stdin (comandoServidor).
@@ -1483,13 +1483,13 @@ async function cenarioTotensVazio(browser, srv, contadores) {
 }
 
 /* ============================================================================================
- * Gestao Totem F4 (ordens de coleta): /gestao/ordens.php (4 abas) e /gestao/ordem.php (detalhe).
+ * Gestao Totem F4 (ordens de coleta): /gestao/ordens.php (3 abas) e /gestao/ordem.php (detalhe).
  * Semente do servidor (gestao_layout_servidor.php + qa_gestao_oc_infra.php): ativas 73 (3 paginas; ativa recente,
- * ativa > 15 dias, mesmo numero em 2 clientes, numero de 50 caracteres, texto hostil, confirmacao de inativar),
- * ativas > 15 dias 7, inativas 6 (PDF disponivel, apagado, sem PDF, confirmacao de ativar) e baixas pendentes 35
+ * ativa de 8 dias, mesmo numero em 2 clientes, numero de 50 caracteres, texto hostil, confirmacao de inativar),
+ * inativas 7 (PDF disponivel, sem PDF, confirmacao de ativar), 2 ordens com mais de 10 dias que NAO podem aparecer em lugar nenhum e baixas pendentes 35
  * (2 paginas; localizada, nao localizada, ambigua) + 1 resolvida. Login como "usuario" (perfil do dia a dia; usuario proprio 'rita.ordens', que nenhum outro cenario altera).
  * ============================================================================================ */
-const IDS_ORDENS = ['ordens-abas', 'ordens-painel', 'ordens-descricao', 'ordens-filtros', 'ordens-aba-campo', 'btn-aplicar-filtros', 'btn-limpar-filtros', 'ordens-contador', 'aba-ativas', 'aba-ativas-15d', 'aba-inativas', 'aba-baixas'];
+const IDS_ORDENS = ['ordens-abas', 'ordens-painel', 'ordens-filtros', 'ordens-aba-campo', 'btn-aplicar-filtros', 'btn-limpar-filtros', 'ordens-contador', 'aba-ativas', 'aba-inativas', 'aba-baixas'];
 const IDS_ORDEM_DETALHE = ['ordem-voltar', 'ordem-detalhe', 'ordem-situacao', 'ordem-idade', 'ordem-dados', 'ordem-numero', 'ordem-criada', 'ordem-inativada', 'ordem-cliente', 'ordem-transportadora', 'ordem-motorista', 'ordem-acao-form', 'ordem-pdf'];
 const LARGURAS_ORDENS = { motorista: 104, placa: 84, numero: 104, cliente: 126, transportadora: 116, situacao: 100, criada: 102, pdf: 82, acoes: 226 };
 const LARGURAS_BAIXAS = { atendimento: 110, 'numero-oc': 210, 'baixa-criada': 140, 'baixa-situacao': 190, acoes: 350 };
@@ -1515,7 +1515,7 @@ async function semInlineOrdens(page, rot) {
     ok(r.on === 0 && r.style === 0 && r.scriptInline === 0 && r.styleTag === 0, rot + ': sem style=, on*=, <style> nem script inline (' + JSON.stringify(r) + ')');
 }
 
-/** Abas: 4, exatamente 1 com aria-current="page", alvo >= 44px, contagem com texto para leitor de tela. */
+/** Abas: 3, exatamente 1 com aria-current="page", alvo >= 44px, contagem com texto para leitor de tela. */
 async function verificarAbasOrdens(page, rot, idAtiva) {
     const a = await page.evaluate(() => {
         const r = el => el.getBoundingClientRect();
@@ -1536,16 +1536,16 @@ async function verificarAbasOrdens(page, rot, idAtiva) {
             rolagemH: document.querySelector('.gestao-abas__lista').scrollWidth > document.querySelector('.gestao-abas__lista').clientWidth + 1,
         };
     });
-    ok(a.n === 4 && JSON.stringify(a.ids) === JSON.stringify(['aba-ativas', 'aba-ativas-15d', 'aba-inativas', 'aba-baixas']), rot + ': 4 abas com os ids do contrato (' + a.ids.join(',') + ')');
+    ok(a.n === 3 && JSON.stringify(a.ids) === JSON.stringify(['aba-ativas', 'aba-inativas', 'aba-baixas']), rot + ': 3 abas com os ids do contrato (' + a.ids.join(',') + ')');
     ok(a.atuais === 1 && a.ariaAtual === 'page' && a.atualId === idAtiva && a.ativaCls, rot + ': exatamente 1 aba com aria-current="page" (' + a.atualId + ' = ' + idAtiva + ') e a classe --ativa');
     ok(a.estAtiva === 'rgb(1, 121, 173)|rgb(255, 255, 255)|700', rot + ': aba ativa fundo #0179AD, texto branco, 700 (' + a.estAtiva + ')');
     ok(a.estInativa === 'rgb(255, 255, 255)|rgb(58, 58, 58)|2px|solid|rgb(176, 176, 177)', rot + ': aba inativa fundo branco, borda 2px #B0B0B1, texto #3A3A3A (' + a.estInativa + ')');
     ok(a.altMin >= 44 && a.gapMin >= 12 && !a.rolagemH, rot + ': abas com alvo >= 44px (' + a.altMin + '), >= 12px entre abas (' + a.gapMin + ') e sem rolagem horizontal');
     ok(a.contagens.every(c => /^[\d.]+$/.test(c)) && a.sr.every(s => /^\([\d.]+ registros?\)$/.test(s)), rot + ': contagem dentro da aba e texto para leitor de tela (' + a.contagens.join(',') + ' | ' + a.sr[0] + ')');
-    ok(a.rotulos.join('|') === 'Ativas|Ativas há mais de 15 dias|Inativas|Baixas pendentes', rot + ': rotulos das abas (' + a.rotulos.join('|') + ')');
+    ok(a.rotulos.join('|') === 'Ativas|Inativas|Baixas pendentes', rot + ': rotulos das abas (' + a.rotulos.join('|') + ')');
 }
 
-/** Filtros e aviso de retencao (estrutura comum). */
+/** Filtros (estrutura comum; o aviso fixo de retencao nao existe mais). */
 async function verificarFiltrosOrdens(page, rot, aba) {
     const f = await page.evaluate(() => {
         const r = el => el.getBoundingClientRect();
@@ -1563,13 +1563,12 @@ async function verificarFiltrosOrdens(page, rot, aba) {
             ajuda: !!document.getElementById('filtro-numero-ajuda'), contador: document.getElementById('ordens-contador').textContent.trim(),
         };
     });
-    const esperados = aba === 'baixas' ? ['filtro-baixas-mostrar', 'filtro-criada-de', 'filtro-criada-ate'] : ['filtro-cliente', 'filtro-numero', 'filtro-criada-de', 'filtro-criada-ate'].concat(aba === 'inativas' ? ['filtro-inativada-de', 'filtro-inativada-ate'] : []);
+    const esperados = aba === 'baixas' ? ['filtro-baixas-mostrar', 'filtro-criada-de', 'filtro-criada-ate'] : ['filtro-cliente', 'filtro-numero', 'filtro-motorista', 'filtro-placa', 'filtro-criada-de', 'filtro-criada-ate'].concat(aba === 'inativas' ? ['filtro-inativada-de', 'filtro-inativada-ate'] : []);
     ok(JSON.stringify(f.ids) === JSON.stringify(esperados), rot + ': campos de filtro da aba ' + aba + ' (' + f.ids.join(',') + ')');
     ok(f.alturas.every(x => x >= 44) && f.rotulos.every(Boolean), rot + ': ' + f.ids.length + ' campos com label visivel e altura >= 44px (' + f.alturas.join(',') + ')');
     ok(f.btnsAlt.length === 2 && f.btnsAlt.every(x => x >= 44) && f.dentro, rot + ': botoes Aplicar/Limpar >= 44px e dentro da barra de filtros');
     ok(f.borda === 'rgb(135, 135, 137)|2px' && f.metodo === 'get' && f.role === 'search' && f.hidden !== '', rot + ': formulario GET com a borda de campo existente e aba nos hidden (' + f.hidden + ')');
-    if (aba === 'baixas') { ok(!f.aviso, rot + ': aviso de retencao do PDF NAO aparece na aba Baixas'); }
-    else { ok(f.aviso && f.aviso.svg && f.aviso.txt === 'Depois que uma ordem é inativada, o PDF dela é apagado em 15 dias.' && f.aviso.w >= f.aviso.pw - 2, rot + ': aviso fixo de 15 dias com icone, na largura toda'); }
+    ok(!f.aviso, rot + ': aviso fixo de retencao do PDF (15 dias) REMOVIDO em todas as abas (#ordens-aviso-retencao nao existe)');
     if (aba !== 'baixas') { ok(f.ajuda, rot + ': ajuda do campo numero presente'); }
 }
 
@@ -1594,7 +1593,7 @@ async function verificarPaginacaoOrdens(page, rot, pag, paginas, navId) {
     ok(p.pos === 'Página ' + pag + ' de ' + paginas && p.ant.h >= 44 && p.prox.h >= 44 && p.dentro && p.aria === 'Paginação', rot + ': "' + p.pos + '", alvos >= 44px e dentro da barra');
 }
 
-/** Cabecalhos, tabela (largura, rolagem, linhas) e acoes de uma lista de ordens (abas Ativas/15d/Inativas). */
+/** Cabecalhos, tabela (largura, rolagem, linhas) e acoes de uma lista de ordens (abas Ativas/Inativas). */
 async function verificarTabelaOrdens(page, rot, w, h, opc) {
     const t = await page.evaluate(() => {
         const r = el => el.getBoundingClientRect();
@@ -1638,11 +1637,11 @@ async function verificarTabelaOrdens(page, rot, w, h, opc) {
     const l = await page.evaluate(() => {
         const r = el => el.getBoundingClientRect();
         const linhas = Array.from(document.querySelectorAll('#ordens-tabela tbody tr'));
-        const out = { situacao: [], attrs: true, atencaoSoAtiva: true, acoes: [], atencao: [], normais: [], inativas: [], duasLinhas: true, sinais: [], semAtencaoComIcone: true, ids: [] };
+        const out = { situacao: [], attrs: true, acoes: [], atencao: [], normais: [], inativas: [], duasLinhas: true, sinais: [], semIdadeAttr: true, ids: [] };
         for (const tr of linhas) {
             const id = tr.getAttribute('data-id-ordem'), st = tr.getAttribute('data-status'), idd = tr.getAttribute('data-idade');
-            if (!/^\d+$/.test(id) || !['ativa', 'inativa'].includes(st) || !['atencao', 'normal'].includes(idd)) { out.attrs = false; }
-            if (idd === 'atencao' && st !== 'ativa') { out.atencaoSoAtiva = false; }
+            if (!/^\d+$/.test(id) || !['ativa', 'inativa'].includes(st)) { out.attrs = false; }
+            if (idd !== null) { out.semIdadeAttr = false; }
             const td = tr.querySelector('.col-acoes'), abrir = td.querySelector('a[id="btn-ordem-abrir-' + id + '"]');
             const form = td.querySelector('form[id="form-ordem-' + (st === 'ativa' ? 'inativar' : 'ativar') + '-' + id + '"]');
             const btn = form && form.querySelector('button[id="btn-ordem-' + (st === 'ativa' ? 'inativar' : 'ativar') + '-' + id + '"]');
@@ -1662,7 +1661,7 @@ async function verificarTabelaOrdens(page, rot, w, h, opc) {
             const ident = cr.querySelector('.gestao-idade'), first = getComputedStyle(window.matchMedia('(max-width: 1099px)').matches ? tr : tr.cells[0]);
             const sit = tr.querySelector('.col-situacao .gestao-situacao'), cssit = getComputedStyle(sit);
             const info = { txt: ident.textContent.trim(), svg: !!ident.querySelector('svg'), peso: getComputedStyle(ident).fontWeight, borda: getComputedStyle(ident).borderTopWidth + '|' + getComputedStyle(ident).borderTopStyle + '|' + getComputedStyle(ident).borderTopColor, barra: first.borderLeftWidth + '|' + first.borderLeftStyle + '|' + first.borderLeftColor, sit: [sit.textContent.trim(), cssit.color, cssit.fontWeight, cssit.fontStyle, !!sit.querySelector('svg')].join('|'), numEst: getComputedStyle(tr.querySelector('.col-numero')).fontStyle, sec: cr.querySelector('.gestao-celula-sec').textContent.trim(), srAtencao: (ident.querySelector('.gestao-sr') || { textContent: null }).textContent };
-            if (idd === 'atencao') { out.atencao.push(info); } else if (st === 'ativa') { out.normais.push(info); } else { out.inativas.push(info); }
+            if (tr.querySelector('.gestao-idade--atencao')) { out.atencao.push(info); } else if (st === 'ativa') { out.normais.push(info); } else { out.inativas.push(info); }
             const sn = tr.querySelector('.gestao-sinal--outros-clientes');
             const ci = tr.querySelector('.col-cliente .gestao-sinal--cliente-inativo'), ini = tr.querySelector('.col-situacao .gestao-situacao__inativada'), pda = tr.querySelector('.col-situacao .gestao-situacao__pdf-apagado');
             const tdS = tr.querySelector('.col-situacao');
@@ -1671,7 +1670,7 @@ async function verificarTabelaOrdens(page, rot, w, h, opc) {
         }
         return out;
     });
-    ok(l.attrs && l.atencaoSoAtiva && l.ids.length === 0, rot + ': toda linha com data-id-ordem/data-status/data-idade validos e botoes Abrir + Ativar/Inativar com os ids do contrato' + (l.ids.length ? ' -> sem ids em ' + l.ids.join(',') : ''));
+    ok(l.attrs && l.semIdadeAttr && l.ids.length === 0, rot + ': toda linha com data-id-ordem/data-status validos e SEM data-idade e botoes Abrir + Ativar/Inativar com os ids do contrato' + (l.ids.length ? ' -> sem ids em ' + l.ids.join(',') : ''));
     ok(l.acoes.length > 0 && l.acoes.every(x => x.mesmaLinha && x.dentro && x.hA >= 44 && x.hB >= 44 && x.metodo === 'post'), rot + ': Abrir e Ativar/Inativar lado a lado, sem quebra, dentro da celula, alvos >= 44px (' + l.acoes.length + ' linhas)');
     const ina = l.acoes.filter(x => x.st === 'ativa'), ati = l.acoes.filter(x => x.st === 'inativa');
     ok(ina.every(x => x.destrutivo && x.ultimo && x.svg && x.borda === '3px|solid|rgb(58, 58, 58)' && x.gap >= 23), rot + ': Inativar e o ULTIMO botao, destrutivo (borda 3px #3A3A3A + icone) e a >= 24px do Abrir (' + ina.map(x => x.gap).slice(0, 3).join(',') + ')');
@@ -1679,11 +1678,9 @@ async function verificarTabelaOrdens(page, rot, w, h, opc) {
     ok(l.duasLinhas, rot + ': coluna Criada em duas linhas (idade acima, data abaixo)');
     ok(l.acoes.every(x => x.ariaAbrir && x.ariaBtn), rot + ': aria-label de Abrir/Ativar/Inativar = texto visivel + " a ordem <numero> do cliente <razao social>" (' + l.acoes.length + ' linhas)');
     ok([].concat(l.atencao, l.normais, l.inativas).every(x => /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/.test(x.sec)), rot + ': coluna Criada: linha secundaria so com data e hora (sem o prefixo "Criada em")');
-    ok(l.atencao.every(x => x.srAtencao === 'Atenção: ativa há mais de 15 dias. ' && !/Atenção/.test(x.sec)) && l.normais.every(x => x.srAtencao === null), rot + ': so a idade de atencao leva o texto para leitor de tela "Atenção: ativa há mais de 15 dias."');
-    ok(l.atencao.every(x => x.svg && /^Atenção: ativa há mais de 15 dias\. Há \d+ dias$/.test(x.txt) && x.peso === '700' && x.borda === '3px|solid|rgb(58, 58, 58)' && x.barra === '6px|dashed|rgb(58, 58, 58)' && x.sit.startsWith('Ativa|rgb(1, 121, 173)|700|normal|true')), rot + ': ' + l.atencao.length + ' linhas data-idade=atencao: etiqueta com icone + texto "Há N dias", borda 3px #3A3A3A, 700 e barra esquerda 6px tracejada' + (l.atencao[0] ? ' (' + JSON.stringify(l.atencao[0]) + ')' : ''));
+    ok(l.atencao.length === 0 && l.normais.every(x => x.srAtencao === null) && l.inativas.every(x => x.srAtencao === null), rot + ': nenhuma linha tem alerta de 15 dias (sem texto "Atenção: ativa há mais de 15 dias" para leitor de tela, sem icone, sem etiqueta, sem barra tracejada)');
     ok(l.normais.every(x => !x.svg && /^(Hoje|Há \d+ dias?)$/.test(x.txt) && x.peso === '500' && x.borda.startsWith('0px') && !x.barra.includes('dashed') && x.sit.startsWith('Ativa|rgb(1, 121, 173)|700|normal|true')), rot + ': ' + l.normais.length + ' ativas normais: so texto peso 500, sem etiqueta nem barra, situacao Ativa azul 700 com icone');
     ok(l.inativas.every(x => /^Inativada em \d{2}\/\d{2}\/\d{4}$/.test(x.txt) && x.sit === 'Inativa|rgb(58, 58, 58)|500|italic|true' && x.numEst === 'normal' && !x.svg), rot + ': ' + l.inativas.length + ' inativas: italico SO no rotulo da situacao (#3A3A3A 500 com icone); o resto da linha em fonte normal');
-    ok(opc.atencaoEsperada === undefined || l.atencao.length === opc.atencaoEsperada, rot + ': linhas com atencao = ' + l.atencao.length + (opc.atencaoEsperada !== undefined ? ' (esperado ' + opc.atencaoEsperada + ')' : ''));
     ok(l.sinais.every(s => s.svg && s.txt === 'Repetido em outro cliente' && s.sr === 'Mesmo número em outros clientes' && s.borda === 'dashed' && s.dentro), rot + ': sinal "Repetido em outro cliente" (texto completo so para leitor de tela) com icone + borda tracejada, dentro da celula (' + l.sinais.length + ')');
 
     ok(l.situacao.filter(x => x.st === 'ativa').every(x => x.ini === null && x.pda === null), rot + ': ordens ATIVAS sem data de inativacao nem "PDF sera apagado" na coluna Situacao');
@@ -1758,13 +1755,14 @@ async function listaOrdens(page, srv, rot, w, h, query, opc, contadores) {
     await irPara(page, srv.base, '/gestao/ordens.php' + query);
     await checagemGeral(page, rot, contadores);
     await semInlineOrdens(page, rot);
-    const faltam = await page.evaluate(lista => lista.filter(i => !document.getElementById(i)), IDS_ORDENS.concat(opc.baixas ? ['filtro-baixas-mostrar', 'baixas-tabela'] : ['ordens-aviso-retencao'], opc.baixas ? [] : ['filtro-cliente', 'filtro-numero', 'filtro-criada-de', 'filtro-criada-ate', 'ordens-tabela'], ['ordens-paginacao', 'pag-anterior', 'pag-posicao', 'pag-proxima']));
+    const faltam = await page.evaluate(lista => lista.filter(i => !document.getElementById(i)), IDS_ORDENS.concat(opc.baixas ? ['filtro-baixas-mostrar', 'baixas-tabela'] : [], opc.baixas ? [] : ['filtro-cliente', 'filtro-numero', 'filtro-criada-de', 'filtro-criada-ate', 'ordens-tabela'], ['ordens-paginacao', 'pag-anterior', 'pag-posicao', 'pag-proxima']));
     ok(faltam.length === 0, rot + ': ids do contrato presentes' + (faltam.length ? ' -> ' + faltam.join(',') : ''));
     await verificarAbasOrdens(page, rot, opc.idAba);
     await verificarFiltrosOrdens(page, rot, opc.aba);
     const cont = await page.evaluate(() => document.getElementById('ordens-contador').textContent.trim());
     ok(opc.contador.test(cont), rot + ': contador "' + cont + '"');
-    ok(await page.evaluate(d => document.getElementById('ordens-descricao').textContent.trim().startsWith(d), opc.descricao), rot + ': descricao da aba');
+    if (opc.descricao) { ok(await page.evaluate(d => document.getElementById('ordens-descricao').textContent.trim().startsWith(d), opc.descricao), rot + ': descricao da aba'); }
+    else { ok(await page.evaluate(() => !document.getElementById('ordens-descricao') && !document.querySelector('p.gestao-descricao') && !document.getElementById('ordens-aviso-retencao') && !document.body.textContent.includes('15 dias')), rot + ': aba Ativas SEM descricao (nem paragrafo vazio/marcacao orfa), sem aviso de retencao e nenhuma mencao a "15 dias" na pagina'); }
     if (opc.baixas) { await verificarTabelaBaixas(page, rot, w, opc.todas); } else { await verificarTabelaOrdens(page, rot, w, h, opc); }
     await verificarPaginacaoOrdens(page, rot, opc.pag, opc.paginas);
     await botoesSolidos(page, rot);
@@ -1817,7 +1815,7 @@ async function detalheOrdem(page, srv, rot, w, id, exp, contadores) {
     if (w >= 1100) { ok(d.ordemLargura && d.lado && d.lado2 && d.cols === 2, rot + ': >= 1100px: cartao da ordem na largura toda e os demais em 2 colunas (colunas ' + d.cols + ')'); }
     else { ok(d.empilhado && d.cols === 1, rot + ': < 1100px: cartoes empilhados em 1 coluna'); }
     ok(d.sit.startsWith(exp.status === 'ativa' ? 'Ativa|rgb(1, 121, 173)|700|normal|true' : 'Inativa|rgb(58, 58, 58)|500|italic|true') && d.situacaoAttr === exp.status, rot + ': situacao ' + exp.status + ' com icone (' + d.sit + ')');
-    ok(d.idade.attr === (exp.atencao ? 'atencao' : 'normal') && (exp.atencao ? d.idade.svg && d.idade.peso === '700' && d.idade.borda === '3px|solid|rgb(58, 58, 58)' && /^Atenção: ativa há mais de 15 dias\. Há \d+ dias$/.test(d.idade.txt) : !d.idade.svg && d.idade.peso === '500'), rot + ': idade "' + d.idade.txt + '" ' + (exp.atencao ? 'em etiqueta com icone, borda 3px #3A3A3A e 700' : 'so texto 500'));
+    ok(d.idade.attr === null && !d.idade.svg && d.idade.peso === '500' && !/15 dias|Atenção/.test(d.idade.txt), rot + ': idade "' + d.idade.txt + '" so texto 500 (sem data-idade, sem alerta nem icone de 15 dias)');
     ok(d.alturas.every(x => x >= 44), rot + ': botoes/links do detalhe >= 44px (' + d.alturas.join(',') + ')');
     ok(!d.tituloTransbordo && d.ddTransbordo === 0, rot + ': numero e valores longos sem estourar (titulo e dd)');
     ok(d.voltar.h >= 44 && d.voltar.href.startsWith('/gestao/ordens.php?aba='), rot + ': "Voltar para a lista" >= 44px mantem a aba (' + d.voltar.href + ')');
@@ -1846,10 +1844,10 @@ async function detalheOrdem(page, srv, rot, w, id, exp, contadores) {
 
 const DET = { // casos do detalhe (id vem de info.ordens)
     ativa: { status: 'ativa', atencao: false, pdf: 'disponivel', aviso: true, sinal: false, textos: ['LAY-1001', 'JOAO DA SILVA', '12345678901', 'ABC1D23', 'TRANSPORTADORA RAPIDA LTDA', '11.111.111/0001-11', '55.555.555/0001-55'] },
-    ativa15: { status: 'ativa', atencao: true, pdf: 'disponivel', aviso: true, sinal: false, textos: ['LAY-1002', 'MARIA SOUZA'] },
+    ativa8: { status: 'ativa', atencao: false, pdf: 'disponivel', aviso: true, sinal: false, textos: ['LAY-1002', 'MARIA SOUZA'] },
     ausente: { status: 'ativa', atencao: false, pdf: 'ausente', aviso: false, sinal: false, pdfTexto: 'Esta ordem não tem PDF anexado.', textos: ['LAY-1003', 'Não informado'] },
     inativa: { status: 'inativa', atencao: false, pdf: 'disponivel', aviso: true, sinal: false, textos: ['LAY-2001', 'PEDRO LIMA'] },
-    apagado: { status: 'inativa', atencao: false, pdf: 'apagado', aviso: false, sinal: false, pdfTexto: 'O PDF foi apagado automaticamente, 15 dias depois da inativação.', textos: ['LAY-2002'] },
+    inativaSemPdf2: { status: 'inativa', atencao: false, pdf: 'ausente', aviso: false, sinal: false, pdfTexto: 'Esta ordem não tem PDF anexado.', textos: ['LAY-2002'] },
     inativaSemPdf: { status: 'inativa', atencao: false, pdf: 'ausente', aviso: false, sinal: false, pdfTexto: 'Esta ordem não tem PDF anexado.', textos: ['LAY-2003'] },
     dupA: { status: 'ativa', atencao: false, pdf: 'ausente', aviso: false, sinal: true, textos: ['LAY-DUP'] },
     conf: { status: 'ativa', atencao: false, pdf: 'ausente', aviso: false, sinal: false, conf: 'inativar', textos: ['LAY-CONF'] },
@@ -1857,14 +1855,14 @@ const DET = { // casos do detalhe (id vem de info.ordens)
     cliInativo: { status: 'inativa', atencao: false, pdf: 'ausente', aviso: false, sinal: false, pdfTexto: 'Esta ordem não tem PDF anexado.', clienteInativo: true, textos: ['LAY-CLIINAT', 'DELTA CLIENTE INATIVO SA'] },
     cliInativoConf: { status: 'inativa', atencao: false, pdf: 'ausente', aviso: false, sinal: false, conf: 'ativar', clienteInativo: true, textoConf: 'Este cliente está inativo. O totem não vai mostrar esta ordem enquanto o cliente continuar inativo. Confirme para ativar mesmo assim.', textos: ['LAY-CLIINAT'] },
     hostil: { status: 'ativa', atencao: false, pdf: 'ausente', aviso: false, sinal: false, textos: ['<img src=x onerror=window.__xss=33>', '"><script>window.__xss=34</script>', '<i>1</i>', '"><b>X</b>'] },
-    longo: { status: 'ativa', atencao: true, pdf: 'disponivel', aviso: true, sinal: false, textos: ['N' + '1234567890'.repeat(4) + '123456789', 'MOTORISTAMOTORISTA', '12345678901234567890', 'ABCDEFGHIJ'] },
+    longo: { status: 'ativa', atencao: false, pdf: 'disponivel', aviso: true, sinal: false, textos: ['N' + '1234567890'.repeat(4) + '123456789', 'MOTORISTAMOTORISTA', '12345678901234567890', 'ABCDEFGHIJ'] },
 };
 
 async function cenarioOrdensViewport(browser, srv, w, h, contadores) {
     const rot = w + 'x' + h + ' ordens';
     const page = await paginaOrdens(browser, srv, w, h, rot, contadores, false);
     const O = srv.info.ordens;
-    const base = { ativas: { aba: 'ativas', idAba: 'aba-ativas', contador: /^Exibindo 1 a 25 de 73 ordens\.$/, descricao: 'Ordens de coleta ativas', pag: 1, paginas: 3, sortCriada: 'descending' } };
+    const base = { ativas: { aba: 'ativas', idAba: 'aba-ativas', contador: /^Exibindo 1 a 25 de 73 ordens\.$/, pag: 1, paginas: 3, sortCriada: 'descending' } };
     // ---- Ativas (pagina 1 de 3)
     await listaOrdens(page, srv, rot + ' ativas', w, h, '', base.ativas, contadores);
     ok(await page.evaluate(() => document.querySelectorAll('#ordens-tabela tbody tr').length === 25 && document.getElementById('aba-ativas').textContent.includes('73')), rot + ' ativas: 25 linhas na pagina e 73 na contagem da aba');
@@ -1873,14 +1871,10 @@ async function cenarioOrdensViewport(browser, srv, w, h, contadores) {
     await focoVisivel(page, rot + ' ativas', 8);
     // ---- Ativas, pagina 3 (ultima, 23 linhas) e ordenacao por numero
     await listaOrdens(page, srv, rot + ' ativas p3', w, h, '?aba=ativas&pagina=3', { ...base.ativas, contador: /^Exibindo 51 a 73 de 73 ordens\.$/, pag: 3 }, contadores);
-    await listaOrdens(page, srv, rot + ' ativas por numero', w, h, '?aba=ativas&ordem=numero&dir=asc', { ...base.ativas, sortCriada: 'none', sortNumero: 'ascending', atencaoEsperada: 7, contador: /^Exibindo 1 a 25 de 73 ordens\.$/ }, contadores);
+    await listaOrdens(page, srv, rot + ' ativas por numero', w, h, '?aba=ativas&ordem=numero&dir=asc', { ...base.ativas, sortCriada: 'none', sortNumero: 'ascending', contador: /^Exibindo 1 a 25 de 73 ordens\.$/ }, contadores);
     ok(await page.evaluate(() => document.querySelector('th.col-numero').getAttribute('aria-sort') === 'ascending'), rot + ' ativas por numero: aria-sort=ascending na coluna Numero');
-    // ---- Ativas ha mais de 15 dias (todas com atencao)
-    await listaOrdens(page, srv, rot + ' 15d', w, h, '?aba=ativas_15d', { aba: 'ativas_15d', idAba: 'aba-ativas-15d', contador: /^Exibindo 1 a 7 de 7 ordens\.$/, descricao: 'Ordens ainda ativas criadas há mais de 15 dias', pag: 1, paginas: 1, sortCriada: 'ascending', atencaoEsperada: 7 }, contadores);
-    ok(await page.evaluate(() => Array.from(document.querySelectorAll('#ordens-tabela tbody tr')).every(tr => tr.getAttribute('data-idade') === 'atencao')), rot + ' 15d: todas as linhas data-idade=atencao');
-    await page.screenshot({ path: path.join(CAPTURAS, 'ordens-15d-' + w + '.png') });
     // ---- Inativas
-    await listaOrdens(page, srv, rot + ' inativas', w, h, '?aba=inativas', { aba: 'inativas', idAba: 'aba-inativas', contador: /^Exibindo 1 a 7 de 7 ordens\.$/, descricao: 'Ordens de coleta inativas', pag: 1, paginas: 1, sortCriada: 'descending', atencaoEsperada: 0 }, contadores);
+    await listaOrdens(page, srv, rot + ' inativas', w, h, '?aba=inativas', { aba: 'inativas', idAba: 'aba-inativas', contador: /^Exibindo 1 a 7 de 7 ordens\.$/, descricao: 'Ordens de coleta inativas', pag: 1, paginas: 1, sortCriada: 'descending' }, contadores);
     ok(await page.evaluate(() => document.querySelectorAll('#ordens-tabela tbody tr[data-status="inativa"]').length === 7 && !document.querySelector('#ordens-tabela tbody tr[data-status="ativa"]')), rot + ' inativas: 7 linhas, todas inativas');
     await page.screenshot({ path: path.join(CAPTURAS, 'ordens-inativas-' + w + '.png') });
     // ---- Baixas pendentes (pagina 1 de 2) e todas
@@ -1897,14 +1891,14 @@ async function cenarioOrdensViewport(browser, srv, w, h, contadores) {
     await listaOrdens(page, srv, rot + ' cliente hostil', w, h, '?aba=ativas&cliente=' + idHostil, { ...base.ativas, contador: /^Exibindo 1 a 1 de 1 ordem\.$/, paginas: 1 }, contadores);
     const hz = await page.evaluate(() => ({ num: document.querySelector('#ordens-tabela tbody .col-numero').textContent, imgs: document.querySelectorAll('#ordens-tabela img').length, sel: document.getElementById('filtro-cliente').selectedOptions[0].textContent, cli: document.querySelector('#ordens-tabela tbody .col-cliente').textContent, tr: document.querySelector('#ordens-tabela tbody .col-transportadora').textContent }));
     ok(hz.num.includes('<img src=x onerror=window.__xss=33>') && hz.imgs === 0 && hz.sel.includes('onerror') && hz.cli.includes('<script>') && hz.tr.includes('<img src=x'), rot + ' cliente hostil: numero, razao e transportadora aparecem como TEXTO, sem <img> injetado (' + JSON.stringify(hz).slice(0, 300) + ')');
-    await listaOrdens(page, srv, rot + ' cliente longo', w, h, '?aba=ativas&cliente=' + idLongo, { ...base.ativas, contador: /^Exibindo 1 a 1 de 1 ordem\.$/, paginas: 1, atencaoEsperada: 1 }, contadores);
+    await listaOrdens(page, srv, rot + ' cliente longo', w, h, '?aba=ativas&cliente=' + idLongo, { ...base.ativas, contador: /^Exibindo 1 a 1 de 1 ordem\.$/, paginas: 1 }, contadores);
     const nl = await page.evaluate(() => { const td = document.querySelector('#ordens-tabela tbody .col-numero'); return { t: td.textContent, sw: td.scrollWidth, cw: td.clientWidth, h: Math.round(td.getBoundingClientRect().height) }; });
     ok(nl.t.includes('N' + '1234567890'.repeat(4) + '123456789') && nl.sw <= nl.cw + 1, rot + ' numero de 50 caracteres: quebra dentro da coluna (sem estourar) ' + JSON.stringify(nl));
     await page.screenshot({ path: path.join(CAPTURAS, 'ordens-longo-' + w + '.png') });
     // ---- Mesmo numero em outros clientes (LAY-DUP)
     await irPara(page, srv.base, '/gestao/ordens.php?aba=ativas&numero=LAY-DUP');
     ok(await page.evaluate(() => document.querySelectorAll('#ordens-tabela tbody tr').length === 2 && document.querySelectorAll('#ordens-tabela .gestao-sinal--outros-clientes').length === 2), rot + ' LAY-DUP: 2 linhas, ambas com o sinal de outros clientes');
-    await verificarTabelaOrdens(page, rot + ' LAY-DUP', w, h, { sortCriada: 'descending', atencaoEsperada: 0 });
+    await verificarTabelaOrdens(page, rot + ' LAY-DUP', w, h, { sortCriada: 'descending' });
     // ---- Vazio por filtro e erro de numero
     await irPara(page, srv.base, '/gestao/ordens.php?aba=ativas&numero=ZZZZ-NAO-EXISTE');
     await checagemGeral(page, rot + ' vazio-filtro', contadores);
@@ -1917,13 +1911,21 @@ async function cenarioOrdensViewport(browser, srv, w, h, contadores) {
     await irPara(page, srv.base, '/gestao/ordens.php?aba=ativas&cliente=99999999');
     await checagemGeral(page, rot + ' cliente-invalido', contadores);
     ok(await page.evaluate(() => { const e = document.getElementById('erro-cliente'), i = document.getElementById('filtro-cliente'), v = document.getElementById('ordens-vazio'); return !!e && e.getAttribute('role') === 'alert' && !!e.querySelector('svg') && e.textContent.includes('O cliente é inválido ou não existe mais') && i.getAttribute('aria-invalid') === 'true' && i.getAttribute('aria-describedby') === 'erro-cliente' && getComputedStyle(i).borderTopWidth === '3px' && getComputedStyle(i).borderTopColor === 'rgb(58, 58, 58)' && !!v && v.textContent.includes('Nenhuma ordem encontrada com estes filtros.') && !document.getElementById('ordens-tabela') && !document.getElementById('ordens-paginacao') && i.value === ''; }), rot + ' cliente-invalido: erro com icone + texto no campo (aria-invalid, borda 3px), lista vazia e sem tabela (nao alarga)');
-    // ---- descricao da aba Ativas explica o alerta de 15 dias
-    await irPara(page, srv.base, '/gestao/ordens.php?aba=ativas');
-    ok(await page.evaluate(() => document.getElementById('ordens-descricao').textContent.includes('Ordens com o alerta têm mais de 15 dias e talvez precisem ser inativadas.')), rot + ' ativas: descricao explica o alerta ("Ordens com o alerta têm mais de 15 dias...")');
+    // ---- janela de 10 dias: a aba antiga ativas_15d vira Ativas; as ordens fora da janela nao aparecem em lugar nenhum
+    await irPara(page, srv.base, '/gestao/ordens.php?aba=ativas_15d');
+    ok(await page.evaluate(() => document.querySelectorAll('#ordens-abas a.gestao-aba').length === 3 && document.getElementById('aba-ativas').getAttribute('aria-current') === 'page' && !document.getElementById('aba-ativas-15d') && !document.getElementById('ordens-descricao')), rot + ' aba antiga ativas_15d: cai em Ativas, 3 abas, sem descricao');
+    for (const [aba, txt] of [['ativas', 'LAY-FORA'], ['inativas', 'LAY-FORA']]) {
+        await irPara(page, srv.base, '/gestao/ordens.php?aba=' + aba + '&numero=' + txt);
+        ok(await page.evaluate(() => !document.getElementById('ordens-tabela') && !!document.getElementById('ordens-vazio')), rot + ' ' + aba + ': busca por LAY-FORA (ordens de 12 e 14 dias) nao encontra nada');
+    }
+    for (const chave of ['foraAtv', 'foraIna']) {
+        const r = await page.goto(srv.base + '/gestao/ordem.php?id=' + O[chave], { waitUntil: 'networkidle0' });
+        ok(page.url().includes('/gestao/ordens.php') && (await page.evaluate(() => document.body.textContent.includes('Ordem de coleta não encontrada.'))) && !(await page.content()).includes('LAY-FORA-ATV'), rot + ' detalhe ' + chave + ' (fora da janela de 10 dias): redireciona para a lista com o aviso "Ordem de coleta não encontrada." (o gestao.js limpa o msg da URL), igual a id inexistente');
+    }
     // ---- Detalhes
     for (const [chave, exp] of Object.entries(DET)) {
         await detalheOrdem(page, srv, rot + ' detalhe-' + chave, w, O[chave], exp, contadores);
-        if (['ativa', 'conf', 'longo', 'hostil', 'inativa', 'apagado'].includes(chave)) { await page.screenshot({ path: path.join(CAPTURAS, 'ordem-' + chave + '-' + w + '.png') }); }
+        if (['ativa', 'conf', 'longo', 'hostil', 'inativa'].includes(chave)) { await page.screenshot({ path: path.join(CAPTURAS, 'ordem-' + chave + '-' + w + '.png') }); }
     }
     await detalheOrdem(page, srv, rot + ' detalhe-ativa', w, O.ativa, DET.ativa, contadores);
     await page.focus('#ordem-voltar');
@@ -1935,7 +1937,7 @@ async function cenarioOrdensEstreito(browser, srv, contadores) {
     const rot = '680x900 ordens';
     const page = await paginaOrdens(browser, srv, 680, 900, rot, contadores, false);
     const O = srv.info.ordens;
-    await listaOrdens(page, srv, rot + ' ativas', 680, 900, '', { aba: 'ativas', idAba: 'aba-ativas', contador: /^Exibindo 1 a 25 de 73 ordens\.$/, descricao: 'Ordens de coleta ativas', pag: 1, paginas: 3, sortCriada: 'descending' }, contadores);
+    await listaOrdens(page, srv, rot + ' ativas', 680, 900, '', { aba: 'ativas', idAba: 'aba-ativas', contador: /^Exibindo 1 a 25 de 73 ordens\.$/, pag: 1, paginas: 3, sortCriada: 'descending' }, contadores);
     ok(await page.evaluate(() => { const f = document.getElementById('ordens-filtros'); return getComputedStyle(f).flexDirection === 'column' && Array.from(f.querySelectorAll('.gestao-campo')).every(c => Math.round(c.getBoundingClientRect().width) >= f.getBoundingClientRect().width - 40); }), rot + ' ativas: filtros empilhados em 1 coluna na largura toda');
     ok(await page.evaluate(() => { const p = document.getElementById('ordens-paginacao').getBoundingClientRect(); return p.right <= innerWidth + 0.5; }), rot + ' ativas: paginacao dentro da tela');
     await page.screenshot({ path: path.join(CAPTURAS, 'ordens-680.png') });
@@ -2017,11 +2019,11 @@ async function cenarioOrdensVazio(browser, srv, contadores) {
     srv.proc.stdin.write('esvaziar-ordens\n');
     await pronto;
     const page = await paginaOrdens(browser, srv, 1366, 768, rot, contadores, false);
-    for (const [aba, idVazio, texto] of [['ativas', 'ordens-vazio', 'Nenhuma ordem nesta aba.'], ['ativas_15d', 'ordens-vazio', 'Nenhuma ordem ativa há mais de 15 dias.'], ['inativas', 'ordens-vazio', 'Nenhuma ordem nesta aba.'], ['baixas', 'baixas-vazio', 'Nenhuma baixa pendente.']]) {
+    for (const [aba, idVazio, texto] of [['ativas', 'ordens-vazio', 'Nenhuma ordem nesta aba.'], ['inativas', 'ordens-vazio', 'Nenhuma ordem nesta aba.'], ['baixas', 'baixas-vazio', 'Nenhuma baixa pendente.']]) {
         await irPara(page, srv.base, '/gestao/ordens.php?aba=' + aba);
         await checagemGeral(page, rot + ' ' + aba, contadores);
         const v = await page.evaluate(id => { const e = document.getElementById(id); return { txt: e && e.textContent.replace(/\s+/g, ' ').trim(), svg: !!(e && e.querySelector('svg')), limpar: !!document.getElementById('ordens-vazio-limpar'), tab: !!document.getElementById('ordens-tabela') || !!document.getElementById('baixas-tabela'), pag: !!document.getElementById('ordens-paginacao'), abas: Array.from(document.querySelectorAll('.gestao-aba__contagem')).map(c => c.textContent.trim()).join(','), atual: document.querySelectorAll('#ordens-abas [aria-current]').length, ret: !!document.getElementById('ordens-aviso-retencao'), borda: e && getComputedStyle(e).borderTopStyle }; }, idVazio);
-        ok(v.txt === texto && v.svg && !v.limpar && !v.tab && !v.pag && v.abas === '0,0,0,0' && v.atual === 1 && v.ret === (aba !== 'baixas') && v.borda === 'dashed', rot + ' ' + aba + ': estado vazio "' + texto + '" com icone, abas zeradas, 1 aba atual, aviso de retencao ' + (aba === 'baixas' ? 'AUSENTE (Baixas)' : 'presente') + ', sem tabela/paginacao');
+        ok(v.txt === texto && v.svg && !v.limpar && !v.tab && !v.pag && v.abas === '0,0,0' && v.atual === 1 && v.ret === false && v.borda === 'dashed', rot + ' ' + aba + ': estado vazio "' + texto + '" com icone, abas zeradas, 1 aba atual, sem aviso de retencao, sem tabela/paginacao');
         await botoesSolidos(page, rot + ' ' + aba);
     }
     await page.screenshot({ path: path.join(CAPTURAS, 'ordens-vazio.png') });

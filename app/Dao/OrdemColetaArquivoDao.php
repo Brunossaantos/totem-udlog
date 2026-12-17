@@ -124,7 +124,7 @@ class OrdemColetaArquivoDao
         throw $ultima;
     }
 
-    public function listarExpirados(int $limite, int $dias = 15): array
+    public function listarExpirados(int $limite, int $dias = OrdemColetaGestaoDao::DIAS_RETENCAO_ORDEM): array
     {
         $correspondentes = '
             SELECT 1 FROM tb_ordens_coleta oc
@@ -137,8 +137,7 @@ class OrdemColetaArquivoDao
             WHERE (
                 EXISTS ({$correspondentes})
                 AND NOT EXISTS ({$correspondentes}
-                    AND (oc.status <> 'INATIVA' OR oc.inativada_em IS NULL
-                         OR oc.inativada_em >= DATE_SUB(NOW(), INTERVAL :dias_a DAY)))
+                    AND oc.criado_em >= DATE_SUB(NOW(), INTERVAL :dias_a DAY))
             ) OR (
                 NOT EXISTS ({$correspondentes})
                 AND a.criado_em < DATE_SUB(NOW(), INTERVAL :dias_b DAY)

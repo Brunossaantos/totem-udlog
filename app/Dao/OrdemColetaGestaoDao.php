@@ -15,11 +15,14 @@ class OrdemColetaGestaoDao
     public const POR_PAGINA = 25;
     public const TETO_CONTAGEM = 10000;
     public const MAX_PAGINA = 400;
-    public const DIAS_ATIVAS_ANTIGAS = 15;
+    public const DIAS_RETENCAO_ORDEM = 10;
     public const NUMERO_PREFIXO_MIN = 3;
     public const NUMERO_MAX = 50;
+    public const MOTORISTA_MAX = 100;
+    public const PLACA_MAX = 10;
+    public const PLACA_DIGITADA_MAX = 20;
 
-    public const ABAS = ['ativas', 'ativas_15d', 'inativas'];
+    public const ABAS = ['ativas', 'inativas'];
 
     public const R_EFETIVADO = 'efetivado';
     public const R_JA_NO_ESTADO = 'ja_no_estado';
@@ -28,9 +31,10 @@ class OrdemColetaGestaoDao
 
     private const ABA_SQL = [
         'ativas' => "oc.status = 'ATIVA'",
-        'ativas_15d' => "oc.status = 'ATIVA' AND oc.criado_em < DATE_SUB(NOW(), INTERVAL 15 DAY)",
         'inativas' => "oc.status = 'INATIVA'",
     ];
+
+    private const JANELA_SQL = 'oc.criado_em >= DATE_SUB(NOW(), INTERVAL ' . self::DIAS_RETENCAO_ORDEM . ' DAY)';
 
     private const ORDEM_SQL = [
         'criado_em' => 'oc.criado_em',
@@ -61,6 +65,7 @@ class OrdemColetaGestaoDao
         (
             SELECT COUNT(*) FROM tb_ordens_coleta o2
             WHERE o2.numero_ordem_coleta = oc.numero_ordem_coleta AND o2.cliente_id <> oc.cliente_id
+              AND o2.criado_em >= DATE_SUB(NOW(), INTERVAL " . self::DIAS_RETENCAO_ORDEM . " DAY)
         ) AS mesmo_numero_outros_clientes";
 
     private const FROM_SQL = '
@@ -80,7 +85,7 @@ class OrdemColetaGestaoDao
 
         $validos = [
             'cliente_id' => null, 'numero' => null, 'de' => null, 'ate' => null,
-            'inativada_de' => null, 'inativada_ate' => null,
+            'inativada_de' => null, 'inativada_ate' => null, 'motorista' => null, 'placa' => null,
         ];
         $invalidos = [];
 
@@ -102,6 +107,27 @@ class OrdemColetaGestaoDao
                 $validos['numero'] = $texto;
             } elseif ($texto !== '') {
                 $invalidos[] = 'numero';
+            }
+        }
+
+        $v = $filtros['motorista'] ?? null;
+        if ($v !== null && $v !== '') {
+            $texto = is_string($v) ? trim($v) : null;
+            if ($texto !== null && $texto !== '' && self::motoristaValido($texto)) {
+                $validos['motorista'] = $texto;
+            } elseif ($texto !== '') {
+                $invalidos[] = 'motorista';
+            }
+        }
+
+        $v = $filtros['placa'] ?? null;
+        if ($v !== null && $v !== '') {
+            $texto = is_string($v) ? trim($v) : null;
+            $norm = $texto === null ? '' : self::normalizarPlaca($texto);
+            if ($texto !== null && $texto !== '' && self::placaValida($texto) && $norm !== '') {
+                $validos['placa'] = $norm;
+            } elseif ($texto !== '') {
+                $invalidos[] = 'placa';
             }
         }
 
@@ -147,6 +173,26 @@ class OrdemColetaGestaoDao
         return str_replace(['|', '%', '_', '\\'], ['||', '|%', '|_', '|\\'], $texto);
     }
 
+    public static function motoristaValido(string $texto): bool
+    {
+        return preg_match('/\A[^\p{C}]{1,' . self::MOTORISTA_MAX . '}\z/u', $texto) === 1;
+    }
+
+    public static function placaValida(string $texto): bool
+    {
+        if (preg_match('/\A[A-Za-z0-9 -]{1,' . self::PLACA_DIGITADA_MAX . '}\z/D', $texto) !== 1) {
+            return false;
+        }
+        $n = self::normalizarPlaca($texto);
+
+        return $n !== '' && strlen($n) <= self::PLACA_MAX;
+    }
+
+    public static function normalizarPlaca(string $texto): string
+    {
+        return strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', $texto));
+    }
+
     public static function paginaEfetiva(int $pagina): int
     {
         return max(1, min(self::MAX_PAGINA, $pagina));
@@ -174,7 +220,7 @@ class OrdemColetaGestaoDao
         }
         $f = $n['validos'];
 
-        $cond = [self::ABA_SQL[$aba]];
+        $cond = [self::ABA_SQL[$aba], self::JANELA_SQL];
         $binds = [];
 
         if ($f['cliente_id'] !== null) {
@@ -189,6 +235,14 @@ class OrdemColetaGestaoDao
                 $cond[] = 'oc.numero_ordem_coleta = :numero';
                 $binds['numero'] = [$f['numero'], PDO::PARAM_STR];
             }
+        }
+        if ($f['motorista'] !== null) {
+            $cond[] = "oc.motorista_nome_previsto LIKE :motorista ESCAPE '|'";
+            $binds['motorista'] = ['%' . self::escaparLike($f['motorista']) . '%', PDO::PARAM_STR];
+        }
+        if ($f['placa'] !== null) {
+            $cond[] = "REPLACE(REPLACE(UPPER(oc.placa_prevista), '-', ''), ' ', '') LIKE :placa ESCAPE '|'";
+            $binds['placa'] = ['%' . self::escaparLike($f['placa']) . '%', PDO::PARAM_STR];
         }
         if ($f['de'] !== null) {
             $cond[] = 'oc.criado_em >= :criado_de';
@@ -279,7 +333,7 @@ class OrdemColetaGestaoDao
         }
         $linha = $this->executar(
             $this->pdoExterno(),
-            'SELECT ' . self::SELECT_COLUNAS . self::FROM_SQL . ' WHERE oc.id = :id',
+            'SELECT ' . self::SELECT_COLUNAS . self::FROM_SQL . ' WHERE oc.id = :id AND ' . self::JANELA_SQL,
             ['id' => [$id, PDO::PARAM_INT]]
         )->fetch();
 
@@ -334,6 +388,7 @@ class OrdemColetaGestaoDao
             $partes[] = '(SELECT ' . (int) $i . ' AS k, oc.id FROM tb_ordens_coleta oc
                 INNER JOIN tb_clientes c ON c.id = oc.cliente_id
                 WHERE c.cnpj = :c' . (int) $i . ' AND oc.numero_ordem_coleta = :n' . (int) $i . '
+                AND ' . self::JANELA_SQL . '
                 ORDER BY oc.id ASC LIMIT 2)';
             $binds['c' . $i] = [$cnpj, PDO::PARAM_STR];
             $binds['n' . $i] = [$numero, PDO::PARAM_STR];
@@ -364,6 +419,7 @@ class OrdemColetaGestaoDao
             'SELECT oc.status FROM tb_ordens_coleta oc
              INNER JOIN tb_clientes c ON c.id = oc.cliente_id
              WHERE c.cnpj = :cnpj AND oc.numero_ordem_coleta = :numero
+               AND ' . self::JANELA_SQL . '
              LIMIT 2',
             ['cnpj' => [$cnpj, PDO::PARAM_STR], 'numero' => [$numero, PDO::PARAM_STR]]
         )->fetchAll(PDO::FETCH_COLUMN);
@@ -382,6 +438,7 @@ class OrdemColetaGestaoDao
             'SELECT oc.id FROM tb_ordens_coleta oc
              INNER JOIN tb_clientes c ON c.id = oc.cliente_id
              WHERE c.cnpj = :cnpj AND oc.numero_ordem_coleta = :numero
+               AND ' . self::JANELA_SQL . '
              ORDER BY oc.id ASC
              LIMIT 2',
             ['cnpj' => [$cnpj, PDO::PARAM_STR], 'numero' => [$numero, PDO::PARAM_STR]]
@@ -402,7 +459,7 @@ class OrdemColetaGestaoDao
              INNER JOIN tb_clientes c ON c.id = oc.cliente_id
              INNER JOIN tb_ordem_coleta_arquivos a
                      ON a.cnpj_cliente = c.cnpj AND a.numero_ordem_coleta = oc.numero_ordem_coleta
-             WHERE oc.id = :id
+             WHERE oc.id = :id AND ' . self::JANELA_SQL . '
              LIMIT 1',
             ['id' => [$id, PDO::PARAM_INT]]
         )->fetch();
@@ -436,6 +493,32 @@ class OrdemColetaGestaoDao
             'ATIVA',
             "UPDATE tb_ordens_coleta SET status = 'ATIVA', inativada_em = NULL WHERE id = :id AND status = 'INATIVA'"
         );
+    }
+
+    public function contarAtivasParaInativar(): int
+    {
+        return (int) $this->executar(
+            $this->pdoExterno(),
+            "SELECT COUNT(*) FROM tb_ordens_coleta
+             WHERE status = 'ATIVA' AND criado_em < DATE_SUB(NOW(), INTERVAL :dias DAY)",
+            ['dias' => [self::DIAS_RETENCAO_ORDEM, PDO::PARAM_INT]]
+        )->fetchColumn();
+    }
+
+    public function inativarAntigasLote(int $limite): int
+    {
+        if ($limite < 1) {
+            return 0;
+        }
+
+        return $this->executar(
+            $this->pdoExterno(),
+            "UPDATE tb_ordens_coleta SET status = 'INATIVA', inativada_em = NOW()
+             WHERE status = 'ATIVA' AND criado_em < DATE_SUB(NOW(), INTERVAL :dias DAY)
+             ORDER BY id
+             LIMIT :limite",
+            ['dias' => [self::DIAS_RETENCAO_ORDEM, PDO::PARAM_INT], 'limite' => [$limite, PDO::PARAM_INT]]
+        )->rowCount();
     }
 
     private function alterarEstado(int $id, string $estadoPedido, string $sqlUpdate): string

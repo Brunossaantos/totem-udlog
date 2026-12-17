@@ -142,7 +142,6 @@ async function entrar(page, base, senha) {
                 ['empresas', '/gestao/empresas.php'],
                 ['empresa-form', '/gestao/empresa-form.php'],
                 ['ordens-ativas', '/gestao/ordens.php'],
-                ['ordens-15d', '/gestao/ordens.php?aba=ativas_15d'],
                 ['ordens-inativas', '/gestao/ordens.php?aba=inativas'],
                 ['ordens-baixas', '/gestao/ordens.php?aba=baixas'],
                 ['logs', '/gestao/logs.php'],

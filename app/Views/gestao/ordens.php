@@ -1,8 +1,5 @@
 <?php
 ?>
-<?php if (!isset($aba) || $aba !== 'baixas'): ?>
-<div class="gestao-nota-permanente" id="ordens-aviso-retencao"><?= gestaoIcone('info') ?><p>Depois que uma ordem é inativada, o PDF dela é apagado em 15 dias.</p></div>
-<?php endif; ?>
 <?php if ($erroCarga): ?>
 <div class="gestao-estado gestao-estado--erro" id="ordens-erro-carga" role="alert"><?= gestaoIcone('alerta') ?><span>Não foi possível consultar as ordens de coleta agora. Tente novamente em instantes.</span></div>
 <?php return; endif; ?>
@@ -21,7 +18,9 @@ $rotuloData = static function (mixed $valor): string {
 </ul>
 </nav>
 <section class="gestao-painel-ordens" id="ordens-painel">
+<?php if ($abaDescricao !== ''): ?>
 <p class="gestao-descricao" id="ordens-descricao"><?= h($abaDescricao) ?></p>
+<?php endif; ?>
 <form class="gestao-filtros" id="ordens-filtros" method="get" action="/gestao/ordens.php" role="search" aria-label="Filtros das ordens de coleta">
 <input type="hidden" name="aba" id="ordens-aba-campo" value="<?= h($aba) ?>">
 <?php if ($ehBaixas): ?>
@@ -52,6 +51,20 @@ $rotuloData = static function (mixed $valor): string {
 <span class="gestao-campo__ajuda" id="filtro-numero-ajuda">Número exato. Com 3 ou mais caracteres, busca pelo início do número.</span>
 <?php if (isset($errosFiltro['numero'])): ?>
 <span class="gestao-campo__erro" id="erro-numero" role="alert"><?= gestaoIcone('alerta') ?><span class="gestao-sr">Erro: </span><?= h($errosFiltro['numero']) ?></span>
+<?php endif; ?>
+</div>
+<div class="gestao-campo<?= isset($errosFiltro['motorista']) ? ' gestao-campo--erro' : '' ?>">
+<label class="gestao-campo__rotulo" for="filtro-motorista">Motorista</label>
+<input class="gestao-campo__entrada" id="filtro-motorista" name="motorista" type="text" maxlength="100" autocomplete="off" value="<?= h($filtros['motorista']) ?>"<?= isset($errosFiltro['motorista']) ? ' aria-invalid="true" aria-describedby="erro-motorista"' : '' ?>>
+<?php if (isset($errosFiltro['motorista'])): ?>
+<span class="gestao-campo__erro" id="erro-motorista" role="alert"><?= gestaoIcone('alerta') ?><span class="gestao-sr">Erro: </span><?= h($errosFiltro['motorista']) ?></span>
+<?php endif; ?>
+</div>
+<div class="gestao-campo<?= isset($errosFiltro['placa']) ? ' gestao-campo--erro' : '' ?>">
+<label class="gestao-campo__rotulo" for="filtro-placa">Placa</label>
+<input class="gestao-campo__entrada" id="filtro-placa" name="placa" type="text" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" value="<?= h($filtros['placa']) ?>"<?= isset($errosFiltro['placa']) ? ' aria-invalid="true" aria-describedby="erro-placa"' : '' ?>>
+<?php if (isset($errosFiltro['placa'])): ?>
+<span class="gestao-campo__erro" id="erro-placa" role="alert"><?= gestaoIcone('alerta') ?><span class="gestao-sr">Erro: </span><?= h($errosFiltro['placa']) ?></span>
 <?php endif; ?>
 </div>
 <?php endif; ?>
@@ -92,7 +105,7 @@ $rotuloData = static function (mixed $valor): string {
 </form>
 <p class="gestao-contador" id="ordens-contador" role="status"><?= h($contador) ?></p>
 <?php if ($total === 0): ?>
-<div class="gestao-estado gestao-estado--vazio" id="<?= $ehBaixas ? 'baixas-vazio' : 'ordens-vazio' ?>"><?= gestaoIcone('ordens') ?><span><?= $temFiltros ? ($ehBaixas ? 'Nenhuma baixa encontrada com estes filtros.' : 'Nenhuma ordem encontrada com estes filtros.') : ($ehBaixas ? 'Nenhuma baixa pendente.' : ($aba === 'ativas_15d' ? 'Nenhuma ordem ativa há mais de 15 dias.' : 'Nenhuma ordem nesta aba.')) ?></span><?php if ($temFiltros): ?> <a class="gestao-link" id="ordens-vazio-limpar" href="<?= h($urlLimpar) ?>">Limpar filtros</a><?php endif; ?></div>
+<div class="gestao-estado gestao-estado--vazio" id="<?= $ehBaixas ? 'baixas-vazio' : 'ordens-vazio' ?>"><?= gestaoIcone('ordens') ?><span><?= $temFiltros ? ($ehBaixas ? 'Nenhuma baixa encontrada com estes filtros.' : 'Nenhuma ordem encontrada com estes filtros.') : ($ehBaixas ? 'Nenhuma baixa pendente.' : 'Nenhuma ordem nesta aba.') ?></span><?php if ($temFiltros): ?> <a class="gestao-link" id="ordens-vazio-limpar" href="<?= h($urlLimpar) ?>">Limpar filtros</a><?php endif; ?></div>
 <?php elseif ($ehBaixas): ?>
 <div class="gestao-tabela-wrap" role="region" aria-label="Tabela de baixas pendentes" tabindex="0">
 <table class="gestao-tabela gestao-tabela--baixas" id="baixas-tabela">
@@ -151,14 +164,14 @@ $rotuloData = static function (mixed $valor): string {
 <tbody>
 <?php foreach ($itens as $o): ?>
 <?php $idOrdem = (int) $o['id']; ?>
-<tr class="gestao-tabela__linha" data-id-ordem="<?= $idOrdem ?>" data-status="<?= h($o['situacao_slug']) ?>" data-idade="<?= $o['idade_atencao'] ? 'atencao' : 'normal' ?>">
+<tr class="gestao-tabela__linha" data-id-ordem="<?= $idOrdem ?>" data-status="<?= h($o['situacao_slug']) ?>">
 <td class="col-motorista"><span class="gestao-celula-principal"><?= h($vazio($o['motorista_nome_previsto'] ?? '')) ?></span></td>
 <td class="col-placa"><?= h($vazio($o['placa_prevista'] ?? '')) ?></td>
 <td class="col-numero"><?= h($o['numero']) ?><?php if ((int) $o['mesmo_numero_outros_clientes'] > 0): ?> <span class="gestao-sinal gestao-sinal--outros-clientes" data-outros-clientes="<?= (int) $o['mesmo_numero_outros_clientes'] ?>"><?= gestaoIcone('alerta') ?><span aria-hidden="true">Repetido em outro cliente</span><span class="gestao-sr">Mesmo número em outros clientes</span></span><?php endif; ?></td>
 <td class="col-cliente"><span class="gestao-celula-principal"><?= h($o['razao_social']) ?></span> <span class="gestao-celula-sec"><?= h($o['cnpj_cliente_fmt']) ?></span><?php if ($o['cliente_inativo']): ?> <span class="gestao-sinal gestao-sinal--cliente-inativo" data-cliente-inativo="1"><?= gestaoIcone('alerta') ?><span aria-hidden="true">Cliente inativo</span><span class="gestao-sr">Cliente inativo: o totem não mostra esta ordem</span></span><?php endif; ?></td>
 <td class="col-transportadora"><?php if (($o['transportadora_nome'] ?? '') !== '' || ($o['transportadora_cnpj'] ?? '') !== ''): ?><span class="gestao-celula-principal"><?= h($o['transportadora_nome'] ?? '') ?></span> <span class="gestao-celula-sec"><?= h($o['cnpj_transportadora_fmt']) ?></span><?php else: ?><span class="gestao-celula-sec">Não informada</span><?php endif; ?></td>
 <td class="col-situacao"><span class="gestao-situacao gestao-situacao--<?= h($o['situacao_slug']) ?>"><?= gestaoIcone($o['situacao_slug'] === 'ativa' ? 'ok' : 'inativo') ?><span><?= h($o['situacao_rotulo']) ?></span></span><?php if ($o['situacao_slug'] === 'inativa' && ($o['inativada_em'] ?? null) !== null): ?> <span class="gestao-celula-sec gestao-situacao__inativada">Inativada em <?= gestaoData($o['inativada_em']) ?></span><?php endif; ?><?php if ($o['pdf_apagado_em'] !== null): ?> <span class="gestao-celula-sec gestao-situacao__pdf-apagado">PDF será apagado em <?= h($o['pdf_apagado_em']) ?></span><?php endif; ?></td>
-<td class="col-criada"><span class="gestao-celula-principal gestao-idade<?= $o['idade_atencao'] ? ' gestao-idade--atencao' : '' ?>"><?= $o['idade_atencao'] ? gestaoIcone('alerta') . '<span class="gestao-sr">Atenção: ativa há mais de 15 dias. </span>' : '' ?><span><?= h($o['idade_texto']) ?></span></span> <span class="gestao-celula-sec"><?= gestaoData($o['criado_em'] ?? null) ?></span></td>
+<td class="col-criada"><span class="gestao-celula-principal gestao-idade"><span><?= h($o['idade_texto']) ?></span></span> <span class="gestao-celula-sec"><?= gestaoData($o['criado_em'] ?? null) ?></span></td>
 <td class="col-pdf"><?= $o['tem_pdf'] ? 'Disponível' : 'Não disponível' ?></td>
 <td class="col-acoes">
 <div class="gestao-acoes-linha">
