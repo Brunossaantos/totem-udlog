@@ -6,7 +6,7 @@
  *     emoji/simbolos, controles, UTF-8 invalido, vazio, 300 chars);
  * (b) PDFs via reflection (producao motorista/ajudante e diagnostico motorista/ajudante):
  *     texto extraido (pdftotext) so ASCII; ajudante: 1 pagina, MediaBox 80x80, x <= 49 mm,
- *     base <= 77 mm, "AJUDANTE", nome sem acento, mesmo nrRegAcesso e "Gerado em".
+ *     base <= 77 mm, "AJUDANTE", nome sem acento e "Gerado em" (sem numero de retorno).
  *
  * Uso: php tests/manual/teste_texto_etiqueta.php
  */
@@ -104,7 +104,7 @@ function verificarGeometria(string $rotulo, string $pdf, bool $apenasAscii = tru
     $f = new FPDF('P', 'mm', [80, 80]);
     $xMin = 99; $xMax = 0; $yMax = 0;
     foreach ($r['linhas'] as $l) {
-        $f->SetFont('Arial', in_array($l['txt'], ['AJUDANTE', 'UDLOG'], true) || preg_match('/^\d+$/', $l['txt']) ? 'B' : '', $l['pt']);
+        $f->SetFont('Arial', in_array($l['txt'], ['AJUDANTE', 'ABC1D23'], true) || preg_match('/^\d+$/', $l['txt']) ? 'B' : '', $l['pt']);
         $xMin = min($xMin, $l['x']); $xMax = max($xMax, $l['x'] + $f->GetStringWidth($l['txt'])); $yMax = max($yMax, $l['y']);
     }
     afirmar("$rotulo: x entre 1 e 49 mm (" . round($xMin, 2) . ' a ' . round($xMax, 2) . ')', $xMin >= 0.99 && $xMax <= 49.01);
@@ -125,13 +125,13 @@ $cfg = ['largura_mm' => 80.0, 'comprimento_mm' => 80.0, 'orientacao' => 'portrai
 $nr = 'A12345';
 
 // motorista com acentos (e ajudante com acentos no mesmo PDF)
-$pdf = $mPdf->invoke($ctl, $cfg, "JOS\u{C9} ANT\u{D4}NIO A\u{C7}UCENA", $nr, $mSan->invoke($ctl, "Jo\u{E3}o M\u{FC}ller \u{1F600}"), 'motorista');
+$pdf = $mPdf->invoke($ctl, $cfg, "JOS\u{C9} ANT\u{D4}NIO A\u{C7}UCENA", $nr, $mSan->invoke($ctl, "Jo\u{E3}o M\u{FC}ller \u{1F600}"), 'motorista', 'abc1d23');
 $v = verificarGeometria('producao motorista', $pdf);
-afirmar('producao motorista: contem JOSE ANTONIO ACUCENA e UDLOG', str_contains($v['txt'], 'JOSE ANTONIO ACUCENA') && str_contains($v['txt'], 'UDLOG'));
+afirmar('producao motorista: contem JOSE ANTONIO ACUCENA e a placa ABC1D23 (maiuscula), com UDLOG e Gerado em, sem numero de retorno', str_contains(preg_replace('/\\s+/', ' ', $v['txt']), 'JOSE ANTONIO ACUCENA') && str_contains($v['txt'], 'ABC1D23') && str_contains($v['txt'], 'UDLOG') && !str_contains($v['txt'], $nr) && str_contains($v['txt'], 'Gerado em:'));
 afirmar('producao motorista com ajudante: nao contem "Ajudante" (qualquer caixa) nem o nome do ajudante', stripos($v['txt'], 'Ajudante') === false && !str_contains($v['txt'], 'Muller') && !str_contains($v['txt'], 'Joao M'));
 
-// motorista sem ajudante: layout preservado (22/15/15/60->ajustado/9) = 4 blocos
-$pdf = $mPdf->invoke($ctl, $cfg, "JOS\u{C9} A\u{C7}UCENA", $nr, '', 'motorista');
+// motorista sem ajudante: 2 blocos (placa e nome)
+$pdf = $mPdf->invoke($ctl, $cfg, "JOS\u{C9} A\u{C7}UCENA", $nr, '', 'motorista', 'ABC1D23');
 $r = lerPdf($pdf);
 afirmar('producao motorista sem ajudante: sem "Ajudante:"', !in_array('Ajudante:', array_column($r['linhas'], 'txt'), true));
 
@@ -149,7 +149,7 @@ foreach ([
     afirmar("etiqueta $rotulo: contem AJUDANTE", str_contains($v['txt'], 'AJUDANTE'));
     afirmar("etiqueta $rotulo: nao contem UDLOG nem nome do motorista", !str_contains($v['txt'], 'UDLOG') && !str_contains($v['txt'], 'MOTORISTA'));
     afirmar("etiqueta $rotulo: contem o nome sem acentos", str_contains($txtNorm, $nomeS) && $nomeS !== '');
-    afirmar("etiqueta $rotulo: contem o mesmo nrRegAcesso", str_contains($v['txt'], $nr));
+    afirmar("etiqueta $rotulo: NAO contem o numero de retorno", !str_contains($v['txt'], $nr));
     afirmar("etiqueta $rotulo: contem 'Gerado em:'", str_contains($v['txt'], 'Gerado em:'));
     afirmar("etiqueta $rotulo: nao contem 'Ajudante:' (rotulo do bloco do motorista)", !str_contains($v['txt'], 'Ajudante:'));
 }

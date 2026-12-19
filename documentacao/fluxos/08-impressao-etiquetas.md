@@ -6,7 +6,7 @@ Legenda de confiança: ver [README](README.md#legenda-de-confiança).
 
 ## Objetivo
 
-Depois do check-in, gerar a etiqueta do motorista (e a do ajudante, se houver) como PDF no backend e imprimi-la pelo serviço local de impressão do mini PC, mostrando o "Número de acesso" ao motorista. `[CÓDIGO]`
+Depois do check-in, gerar a etiqueta do motorista (e a do ajudante, se houver) como PDF no backend e imprimi-la pelo serviço local de impressão do mini PC, mostrando o "Número de acesso" ao motorista na tela (a etiqueta impressa não traz o número). `[CÓDIGO]`
 
 ## Atores
 
@@ -56,7 +56,7 @@ flowchart TD
 ### Backend (`impressao.php?acao=gerar-etiqueta`)
 
 - `destinatario` em `motorista` (padrão) ou `ajudante`; ajudante exige `possui_ajudante=1` e nome, senão 409. `[CÓDIGO]`
-- Nome e número passam por `TextoEtiqueta::paraAscii` (somente ASCII 0x20-0x7E, sem acento). A etiqueta traz "UDLOG" (ou "AJUDANTE"), nome, número de acesso (60 pt) e "Gerado em"; **nunca CPF**. `[CÓDIGO]` `[TESTE: teste_etiqueta_ajudante, teste_texto_etiqueta]`
+- Nome e número passam por `TextoEtiqueta::paraAscii` (somente ASCII 0x20-0x7E, sem acento). A etiqueta do **motorista** traz "UDLOG" (22 pt negrito), a **placa** do veículo (`tb_atendimento.placa`, maiúscula; 60 pt negrito, reduzida para caber em 1 linha), o **nome** (15 pt, até 3 linhas) e "Gerado em" (9 pt): sem número de retorno. A etiqueta do **ajudante** traz "AJUDANTE" (22 pt negrito), o nome do ajudante (15 pt, até 3 linhas) e "Gerado em" (9 pt): sem número de retorno e sem placa. O número (`talent_senha`/`nrRegAcesso`) continua exigido como pré-condição de `gerar-etiqueta` (409 sem ele) e exibido na tela final, mas não é impresso em nenhuma etiqueta. **Nunca CPF**. `[CÓDIGO]` `[TESTE: teste_etiqueta_ajudante, teste_texto_etiqueta]`
 - Configuração no `.env` (`ETIQUETA_LARGURA_MM`, `ETIQUETA_COMPRIMENTO_MM`, `ETIQUETA_ORIENTACAO`, `ETIQUETA_CORTE_APOS_IMPRESSAO`); inválida => 500 + log `etiqueta_config_invalida`. Padrão 80x80 mm. PDF FPDF de 1 página (`EtiquetaLayout`, área útil 48 mm a partir de 1 mm, fontes com redução automática). `[CÓDIGO]`
 - Resposta: `pdf_base64`, `identificador` (hex de 32), dimensões, `destinatario` e `tem_etiqueta_ajudante` (só no motorista). `[CÓDIGO]`
 - A posse do atendimento é validada (404 para outro totem). `[TESTE: teste_impressao_idor]`

@@ -38,8 +38,11 @@ try {
     $tv = talentCriarTotemComEmpresa($pdo, 'QA_ETQ_VITIMA', null);
     $ti = talentCriarTotemComEmpresa($pdo, 'QA_ETQ_INVASOR', null);
 
-    $novo = function (array $set) use ($pdo, $dao, $tv): int {
-        $id = $dao->criar($tv, 'expedicao', 'QAE' . random_int(1000, 9999));
+    $placas = [];
+    $novo = function (array $set) use ($pdo, $dao, $tv, &$placas): int {
+        $placa = 'qae' . random_int(1000, 9999);
+        $id = $dao->criar($tv, 'expedicao', $placa);
+        $placas[$id] = strtoupper($placa);
         $dao->atualizarValidacaoCnh($id, 'JOS' . "\u{C9}" . ' A' . "\u{C7}" . 'UCENA QA', '11144477735', '2030-01-01', 'MANUAL', 'PENDENTE_REVISAO');
         $cols = []; $par = ['id' => $id];
         foreach ($set as $k => $v) { $cols[] = "$k = :$k"; $par[$k] = $v; }
@@ -69,7 +72,7 @@ try {
     $tmp = sys_get_temp_dir() . '/qa_etq_' . bin2hex(random_bytes(4)) . '.pdf'; file_put_contents($tmp, $pdf);
     exec('pdftotext -enc UTF-8 ' . escapeshellarg($tmp) . ' - 2>&1', $o); @unlink($tmp);
     $txt = implode("\n", $o);
-    afirmar('ajudante: PDF com AJUDANTE, "Joao Perez" (sem acento/emoji), mesmo nrRegAcesso e Gerado em', str_contains($txt, 'AJUDANTE') && str_contains($txt, 'Joao Perez') && str_contains($txt, 'QA-98765') && str_contains($txt, 'Gerado em:'));
+    afirmar('ajudante: PDF com AJUDANTE, "Joao Perez" (sem acento/emoji) e Gerado em; SEM numero de retorno (QA-98765)', str_contains($txt, 'AJUDANTE') && str_contains($txt, 'Joao Perez') && !str_contains($txt, 'QA-98765') && str_contains($txt, 'Gerado em:'));
     afirmar('ajudante: PDF sem UDLOG, sem CPF e so ASCII', !str_contains($txt, 'UDLOG') && !str_contains($txt, '11144477735') && preg_match('/[^\x09\x0A\x0C\x0D\x20-\x7E]/', $txt) !== 1);
     afirmar('ajudante: nao ha tem_etiqueta_ajudante na resposta do ajudante', !array_key_exists('tem_etiqueta_ajudante', $d));
     $r2 = caso($tv, $comAj, 'ajudante', true);
@@ -83,7 +86,12 @@ try {
     $tmp = sys_get_temp_dir() . '/qa_etq_' . bin2hex(random_bytes(4)) . '.pdf'; file_put_contents($tmp, base64_decode($m['json']['dados']['pdf_base64']));
     $o = []; exec('pdftotext -enc UTF-8 ' . escapeshellarg($tmp) . ' - 2>&1', $o); @unlink($tmp);
     $txtM = implode("\n", $o);
-    afirmar('motorista: PDF com UDLOG, JOSE ACUCENA QA sem acento, SEM "Ajudante" nem nome do ajudante e so ASCII', str_contains($txtM, 'UDLOG') && str_contains($txtM, 'JOSE ACUCENA QA') && !stripos($txtM, 'Ajudante') && !str_contains($txtM, 'Joao Perez') && preg_match('/[^\x09\x0A\x0C\x0D\x20-\x7E]/', $txtM) !== 1);
+    afirmar('motorista: PDF com a placa gravada em maiuscula e JOSE ACUCENA QA sem acento; com UDLOG e Gerado em; SEM numero de retorno, "Ajudante" nem nome do ajudante; so ASCII', str_contains($txtM, $placas[$comAj]) && str_contains($txtM, 'JOSE ACUCENA QA') && !str_contains($txtM, 'QA-98765') && str_contains($txtM, 'UDLOG') && str_contains($txtM, 'Gerado em:') && !stripos($txtM, 'Ajudante') && !str_contains($txtM, 'Joao Perez') && preg_match('/[^\x09\x0A\x0C\x0D\x20-\x7E]/', $txtM) !== 1);
+    $semPlaca = $novo($base + ['possui_ajudante' => 1, 'ajudante_nome' => 'Ajudante P', 'placa' => null]);
+    $m = caso($tv, $semPlaca);
+    afirmar('motorista sem placa gravada: 500 (dados incompletos), sem PDF', $m['http'] === 500 && !str_contains($m['bruto'], 'pdf_base64'));
+    $m = caso($tv, $semPlaca, 'ajudante');
+    afirmar('ajudante nao depende da placa: 200 mesmo sem placa gravada', $m['http'] === 200 && str_contains($m['bruto'], 'pdf_base64'));
     $m = caso($tv, $semAj);
     afirmar('motorista sem ajudante: tem_etiqueta_ajudante=false', $m['http'] === 200 && ($m['json']['dados']['tem_etiqueta_ajudante'] ?? null) === false);
     $m = caso($tv, $flagSemNome);

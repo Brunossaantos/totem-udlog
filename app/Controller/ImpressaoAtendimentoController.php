@@ -71,7 +71,8 @@ class ImpressaoAtendimentoController
 
         $nomeMotorista = TextoEtiqueta::paraAscii((string) ($atendimento['motorista_nome'] ?? ''));
         $nrRegAcesso = TextoEtiqueta::paraAscii((string) $atendimento['talent_senha']);
-        if ($nrRegAcesso === '' || ($destinatario === 'motorista' && $nomeMotorista === '')) {
+        $placa = strtoupper(TextoEtiqueta::paraAscii((string) ($atendimento['placa'] ?? '')));
+        if ($nrRegAcesso === '' || ($destinatario === 'motorista' && ($nomeMotorista === '' || $placa === ''))) {
             Resposta::erro('Dados da etiqueta incompletos — procure um atendente', 500);
             return;
         }
@@ -91,7 +92,7 @@ class ImpressaoAtendimentoController
         $identificador = bin2hex(random_bytes(16));
 
         try {
-            $pdfBytes = $this->montarPdf($config, $nomeMotorista, $nrRegAcesso, $nomeAjudante, $destinatario);
+            $pdfBytes = $this->montarPdf($config, $nomeMotorista, $nrRegAcesso, $nomeAjudante, $destinatario, $placa);
         } catch (\Throwable $e) {
             error_log('impressao gerar-etiqueta: falha ao gerar PDF: ' . get_class($e));
             LogSistema::registrar('etiqueta_pdf_falhou', ['id_atendimento' => $idAtendimento, 'id_totem' => $idTotem, 'tipo' => (string) $atendimento['tipo'], 'excecao' => $e]);
@@ -167,11 +168,12 @@ class ImpressaoAtendimentoController
         return TextoEtiqueta::paraAscii($nome, 150);
     }
 
-    private function montarPdf(array $config, string $nomeMotorista, string $nrRegAcesso, string $nomeAjudante = '', string $destinatario = 'motorista'): string
+    private function montarPdf(array $config, string $nomeMotorista, string $nrRegAcesso, string $nomeAjudante = '', string $destinatario = 'motorista', string $placa = ''): string
     {
         $nomeMotorista = TextoEtiqueta::paraAscii($nomeMotorista);
         $nrRegAcesso = TextoEtiqueta::paraAscii($nrRegAcesso);
         $nomeAjudante = TextoEtiqueta::paraAscii($nomeAjudante, 150);
+        $placa = strtoupper(TextoEtiqueta::paraAscii($placa));
 
         $orientacaoFpdf = $config['orientacao'] === 'landscape' ? 'L' : 'P';
 
@@ -184,7 +186,6 @@ class ImpressaoAtendimentoController
             EtiquetaLayout::desenhar($pdf, [
                 ['texto' => 'AJUDANTE', 'estilo' => 'B', 'pt' => 22, 'max_linhas' => 1, 'espaco_antes_mm' => 0],
                 ['texto' => $nomeAjudante, 'estilo' => '', 'pt' => 15, 'max_linhas' => 3, 'espaco_antes_mm' => 2],
-                ['texto' => $nrRegAcesso, 'estilo' => 'B', 'pt' => 60, 'max_linhas' => 1, 'espaco_antes_mm' => 3],
                 ['texto' => 'Gerado em: ' . date('Y-m-d H:i:s'), 'estilo' => '', 'pt' => 9, 'max_linhas' => 1, 'espaco_antes_mm' => 3],
             ]);
             return $pdf->Output('S');
@@ -192,8 +193,8 @@ class ImpressaoAtendimentoController
 
         EtiquetaLayout::desenhar($pdf, [
             ['texto' => 'UDLOG', 'estilo' => 'B', 'pt' => 22, 'max_linhas' => 1, 'espaco_antes_mm' => 0],
+            ['texto' => $placa, 'estilo' => 'B', 'pt' => 60, 'max_linhas' => 1, 'espaco_antes_mm' => 3],
             ['texto' => $nomeMotorista, 'estilo' => '', 'pt' => 15, 'max_linhas' => 3, 'espaco_antes_mm' => 2],
-            ['texto' => $nrRegAcesso, 'estilo' => 'B', 'pt' => 60, 'max_linhas' => 1, 'espaco_antes_mm' => 3],
             ['texto' => 'Gerado em: ' . date('Y-m-d H:i:s'), 'estilo' => '', 'pt' => 9, 'max_linhas' => 1, 'espaco_antes_mm' => 3],
         ]);
 

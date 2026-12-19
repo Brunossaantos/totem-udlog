@@ -59,7 +59,7 @@ sequenceDiagram
 | 409 | `Check-in ainda nao confirmado para este atendimento — nao ha etiqueta para imprimir`; `Este atendimento nao possui ajudante — nao ha etiqueta de ajudante para imprimir` |
 | 500 | `Dados da etiqueta incompletos — procure um atendente`; `Nao foi possivel gerar a etiqueta agora`; `Configuracao de etiqueta ausente ou invalida` (variáveis `ETIQUETA_*`) |
 
-- O texto da etiqueta é só ASCII (`Util\TextoEtiqueta::paraAscii`); o CPF nunca é impresso. Etiqueta do ajudante: título `AJUDANTE`; do motorista: `UDLOG`. **[C]** [T: teste_impressao_idor, teste_etiqueta_ajudante, teste_etiqueta_ajudante_qa, teste_texto_etiqueta, teste_mensagem_api_e_flag_reimpressao]
+- O texto da etiqueta é só ASCII (`Util\TextoEtiqueta::paraAscii`); o CPF nunca é impresso. Etiqueta do ajudante: título `AJUDANTE`, nome e `Gerado em` (sem número de retorno); do motorista: `UDLOG`, a placa do veículo (destaque, negrito), o nome e `Gerado em` (sem número de retorno). **[C]** [T: teste_impressao_idor, teste_etiqueta_ajudante, teste_etiqueta_ajudante_qa, teste_texto_etiqueta, teste_mensagem_api_e_flag_reimpressao]
 - **Idempotência no PHP: nenhuma.** Cada chamada gera um `identificador` novo (32 hex, `random_bytes`). A idempotência de impressão está no serviço local (seção 2). **[C]**
 - Fail-closed: sem check-in confirmado ou com configuração de etiqueta inválida, não gera PDF.
 

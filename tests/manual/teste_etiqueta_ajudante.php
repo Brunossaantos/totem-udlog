@@ -5,8 +5,9 @@
  * ajudante; ImpressaoAtendimentoController::montarPdf via reflection).
  * Confere: 1 pagina, MediaBox 80x80 mm, toda linha com x entre 1 e 49 mm,
  * base do texto <= 77 mm; a etiqueta do MOTORISTA nunca traz "Ajudante" nem o
- * nome do ajudante e tem as mesmas medidas com ou sem ajudante (4 blocos:
- * UDLOG, motorista, numero, data); a etiqueta do AJUDANTE segue valida.
+ * nome do ajudante e tem as mesmas medidas com ou sem ajudante (2 blocos:
+ * placa e nome do motorista; com UDLOG e Gerado em, sem numero de retorno); a etiqueta
+ * do AJUDANTE segue valida (AJUDANTE, nome, Gerado em; sem numero de retorno).
  *
  * Uso: php tests/manual/teste_etiqueta_ajudante.php
  */
@@ -62,11 +63,11 @@ $cenarios = [
 $medidas = [];
 foreach ($cenarios as $nome => [$mot, $aj]) {
     $ajS = $aj === null ? '' : $mSan->invoke($ctl, $aj);
-    $pdf = $mPdf->invoke($ctl, $cfg, $mot, '123456', $ajS, 'motorista');
+    $pdf = $mPdf->invoke($ctl, $cfg, $mot, '123456', $ajS, 'motorista', 'ABC1D23');
     $r = lerPdf($pdf);
     afirmar("$nome: 1 pagina", $r['paginas'] === 1);
     afirmar("$nome: MediaBox 80x80 mm", $r['mediabox'] === [80.0, 80.0]);
-    afirmar("$nome: linhas lidas", count($r['linhas']) >= 4);
+    afirmar("$nome: linhas lidas (placa + nome)", count($r['linhas']) >= 2);
     $xMin = 99; $yMax = 0; $ptMinAj = 99;
     foreach ($r['linhas'] as $l) {
         $xMin = min($xMin, $l['x']); $yMax = max($yMax, $l['y']);
@@ -74,7 +75,7 @@ foreach ($cenarios as $nome => [$mot, $aj]) {
     // largura real de cada linha (mesma fonte core) para validar x_fim <= 49
     $f = new FPDF('P', 'mm', [80, 80]); $xMax = 0;
     foreach ($r['linhas'] as $l) {
-        $est = ($l['txt'] === '123456' || $l['txt'] === 'UDLOG') ? 'B' : '';
+        $est = $l['txt'] === 'ABC1D23' ? 'B' : '';
         $f->SetFont('Arial', $est, $l['pt']);
         $xMax = max($xMax, $l['x'] + $f->GetStringWidth($l['txt']));
     }
@@ -84,11 +85,11 @@ foreach ($cenarios as $nome => [$mot, $aj]) {
     $txtTodo = implode("\n", array_column($r['linhas'], 'txt'));
     afirmar("$nome: motorista sem 'Ajudante' e sem nome do ajudante", stripos($txtTodo, 'Ajudante') === false && ($ajS === '' || !str_contains($txtTodo, $ajS)));
     // Mesmas medidas (fontes, posicoes) que o mesmo motorista sem ajudante
-    $base = lerPdf($mPdf->invoke($ctl, $cfg, $mot, '123456', '', 'motorista'));
+    $base = lerPdf($mPdf->invoke($ctl, $cfg, $mot, '123456', '', 'motorista', 'ABC1D23'));
     $sig = fn(array $rr) => array_map(fn($l) => [$l['pt'], round($l['x'], 2), round($l['y'], 2)], $rr['linhas']);
     afirmar("$nome: medidas identicas as do motorista sem ajudante", $sig($r) === $sig($base));
     // Mesmo com destinatario omitido (padrao motorista)
-    $rPadrao = lerPdf($mPdf->invoke($ctl, $cfg, $mot, '123456', $ajS));
+    $rPadrao = lerPdf($mPdf->invoke($ctl, $cfg, $mot, '123456', $ajS, 'motorista', 'ABC1D23'));
     afirmar("$nome: destinatario padrao = motorista (sem ajudante no PDF)", stripos(implode("\n", array_column($rPadrao['linhas'], 'txt')), 'Ajudante') === false);
     $medidas[$nome] = $r;
     echo '       fontes: ' . implode('/', array_map(fn($l) => $l['pt'], $r['linhas'])) . " | base final {$yMax} mm\n";
@@ -99,20 +100,25 @@ foreach ($cenarios as $nome => [$mot, $aj]) {
         $txA = implode("\n", array_column($ra['linhas'], 'txt'));
         $xMaxA = 0; $yMaxA = 0; $xMinA = 99;
         foreach ($ra['linhas'] as $l) {
-            $f->SetFont('Arial', ($l['txt'] === '123456' || $l['txt'] === 'AJUDANTE') ? 'B' : '', $l['pt']);
+            $f->SetFont('Arial', $l['txt'] === 'AJUDANTE' ? 'B' : '', $l['pt']);
             $xMaxA = max($xMaxA, $l['x'] + $f->GetStringWidth($l['txt'])); $xMinA = min($xMinA, $l['x']); $yMaxA = max($yMaxA, $l['y']);
         }
-        afirmar("$nome: etiqueta ajudante: 1 pagina 80x80, AJUDANTE, 123456, sem UDLOG, dentro de 1..49 mm e base <= 77 mm",
-            $ra['paginas'] === 1 && $ra['mediabox'] === [80.0, 80.0] && str_contains($txA, 'AJUDANTE') && str_contains($txA, '123456')
+        afirmar("$nome: etiqueta ajudante: 1 pagina 80x80, AJUDANTE + nome + Gerado em, SEM numero de retorno (123456), sem UDLOG, dentro de 1..49 mm e base <= 77 mm",
+            $ra['paginas'] === 1 && $ra['mediabox'] === [80.0, 80.0] && str_contains($txA, 'AJUDANTE') && !str_contains($txA, '123456')
+            && str_contains($txA, 'Gerado em: ') && $ra['linhas'][0]['txt'] === 'AJUDANTE' && end($ra['linhas'])['pt'] === 9.0
             && !str_contains($txA, 'UDLOG') && $xMinA >= 0.99 && $xMaxA <= 49.01 && $yMaxA <= 77.0);
     }
 }
 
-// Layout do motorista: UDLOG 22, motorista 15 (2 linhas), numero 40, data 9
+// Layout do motorista: placa (60 pt B, reduzida para caber) e nome 15 (ate 3 linhas); sem numero de retorno; com UDLOG e Gerado em
 $sem = array_column($medidas['a_sem_ajudante']['linhas'], 'pt');
-afirmar('motorista sem ajudante: fontes 22/15/15/40/9', $sem === [22.0, 15.0, 15.0, 40.0, 9.0]);
+afirmar('motorista sem ajudante: fontes 22/29/15/15/9 (UDLOG, placa ABC1D23 + nome em 2 linhas)', $sem === [22.0, 29.0, 15.0, 15.0, 9.0]);
 $com = array_column($medidas['b_curto']['linhas'], 'pt');
-afirmar('motorista com ajudante: fontes 22/15/15/40/9 (iguais)', $com === [22.0, 15.0, 15.0, 40.0, 9.0]);
+afirmar('motorista com ajudante: fontes 22/29/15/15/9 (iguais)', $com === [22.0, 29.0, 15.0, 15.0, 9.0]);
+foreach ($medidas as $nome => $r) {
+    $tx = implode("\n", array_column($r['linhas'], 'txt'));
+    afirmar("$nome: motorista sem numero de retorno, com UDLOG e Gerado em", !str_contains($tx, '123456') && str_contains($tx, 'UDLOG') && str_contains($tx, 'Gerado em'));
+}
 
 // Sanitizacao
 afirmar('sanitizar: vazio/espacos => ""', $mSan->invoke($ctl, "  \t ") === '' && $mSan->invoke($ctl, null) === '');
