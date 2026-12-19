@@ -192,7 +192,7 @@ Fluxo: [CNH, CRLV, QR e VIO](fluxos/05-cnh-crlv-qr-vio.md).
 
 ### 5.5 Fallback manual e rebaixamento
 
-- `preencher-manual` passa pelas MESMAS validações (CNH vencida e placa divergente também são recusadas), grava origem `MANUAL` com `status_revisao=PENDENTE_REVISAO` e conclui o processamento. RNTRC/Tipo vazios herdam do snapshot só se a origem atual é VIO. **[C]**
+- `preencher-manual` passa pelas MESMAS validações (CNH vencida e placa divergente também são recusadas), grava origem `MANUAL` com `status_revisao=PENDENTE_REVISAO` e conclui o processamento. RNTRC/Tipo vazios herdam do snapshot só se a origem atual é VIO (com `VEICULO_CARRETA_ATIVO=true` o tipo é obrigatório e deve pertencer ao catálogo ativo, sem herança). O manual NÃO aplica o filtro de placeholder (caracteres repetidos/`string` aceitos); ele vale só para a leitura VIO. **[C]**
 - **Rebaixamento para MANUAL:** na confirmação, se a origem é VIO e qualquer campo difere do snapshot da leitura (nome, CPF em dígitos, validade; placa, ano, UF; RNTRC/Tipo só se o snapshot tinha valor), a origem vira `MANUAL` + `PENDENTE_REVISAO`. Digitar um campo que a VIO não trouxe NÃO rebaixa. **[C]** [T: teste_vio_api_br_regras_crlv_e_rebaixamento]
 
 ### 5.6 Confirmação dos dados

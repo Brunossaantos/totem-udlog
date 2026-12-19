@@ -181,7 +181,7 @@ Sempre **404** `Acao invalida` (desativada). **[C]**
 
 ### `preencher-manual`
 
-- Corpo CNH: `nome`, `cpf`, `validade` (`AAAA-MM-DD` ou `DD/MM/AAAA`; o front envia `AAAA-MM-DD`). Corpo CRLV: `placa`, `exercicio`, `uf`, `rntc`, `tipo_veiculo`. Marca `*_status_processamento='CONCLUIDO'`.
+- Corpo CNH: `nome`, `cpf`, `validade` (`AAAA-MM-DD` ou `DD/MM/AAAA`; o front envia `AAAA-MM-DD`). Corpo CRLV: `placa`, `exercicio`, `uf`, `rntc`, `tipo_veiculo`. Marca `*_status_processamento='CONCLUIDO'`. Sem filtro de "placeholder" (nome/RNTRC/tipo repetidos são aceitos). Com `VEICULO_CARRETA_ATIVO=true`, `tipo_veiculo` é obrigatório e deve ser um tipo ativo do catálogo (`tipos_veiculo_talent` para `crlv`, `tipos_reboque_talent` para `crlv_reboque`, iguais aos de `tipos-veiculo`); fora do catálogo, vazio ou texto livre = 200 `pode_avancar=false` com "Selecione o tipo do veiculo/da carreta entre as opcoes da lista" (nada gravado; sem fallback para o snapshot VIO). Flag desligada: texto livre legado.
 - Erros: 400 `Dados incompletos`; 500 `Nao foi possivel processar o preenchimento manual agora`.
 
 ## 4. `nota.php` (só Recebimento, etapa `digitalizacao_notas`)

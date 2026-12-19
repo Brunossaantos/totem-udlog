@@ -196,7 +196,7 @@ try {
         $r = $manual($x['id'], 2026, $dia);
         carAfirmar('etapa fora da lista (exp_cnh) segue recusada (400 etapa nao esperada)', $r['status'] === 400);
         $y = carAtendimento($amb, 'expedicao', 'exp_confirmacao', 'ETP2A30', ['ordem_coleta' => 'OC-X', 'exige_carreta' => 1, 'placa_reboque' => 'ETP2A29', 'crlv_reboque_ano' => 2025, 'crlv_reboque_uf' => 'MG', 'crlv_reboque_origem_validacao' => 'MANUAL']);
-        $r = carDoc($amb, 'preencher-manual', ['id_atendimento' => $y['id'], 'tipo' => 'crlv', 'placa' => 'ETP2A30', 'exercicio' => 2026, 'uf' => 'SP', 'rntc' => '12345678', 'tipo_veiculo' => 'CAMINHAO'], $dia);
+        $r = carDoc($amb, 'preencher-manual', ['id_atendimento' => $y['id'], 'tipo' => 'crlv', 'placa' => 'ETP2A30', 'exercicio' => 2026, 'uf' => 'SP', 'rntc' => '12345678', 'tipo_veiculo' => 'Truck'], $dia);
         carAfirmar('cavalo: preencher-manual crlv na confirmacao continua recusado (400, comportamento inalterado)', $r['status'] === 400);
         $r = carDoc($amb, 'preencher-manual', ['id_atendimento' => $y['id'], 'tipo' => 'cnh', 'nome' => 'JOAO DA SILVA', 'cpf' => '11144477735', 'validade' => '2035-12-31'], $dia);
         carAfirmar('CNH: preencher-manual na confirmacao continua recusado (400)', $r['status'] === 400);
@@ -234,7 +234,7 @@ try {
         }
 
         $t = carAtendimento($amb, 'expedicao', 'exp_confirmacao', 'TLT5A30', ['ordem_coleta' => 'OC-X', 'talent_checkin_status' => 'ENVIANDO', 'crlv_origem_validacao' => 'MANUAL', 'crlv_ano' => 2025, 'crlv_uf' => 'SP']);
-        $r = carDoc($amb, 'preencher-manual', ['id_atendimento' => $t['id'], 'tipo' => 'crlv', 'placa' => 'TLT5A30', 'exercicio' => 2026, 'uf' => 'SP', 'rntc' => '12345678', 'tipo_veiculo' => 'CAMINHAO'], $dia);
+        $r = carDoc($amb, 'preencher-manual', ['id_atendimento' => $t['id'], 'tipo' => 'crlv', 'placa' => 'TLT5A30', 'exercicio' => 2026, 'uf' => 'SP', 'rntc' => '12345678', 'tipo_veiculo' => 'Truck'], $dia);
         carAfirmar('cavalo com ENVIANDO: resposta inalterada (400 por etapa, sem a mensagem do Talent)', $r['status'] === 400 && $erro($r) !== $msgTalent);
     }
 } finally {

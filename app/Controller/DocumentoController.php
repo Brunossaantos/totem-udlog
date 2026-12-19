@@ -9,6 +9,7 @@ use Util\UploadHelper;
 use Util\Resposta;
 use App\Dao\AtendimentoDao;
 use App\Dao\RateLimitVioStatusDao;
+use App\Dao\TipoVeiculoDao;
 use App\Rn\DocumentoRn;
 use App\Rn\VioApiBrClient;
 
@@ -451,7 +452,17 @@ class DocumentoController
                 return ['erro' => ['Dados incompletos', 400]];
             }
 
-            $resultado = $this->documentoRn->preencherManualCrlv($atendimento, $placa, $exercicioBruto, $uf, $rntc, $tipoVeiculo, $tipo);
+            $tiposPermitidos = null;
+            if (($_ENV['VEICULO_CARRETA_ATIVO'] ?? '') === 'true') {
+                if ($this->pdo === null) {
+                    return ['erro' => ['Nao foi possivel validar o tipo de veiculo agora', 500]];
+                }
+                $tipoVeiculo = trim((string) ($entrada['tipo_veiculo'] ?? ''));
+                $tipoDao = new TipoVeiculoDao($this->pdo);
+                $tiposPermitidos = $tipo === 'crlv_reboque' ? $tipoDao->listarTiposReboqueTalent() : $tipoDao->listarTiposVeiculoTalent();
+            }
+
+            $resultado = $this->documentoRn->preencherManualCrlv($atendimento, $placa, $exercicioBruto, $uf, $rntc, $tipoVeiculo, $tipo, $tiposPermitidos);
         }
 
         if (!empty($resultado['conflito_estado'])) {

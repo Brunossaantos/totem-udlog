@@ -198,11 +198,11 @@ try {
 
     hdSecao('5. comportamento anterior preservado');
     $g = $criar('expedicao', 'SQB1A39', 'B1', ['exige_carreta' => 1, 'placa_reboque' => 'SQB1A29', 'crlv_reboque_ano' => 2025, 'crlv_reboque_uf' => 'MG', 'crlv_reboque_origem_validacao' => 'MANUAL', 'crlv_ano' => 2025, 'crlv_origem_validacao' => 'MANUAL']);
-    $r = carDoc($amb, 'preencher-manual', ['id_atendimento' => $g, 'tipo' => 'crlv', 'placa' => 'SQB1A39', 'exercicio' => 2026, 'uf' => 'SP', 'rntc' => '12345678', 'tipo_veiculo' => 'CAMINHAO'], $dia);
+    $r = carDoc($amb, 'preencher-manual', ['id_atendimento' => $g, 'tipo' => 'crlv', 'placa' => 'SQB1A39', 'exercicio' => 2026, 'uf' => 'SP', 'rntc' => '12345678', 'tipo_veiculo' => 'Truck'], $dia);
     carAfirmar('cavalo: preencher-manual na confirmacao continua recusado (400)', $r['status'] === 400);
     $r = carDoc($amb, 'preencher-manual', ['id_atendimento' => $g, 'tipo' => 'cnh', 'nome' => 'JOAO DA SILVA', 'cpf' => '11144477735', 'validade' => '2035-12-31'], $dia);
     carAfirmar('CNH: preencher-manual na confirmacao continua recusado (400)', $r['status'] === 400);
-    $r = carDoc($amb, 'preencher-manual', ['id_atendimento' => $g, 'tipo' => 'crlv_reboque', 'placa' => 'SQB1A29', 'exercicio' => 2025, 'uf' => 'MG'], $dia);
+    $r = carDoc($amb, 'preencher-manual', ['id_atendimento' => $g, 'tipo' => 'crlv_reboque', 'placa' => 'SQB1A29', 'exercicio' => 2025, 'uf' => 'MG', 'tipo_veiculo' => 'Sider'], $dia);
     carAfirmar('carreta: preencher-manual com ano vencido continua reprovado pelas regras (200 pode_avancar=false crlv_vencido)', $r['status'] === 200 && ($dados($r)['pode_avancar'] ?? null) === false && ($dados($r)['motivo_usuario'] ?? null) === 'crlv_vencido');
     $x = carAtendimento($amb, 'expedicao', 'exp_crlv', 'SQB2A39', ['ordem_coleta' => 'OC-X']);
     $r = carRunnerDoc($amb, 'iniciar-processamento', ['id_atendimento' => $x['id'], 'tipo' => 'crlv'], null, $dia);

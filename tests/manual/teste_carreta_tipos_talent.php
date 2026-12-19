@@ -255,15 +255,15 @@ try {
     carAfirmar('salvar-veiculo (possui_carreta=true) define a carreta, NAO grava placa nem preenche os tipos Talent', $r['status'] === 200 && (int) $row['exige_carreta'] === 1 && $row['placa_reboque'] === null && $row['veiculo_tipo_talent'] === null && $row['reboque_tipo_talent'] === null);
     $pdo->prepare("UPDATE tb_atendimento SET etapa_atual = 'exp_crlv' WHERE id_atendimento = :i")->execute(['i' => $s['id']]);
     $salvar($s['id'], ['veiculo_tipo' => 'Cavalo Mecânico', 'reboque_tipo' => 'Bitrem']);
-    $r = carDoc($amb, 'preencher-manual', ['id_atendimento' => $s['id'], 'tipo' => 'crlv', 'placa' => 'SEL1A23', 'exercicio' => $ano, 'uf' => 'SP', 'rntc' => '12345678', 'tipo_veiculo' => 'CAMINHAO']);
+    $r = carDoc($amb, 'preencher-manual', ['id_atendimento' => $s['id'], 'tipo' => 'crlv', 'placa' => 'SEL1A23', 'exercicio' => $ano, 'uf' => 'SP', 'rntc' => '12345678', 'tipo_veiculo' => 'Truck']);
     $row = carRow($amb, $s['id']);
-    carAfirmar('preencher-manual crlv grava crlv_tipo_veiculo=CAMINHAO sem tocar nos tipos Talent (CAVALO/BITREM)', ($r['json']['dados']['pode_avancar'] ?? null) === true && $row['crlv_tipo_veiculo'] === 'CAMINHAO' && $row['veiculo_tipo_talent'] === 'Cavalo Mecânico' && $row['reboque_tipo_talent'] === 'Bitrem' && (int) $row['crlv_ano'] === $ano);
+    carAfirmar('preencher-manual crlv grava crlv_tipo_veiculo=Truck sem tocar nos tipos Talent (CAVALO/BITREM)', ($r['json']['dados']['pode_avancar'] ?? null) === true && $row['crlv_tipo_veiculo'] === 'Truck' && $row['veiculo_tipo_talent'] === 'Cavalo Mecânico' && $row['reboque_tipo_talent'] === 'Bitrem' && (int) $row['crlv_ano'] === $ano);
     $pdo->prepare("UPDATE tb_atendimento SET etapa_atual = 'exp_crlv_reboque' WHERE id_atendimento = :i")->execute(['i' => $s['id']]);
-    $r = carDoc($amb, 'preencher-manual', ['id_atendimento' => $s['id'], 'tipo' => 'crlv_reboque', 'placa' => 'REB9Z99', 'exercicio' => $ano, 'uf' => 'MG', 'rntc' => '', 'tipo_veiculo' => 'SEMIRREBOQUE']);
+    $r = carDoc($amb, 'preencher-manual', ['id_atendimento' => $s['id'], 'tipo' => 'crlv_reboque', 'placa' => 'REB9Z99', 'exercicio' => $ano, 'uf' => 'MG', 'rntc' => '', 'tipo_veiculo' => 'Sider']);
     $row = carRow($amb, $s['id']);
-    carAfirmar('preencher-manual crlv_reboque (RNTRC vazio) tambem nao toca nos tipos Talent, e a placa do CRLV da carreta preenche placa_reboque', $row['veiculo_tipo_talent'] === 'Cavalo Mecânico' && $row['reboque_tipo_talent'] === 'Bitrem' && $row['crlv_reboque_tipo_veiculo'] === 'SEMIRREBOQUE' && $row['placa_reboque'] === 'REB9Z99');
+    carAfirmar('preencher-manual crlv_reboque (RNTRC vazio) tambem nao toca nos tipos Talent, e a placa do CRLV da carreta preenche placa_reboque', $row['veiculo_tipo_talent'] === 'Cavalo Mecânico' && $row['reboque_tipo_talent'] === 'Bitrem' && $row['crlv_reboque_tipo_veiculo'] === 'Sider' && $row['placa_reboque'] === 'REB9Z99');
     $r = $salvar($s['id'], ['veiculo_tipo' => 'ZETA', 'reboque_tipo' => 'Sider']);
-    carAfirmar('tipo Talent gravado depois do preenchimento manual (mesmo mecanismo): 200', $r['status'] === 200 && carRow($amb, $s['id'])['veiculo_tipo_talent'] === 'ZETA' && carRow($amb, $s['id'])['crlv_tipo_veiculo'] === 'CAMINHAO');
+    carAfirmar('tipo Talent gravado depois do preenchimento manual (mesmo mecanismo): 200', $r['status'] === 200 && carRow($amb, $s['id'])['veiculo_tipo_talent'] === 'ZETA' && carRow($amb, $s['id'])['crlv_tipo_veiculo'] === 'Truck');
 
     $c = carAtendimento($amb, 'expedicao', 'exp_confirmacao', 'SEL2B34', $semCarreta + ['veiculo_tipo_talent' => 'Truck', 'ordem_coleta' => 'OC-CF', 'cliente_nome' => 'CLI', 'cliente_cnpj' => '11222333000181']);
     $idToco = $T['Toco'];

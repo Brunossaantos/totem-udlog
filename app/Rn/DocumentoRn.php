@@ -85,7 +85,7 @@ class DocumentoRn
         return $avaliacao;
     }
 
-    public function preencherManualCrlv(array $atendimento, string $placaBruta, mixed $exercicioBruto, string $ufBruta, string $rntcBruto, string $tipoBruto, string $documento = 'crlv'): array
+    public function preencherManualCrlv(array $atendimento, string $placaBruta, mixed $exercicioBruto, string $ufBruta, string $rntcBruto, string $tipoBruto, string $documento = 'crlv', ?array $tiposPermitidos = null): array
     {
         $prefixo = $documento === 'crlv_reboque' ? 'crlv_reboque' : 'crlv';
         $placa = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $placaBruta));
@@ -113,6 +113,21 @@ class DocumentoRn
         $rntc = trim($rntcBruto);
         $tipo = trim($tipoBruto);
 
+        if ($tiposPermitidos !== null && !in_array($tipo, $tiposPermitidos, true)) {
+            LogMotivo::documentoReprovado($atendimento, $prefixo, 'manual', 'tipo_invalido_campo');
+
+            return [
+                'ok' => false,
+                'pode_avancar' => false,
+                'motivo' => $documento === 'crlv_reboque'
+                    ? 'Selecione o tipo da carreta entre as opcoes da lista'
+                    : 'Selecione o tipo do veiculo entre as opcoes da lista',
+                'aviso_trial' => false,
+                'origem' => $origemAtual,
+                'status_revisao' => $statusRevisaoAtual,
+            ];
+        }
+
         $avaliacao = $this->avaliarCrlv($atendimento, $placa, $exercicio, $uf, $rntc, $tipo, 'MANUAL', true, $documento);
         $avaliacao['aviso_trial'] = false;
         if (empty($avaliacao['pode_avancar']) && empty($avaliacao['conflito_estado'])) {
@@ -134,7 +149,7 @@ class DocumentoRn
         if ($nome === '') {
             return ['ok' => false, 'pode_avancar' => false, 'motivo_codigo' => 'campos_cnh_invalidos', 'motivo' => 'Nome da CNH nao informado/legivel', 'origem' => $origemAtual, 'status_revisao' => $statusRevisaoAtual];
         }
-        if ($this->ehValorPlaceholder($nome)) {
+        if ($origem !== 'MANUAL' && $this->ehValorPlaceholder($nome)) {
             return ['ok' => false, 'pode_avancar' => false, 'motivo_codigo' => 'placeholder', 'motivo' => 'Nome da CNH retornou dado placeholder (ambiente de demonstracao), sem dado real utilizavel', 'origem' => $origemAtual, 'status_revisao' => $statusRevisaoAtual];
         }
         if ($cpf === '') {
@@ -184,8 +199,10 @@ class DocumentoRn
         }
 
         if (
-            $this->ehValorPlaceholder($placa) || $this->ehValorPlaceholder((string) $exercicio)
-            || $this->ehValorPlaceholder($rntc) || $this->ehValorPlaceholder($tipoVeiculo)
+            $origem !== 'MANUAL' && (
+                $this->ehValorPlaceholder($placa) || $this->ehValorPlaceholder((string) $exercicio)
+                || $this->ehValorPlaceholder($rntc) || $this->ehValorPlaceholder($tipoVeiculo)
+            )
         ) {
             return ['ok' => false, 'pode_avancar' => false, 'motivo_codigo' => 'placeholder', 'motivo' => 'CRLV retornou dado placeholder (ambiente de demonstracao), sem dado real utilizavel', 'origem' => $origemAtual, 'status_revisao' => $statusRevisaoAtual];
         }

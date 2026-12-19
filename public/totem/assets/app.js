@@ -535,9 +535,9 @@ function renderTela() {
         case 'exp_cnh_qr': tela.innerHTML = telaExpCnhQr(); iniciarCameraExp(); break;
         case 'exp_cnh_manual': tela.innerHTML = telaExpCnhManual(); break;
         case 'exp_crlv_qr': tela.innerHTML = telaExpCrlvQr(); iniciarCameraExp(); exibirIndicadorProcessamentoCnh(); break;
-        case 'exp_crlv_manual': tela.innerHTML = telaExpCrlvManual(); break;
+        case 'exp_crlv_manual': tela.innerHTML = telaExpCrlvManual(); garantirCatalogoTiposManual(); break;
         case 'exp_crlv_reboque_qr': tela.innerHTML = telaExpCrlvReboqueQr(); iniciarCameraExp(); break;
-        case 'exp_crlv_reboque_manual': tela.innerHTML = telaExpCrlvReboqueManual(); break;
+        case 'exp_crlv_reboque_manual': tela.innerHTML = telaExpCrlvReboqueManual(); garantirCatalogoTiposManual(); break;
         case 'exp_aguarde_documentos': tela.innerHTML = telaExpAguardeDocumentos(); processarAguardeDocumentosExp(); break;
         case 'exp_confirma': tela.innerHTML = telaConfirma('retirada de carga'); ajustarTextareasConfirma(); avisarCnhVencidaConfirma(); break;
         case 'exp_ajudante': tela.innerHTML = telaAjudante(); break;
@@ -550,9 +550,9 @@ function renderTela() {
         case 'rec_cnh_qr': tela.innerHTML = telaRecCnhQr(); iniciarCameraRec(); break;
         case 'rec_cnh_manual': tela.innerHTML = telaRecCnhManual(); break;
         case 'rec_crlv_qr': tela.innerHTML = telaRecCrlvQr(); iniciarCameraRec(); exibirIndicadorProcessamentoCnhRec(); break;
-        case 'rec_crlv_manual': tela.innerHTML = telaRecCrlvManual(); break;
+        case 'rec_crlv_manual': tela.innerHTML = telaRecCrlvManual(); garantirCatalogoTiposManual(); break;
         case 'rec_crlv_reboque_qr': tela.innerHTML = telaRecCrlvReboqueQr(); iniciarCameraRec(); break;
-        case 'rec_crlv_reboque_manual': tela.innerHTML = telaRecCrlvReboqueManual(); break;
+        case 'rec_crlv_reboque_manual': tela.innerHTML = telaRecCrlvReboqueManual(); garantirCatalogoTiposManual(); break;
         case 'rec_aguarde_documentos': tela.innerHTML = telaRecAguardeDocumentos(); processarAguardeDocumentosRec(); break;
         case 'rec_confirma': tela.innerHTML = telaConfirma('entrega de carga'); ajustarTextareasConfirma(); avisarCnhVencidaConfirma(); break;
         case 'rec_ajudante': tela.innerHTML = telaAjudante(); break;
@@ -775,6 +775,7 @@ async function consultarPlacaExpedicao() {
     } catch (e) {
         return mostrarErroTela('Não foi possível continuar agora. Tente novamente.');
     }
+    guardarCatalogoTipos(resp);
     if (resp && resp.ativo && Array.isArray(resp.tipos) && resp.tipos.length > 0) {
         state.exp.possuiCarreta = '';
         abrirModalPossuiCarreta('exp', () => executarConsultaPlacaExpedicao(placa));
@@ -910,7 +911,7 @@ async function carregarTiposTalent() {
     return { veiculo: limpar(r.tipos_veiculo_talent), reboque: limpar(r.tipos_reboque_talent) };
 }
 
-async function garantirTipoTalent(prefixo, doc) {
+async function garantirTipoTalent(prefixo, doc, preEscolhido) {
     const est = state[prefixo];
     if (!est || est.tipoTalentSalvo) return true;
     const reboque = doc === 'crlv_reboque';
@@ -926,28 +927,38 @@ async function garantirTipoTalent(prefixo, doc) {
         if (carreta) est.tipoTalentReboque = (r && r.reboque_tipo) || carreta;
         est.tipoTalentSalvo = true;
     };
+    const pre = typeof preEscolhido === 'string' ? preEscolhido : '';
     if (!est.tipoTalentVeiculo) {
         if (cfg.veiculo.length === 0) throw new Error('Nenhum tipo de veículo disponível.');
         const salvaAqui = !reboque && !est.exigeCarreta;
-        const ok = await abrirModalTipoTalent('veiculo', cfg.veiculo, async (v) => {
+        const salvarVeiculoEscolhido = async (v) => {
             if (salvaAqui) await salvar(v, '');
             else est.tipoTalentVeiculo = v;
-        });
-        if (!ok) return false;
+        };
+        if (!reboque && pre && cfg.veiculo.includes(pre)) {
+            await salvarVeiculoEscolhido(pre);
+        } else {
+            const ok = await abrirModalTipoTalent('veiculo', cfg.veiculo, salvarVeiculoEscolhido);
+            if (!ok) return false;
+        }
     }
     if (reboque && !est.tipoTalentSalvo) {
         if (cfg.reboque.length === 0) throw new Error('Nenhum tipo de carreta disponível.');
-        const ok = await abrirModalTipoTalent('reboque', cfg.reboque, (v) => salvar(est.tipoTalentVeiculo, v));
-        if (!ok) return false;
+        if (pre && cfg.reboque.includes(pre)) {
+            await salvar(est.tipoTalentVeiculo, pre);
+        } else {
+            const ok = await abrirModalTipoTalent('reboque', cfg.reboque, (v) => salvar(est.tipoTalentVeiculo, v));
+            if (!ok) return false;
+        }
     }
     return true;
 }
 
-async function avancarEtapaDocumentosComTipo(prefixo, doc, telaManualCnh, telaManualCrlv) {
+async function avancarEtapaDocumentosComTipo(prefixo, doc, telaManualCnh, telaManualCrlv, tipoPreEscolhido) {
     if (doc === 'crlv' || doc === 'crlv_reboque') {
         let liberado = false;
         try {
-            liberado = await garantirTipoTalent(prefixo, doc);
+            liberado = await garantirTipoTalent(prefixo, doc, tipoPreEscolhido);
         } catch (e) {
             mostrarErroTela((e && e.message) || 'Não foi possível continuar agora. Tente novamente.');
             return false;
@@ -1079,6 +1090,46 @@ function campoBloqueado(rotulo, id, valor) {
 }
 function campoTipoVeiculoCrlv(id, valorAuto) {
     return valorAuto ? campoSomenteLeitura('Tipo de veículo', id, valorAuto) : campo('Tipo de veículo', id, '', 'maxlength="30"');
+}
+function opcoesCatalogoManual(papel) {
+    const c = state.catalogoTipos;
+    if (!c || !c.ativo) return null;
+    const lista = papel === 'reboque' ? c.reboque : c.veiculo;
+    return Array.isArray(lista) && lista.length > 0 ? lista : null;
+}
+function campoTipoVeiculoManual(id, papel) {
+    const opcoes = opcoesCatalogoManual(papel);
+    if (!opcoes) return campoTipoVeiculoCrlv(id, '');
+    const rotulo = papel === 'reboque' ? 'Tipo da carreta' : 'Tipo de veículo';
+    const itens = opcoes.map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
+    return `<div class="campo"><label>${rotulo}</label>
+        <select id="${id}" data-tipo-catalogo="${papel}">
+            <option value="">Selecione</option>
+            ${itens}
+        </select>
+    </div>`;
+}
+function exigeTipoCatalogoManual(papel) {
+    return opcoesCatalogoManual(papel) !== null || !!(state.catalogoTipos && state.catalogoTipos.ativo);
+}
+function mensagemSelecioneTipoManual(papel) {
+    return papel === 'reboque' ? 'Selecione o tipo da carreta' : 'Selecione o tipo do veículo';
+}
+function guardarCatalogoTipos(resp) {
+    const limpar = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x.trim() !== '') : []);
+    state.catalogoTipos = resp && resp.ativo
+        ? { ativo: true, veiculo: limpar(resp.tipos_veiculo_talent), reboque: limpar(resp.tipos_reboque_talent) }
+        : { ativo: false, veiculo: [], reboque: [] };
+}
+async function garantirCatalogoTiposManual() {
+    if (state.catalogoTipos) return;
+    const tela = state.tela;
+    try {
+        guardarCatalogoTipos(await api('atendimento.php', 'tipos-veiculo', {}));
+    } catch (e) {
+        return;
+    }
+    if (state.tela === tela) renderTela();
 }
 function campoSelectUf(rotulo, id, valorAtual) {
     const opcoes = UF_LISTA.map((uf) => `<option value="${uf}" ${uf === valorAtual ? 'selected' : ''}>${uf}</option>`).join('');
@@ -1608,7 +1659,7 @@ function telaExpCrlvManual() {
             ${campo('Exercício', 'expManualCrlvExercicio', '', ATTR_ANO_CRLV)}
             ${campoSelectUf('UF', 'expManualCrlvUf', '')}
             ${campo('RNTC', 'expManualCrlvRntc', '', ATTR_RNTC)}
-            ${campoTipoVeiculoCrlv('expManualCrlvTipoVeiculo', '')}
+            ${campoTipoVeiculoManual('expManualCrlvTipoVeiculo', 'veiculo')}
         </div>
         <div class="status-scanner" id="expManualStatus"></div>
         <button class="btn-primario" id="expManualBtn" style="max-width:320px;margin:0 auto" onclick="expConfirmarCrlvManual()">Confirmar</button>`;
@@ -1626,6 +1677,7 @@ async function expConfirmarCrlvManual() {
     if (!/^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(placa)) return mostrarErroTela('Informe a placa completa (ex.: ABC1D23)');
     if (!/^\d{4}$/.test(exercicio)) return mostrarErroTela('Informe o exercício com 4 números (ex.: 2026)');
     if (!uf) return mostrarErroTela('Selecione a UF');
+    if (exigeTipoCatalogoManual('veiculo') && !tipoVeiculo) return mostrarErroTela(mensagemSelecioneTipoManual('veiculo'));
 
     state.exp.emAndamento = true;
     const btn = document.getElementById('expManualBtn');
@@ -1646,7 +1698,7 @@ async function expConfirmarCrlvManual() {
             return;
         }
         state.exp.crlvOrigem = 'MANUAL';
-        await avancarEtapaDocumentosComTipo('exp', 'crlv', 'exp_cnh_manual', 'exp_crlv_manual');
+        await avancarEtapaDocumentosComTipo('exp', 'crlv', 'exp_cnh_manual', 'exp_crlv_manual', exigeTipoCatalogoManual('veiculo') ? tipoVeiculo : '');
     } catch (e) {
         mostrarErroTela(e.message);
         if (statusEl) { statusEl.textContent = e.message; statusEl.classList.add('erro'); }
@@ -1665,7 +1717,7 @@ function telaExpCrlvReboqueManual() {
             ${campo('Exercício', 'expManualCrlvExercicio', '', ATTR_ANO_CRLV)}
             ${campoSelectUf('UF', 'expManualCrlvUf', '')}
             ${campo('RNTC', 'expManualCrlvRntc', '', ATTR_RNTC)}
-            ${campoTipoVeiculoCrlv('expManualCrlvTipoVeiculo', '')}
+            ${campoTipoVeiculoManual('expManualCrlvTipoVeiculo', 'reboque')}
         </div>
         <div class="status-scanner" id="expManualStatus"></div>
         <button class="btn-primario" id="expManualBtn" style="max-width:320px;margin:0 auto" onclick="expConfirmarCrlvReboqueManual()">Confirmar</button>`;
@@ -1683,6 +1735,7 @@ async function expConfirmarCrlvReboqueManual() {
     if (!/^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(placa)) return mostrarErroTela('Informe a placa completa da carreta (ex.: ABC1D23)');
     if (!/^\d{4}$/.test(exercicio)) return mostrarErroTela('Informe o exercício com 4 números (ex.: 2026)');
     if (!uf) return mostrarErroTela('Selecione a UF');
+    if (exigeTipoCatalogoManual('reboque') && !tipoVeiculo) return mostrarErroTela(mensagemSelecioneTipoManual('reboque'));
 
     state.exp.emAndamento = true;
     const btn = document.getElementById('expManualBtn');
@@ -1703,7 +1756,7 @@ async function expConfirmarCrlvReboqueManual() {
             return;
         }
         state.exp.crlv_reboqueOrigem = 'MANUAL';
-        await avancarEtapaDocumentosComTipo('exp', 'crlv_reboque', 'exp_cnh_manual', 'exp_crlv_manual');
+        await avancarEtapaDocumentosComTipo('exp', 'crlv_reboque', 'exp_cnh_manual', 'exp_crlv_manual', exigeTipoCatalogoManual('reboque') ? tipoVeiculo : '');
     } catch (e) {
         mostrarErroTela(e.message);
         if (statusEl) { statusEl.textContent = e.message; statusEl.classList.add('erro'); }
@@ -2519,6 +2572,7 @@ async function iniciarRecebimento(excedeLimite) {
         } catch (e) {
             return mostrarErroTela('Não foi possível continuar agora. Tente novamente.');
         }
+        guardarCatalogoTipos(resp);
         if (resp && resp.ativo && Array.isArray(resp.tipos) && resp.tipos.length > 0) {
             state.rec.possuiCarreta = '';
             abrirModalPossuiCarreta('rec', () => executarInicioRecebimento(false, placa));
@@ -4709,7 +4763,7 @@ function telaRecCrlvManual() {
             ${campo('Exercício', 'recManualCrlvExercicio', '', ATTR_ANO_CRLV)}
             ${campoSelectUf('UF', 'recManualCrlvUf', '')}
             ${campo('RNTC', 'recManualCrlvRntc', '', ATTR_RNTC)}
-            ${campoTipoVeiculoCrlv('recManualCrlvTipoVeiculo', '')}
+            ${campoTipoVeiculoManual('recManualCrlvTipoVeiculo', 'veiculo')}
         </div>
         <div class="status-scanner" id="recManualStatus"></div>
         <button class="btn-primario" id="recManualBtn" style="max-width:320px;margin:0 auto" onclick="recConfirmarCrlvManual()">Confirmar</button>`;
@@ -4727,6 +4781,7 @@ async function recConfirmarCrlvManual() {
     if (!/^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(placa)) return mostrarErroTela('Informe a placa completa (ex.: ABC1D23)');
     if (!/^\d{4}$/.test(exercicio)) return mostrarErroTela('Informe o exercício com 4 números (ex.: 2026)');
     if (!uf) return mostrarErroTela('Selecione a UF');
+    if (exigeTipoCatalogoManual('veiculo') && !tipoVeiculo) return mostrarErroTela(mensagemSelecioneTipoManual('veiculo'));
 
     state.rec.emAndamento = true;
     const btn = document.getElementById('recManualBtn');
@@ -4747,7 +4802,7 @@ async function recConfirmarCrlvManual() {
             return;
         }
         state.rec.crlvOrigem = 'MANUAL';
-        await avancarEtapaDocumentosComTipo('rec', 'crlv', 'rec_cnh_manual', 'rec_crlv_manual');
+        await avancarEtapaDocumentosComTipo('rec', 'crlv', 'rec_cnh_manual', 'rec_crlv_manual', exigeTipoCatalogoManual('veiculo') ? tipoVeiculo : '');
     } catch (e) {
         mostrarErroTela(e.message);
         if (statusEl) { statusEl.textContent = e.message; statusEl.classList.add('erro'); }
@@ -4789,7 +4844,7 @@ function telaRecCrlvReboqueManual() {
             ${campo('Exercício', 'recManualCrlvExercicio', '', ATTR_ANO_CRLV)}
             ${campoSelectUf('UF', 'recManualCrlvUf', '')}
             ${campo('RNTC', 'recManualCrlvRntc', '', ATTR_RNTC)}
-            ${campoTipoVeiculoCrlv('recManualCrlvTipoVeiculo', '')}
+            ${campoTipoVeiculoManual('recManualCrlvTipoVeiculo', 'reboque')}
         </div>
         <div class="status-scanner" id="recManualStatus"></div>
         <button class="btn-primario" id="recManualBtn" style="max-width:320px;margin:0 auto" onclick="recConfirmarCrlvReboqueManual()">Confirmar</button>`;
@@ -4807,6 +4862,7 @@ async function recConfirmarCrlvReboqueManual() {
     if (!/^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(placa)) return mostrarErroTela('Informe a placa completa da carreta (ex.: ABC1D23)');
     if (!/^\d{4}$/.test(exercicio)) return mostrarErroTela('Informe o exercício com 4 números (ex.: 2026)');
     if (!uf) return mostrarErroTela('Selecione a UF');
+    if (exigeTipoCatalogoManual('reboque') && !tipoVeiculo) return mostrarErroTela(mensagemSelecioneTipoManual('reboque'));
 
     state.rec.emAndamento = true;
     const btn = document.getElementById('recManualBtn');
@@ -4827,7 +4883,7 @@ async function recConfirmarCrlvReboqueManual() {
             return;
         }
         state.rec.crlv_reboqueOrigem = 'MANUAL';
-        await avancarEtapaDocumentosComTipo('rec', 'crlv_reboque', 'rec_cnh_manual', 'rec_crlv_manual');
+        await avancarEtapaDocumentosComTipo('rec', 'crlv_reboque', 'rec_cnh_manual', 'rec_crlv_manual', exigeTipoCatalogoManual('reboque') ? tipoVeiculo : '');
     } catch (e) {
         mostrarErroTela(e.message);
         if (statusEl) { statusEl.textContent = e.message; statusEl.classList.add('erro'); }

@@ -36,10 +36,10 @@ try {
     $reb = ['exige_carreta' => 1, 'veiculo_tipo_talent' => 'Cavalo Mecânico', 'reboque_tipo_talent' => 'Sider'];
     $novo = static fn (string $tipo, string $etapa, string $placa, array $extra = []): array => carAtendimento($amb, $tipo, $etapa, $placa, $reb + $extra);
     $mReb = static fn (array $at, array $c = [], array $env = []) => carDoc($amb, 'preencher-manual', array_replace([
-        'id_atendimento' => $at['id'], 'tipo' => 'crlv_reboque', 'placa' => 'REB1A23', 'exercicio' => 2026, 'uf' => 'MG', 'rntc' => '87654321', 'tipo_veiculo' => 'SEMIRREBOQUE',
+        'id_atendimento' => $at['id'], 'tipo' => 'crlv_reboque', 'placa' => 'REB1A23', 'exercicio' => 2026, 'uf' => 'MG', 'rntc' => '87654321', 'tipo_veiculo' => 'Sider',
     ], $c), $env + ['QA_HOJE' => '2026-12-07']);
     $mCrlv = static fn (array $at, array $c = [], array $env = []) => carDoc($amb, 'preencher-manual', array_replace([
-        'id_atendimento' => $at['id'], 'tipo' => 'crlv', 'placa' => 'CAV1A23', 'exercicio' => 2026, 'uf' => 'SP', 'rntc' => '12345678', 'tipo_veiculo' => 'CAMINHAO',
+        'id_atendimento' => $at['id'], 'tipo' => 'crlv', 'placa' => 'CAV1A23', 'exercicio' => 2026, 'uf' => 'SP', 'rntc' => '12345678', 'tipo_veiculo' => 'Truck',
     ], $c), $env + ['QA_HOJE' => '2026-12-07']);
     $mCnh = static fn (array $at, array $c = [], array $env = []) => carDoc($amb, 'preencher-manual', array_replace([
         'id_atendimento' => $at['id'], 'tipo' => 'cnh', 'nome' => 'JOAO DA SILVA', 'cpf' => '11144477735', 'validade' => '2035-12-31',
@@ -300,8 +300,8 @@ try {
     $row = carRow($amb, $ar['id']);
     carAfirmar('crlv_reboque: leitura VIO iniciada durante a espera -> 409 em validacao e nada gravado', $r['status'] === 409 && str_contains($erro($r), 'em validacao') && $row['crlv_reboque_origem_validacao'] === 'NAO_VALIDADO' && $row['placa_reboque'] === null);
     $ar = $novo('expedicao', 'exp_crlv_reboque', 'RAC5E67');
-    $h1 = carApiIniciar($amb, 'documento', 'preencher-manual', $amb['token'], ['id_atendimento' => $ar['id'], 'tipo' => 'crlv_reboque', 'placa' => 'MXA5E67', 'exercicio' => 2026, 'uf' => 'SP'], ['QA_HOJE' => '2026-12-07']);
-    $h2 = carApiIniciar($amb, 'documento', 'preencher-manual', $amb['token'], ['id_atendimento' => $ar['id'], 'tipo' => 'crlv_reboque', 'placa' => 'MXB5E67', 'exercicio' => 2026, 'uf' => 'RJ'], ['QA_HOJE' => '2026-12-07']);
+    $h1 = carApiIniciar($amb, 'documento', 'preencher-manual', $amb['token'], ['id_atendimento' => $ar['id'], 'tipo' => 'crlv_reboque', 'placa' => 'MXA5E67', 'exercicio' => 2026, 'uf' => 'SP', 'tipo_veiculo' => 'Sider'], ['QA_HOJE' => '2026-12-07']);
+    $h2 = carApiIniciar($amb, 'documento', 'preencher-manual', $amb['token'], ['id_atendimento' => $ar['id'], 'tipo' => 'crlv_reboque', 'placa' => 'MXB5E67', 'exercicio' => 2026, 'uf' => 'RJ', 'tipo_veiculo' => 'Sider'], ['QA_HOJE' => '2026-12-07']);
     $r1 = carApiAguardar($h1);
     $r2 = carApiAguardar($h2);
     $row = carRow($amb, $ar['id']);

@@ -605,12 +605,20 @@ try {
     afirmar('Cenario 29: crlv_rntc NULL persistido no manual sem RNTRC', $atendimentoDao->buscarPorId((int) $at29['id_atendimento'])['crlv_rntc'] === null);
 
     // ------------------------------------------------------------
-    // Cenario 30 -- Preenchimento MANUAL com RNTC invalido (placeholder) ->
-    // bloqueado.
+    // Cenario 30 -- Preenchimento MANUAL com RNTC de caractere repetido
+    // ('xxxxx', '1111', '0') -> ACEITO (decisao do usuario: o manual e livre
+    // quanto a repeticao; o filtro ehValorPlaceholder vale so para a leitura
+    // QR/VIO -- Cenarios 21, 22 e 41).
     // ------------------------------------------------------------
     $at30 = novoAtendimentoCrlv($pdo, $atendimentoDao, $idTotem, 'MAN0030');
     $r30 = $documentoRn->preencherManualCrlv($at30, 'MAN0030', (int) date('Y'), 'SP', 'xxxxx', 'CAMINHAO');
-    afirmar('Cenario 30: preenchimento MANUAL com RNTC placeholder e bloqueado', $r30['pode_avancar'] === false);
+    afirmar('Cenario 30: preenchimento MANUAL com RNTC repetido (xxxxx) e ACEITO (filtro de placeholder so na leitura QR/VIO)', $r30['pode_avancar'] === true && $r30['origem'] === 'MANUAL');
+    afirmar('Cenario 30: RNTC repetido gravado como digitado', $atendimentoDao->buscarPorId((int) $at30['id_atendimento'])['crlv_rntc'] === 'xxxxx');
+    foreach (['1111' => 'MAN030A', '0' => 'MAN030B'] as $rntcRep => $placaRep) {
+        $at30x = novoAtendimentoCrlv($pdo, $atendimentoDao, $idTotem, $placaRep);
+        $r30x = $documentoRn->preencherManualCrlv($at30x, $placaRep, (int) date('Y'), 'SP', (string) $rntcRep, 'string');
+        afirmar("Cenario 30: MANUAL com RNTC '{$rntcRep}' e tipo 'string' aceito", $r30x['pode_avancar'] === true && !str_contains((string) ($r30x['motivo'] ?? ''), 'placeholder'));
+    }
 
     // ------------------------------------------------------------
     // Cenario 31 -- Preenchimento MANUAL com RNTC valido -> permitido.
