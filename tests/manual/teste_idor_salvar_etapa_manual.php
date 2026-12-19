@@ -113,7 +113,7 @@ $dadosIncompleta = base64_encode(json_encode([
     'motorista_cpf' => '11144477735',
 ]));
 $rIncompleta = rodarSubprocesso(__DIR__ . '/_caso_salvar_etapa.php', [$idTotemVitima, $idAtConfirmacao, 'confirmacao', $dadosIncompleta]);
-afirmar("'confirmacao' incompleta responde erro CONFIRMACAO_INCOMPLETA com mensagem fixa e lista de campos", str_contains($rIncompleta['saida'], '"sucesso":false') && str_contains($rIncompleta['saida'], 'CONFIRMACAO_INCOMPLETA') && str_contains($rIncompleta['saida'], 'Nao e possivel continuar: preencha ') && str_contains($rIncompleta['saida'], 'RNTRC') && str_contains($rIncompleta['saida'], '"crlv_rntc"'));
+afirmar("'confirmacao' incompleta responde erro CONFIRMACAO_INCOMPLETA com mensagem fixa e lista de campos", str_contains($rIncompleta['saida'], '"sucesso":false') && str_contains($rIncompleta['saida'], 'CONFIRMACAO_INCOMPLETA') && str_contains($rIncompleta['saida'], 'Nao e possivel continuar: preencha ') && !str_contains($rIncompleta['saida'], 'RNTRC') && !str_contains($rIncompleta['saida'], '"crlv_rntc"'));
 afirmar("'confirmacao' incompleta tambem lista o tipo de veiculo ausente", str_contains($rIncompleta['saida'], '"crlv_tipo_veiculo"'));
 $atIncompleta = $atendimentoDao->buscarPorId($idAtConfirmacao);
 afirmar("'confirmacao' incompleta NAO grava dados nem avanca etapa", $atIncompleta['motorista_nome'] !== 'MOTORISTA LEGITIMO' && $atIncompleta['etapa_atual'] === 'exp_confirmacao');

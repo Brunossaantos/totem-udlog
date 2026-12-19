@@ -158,7 +158,7 @@ class AtendimentoRn
             $ausentes['crlv_uf'] = 'UF do CRLV';
         }
         $rntc = $texto($dados['crlv_rntc'] ?? null);
-        if ($rntc === '' || strlen($rntc) > 20) {
+        if ($rntc !== '' && strlen($rntc) > 20) {
             $ausentes['crlv_rntc'] = 'RNTRC';
         }
         $tipo = $texto($dados['crlv_tipo_veiculo'] ?? null);

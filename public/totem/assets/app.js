@@ -2168,7 +2168,6 @@ function camposObrigatoriosConfirma() {
         { id: 'confCnhValidade', rotulo: 'CNH validade' },
         { id: 'confCrlvAno', rotulo: 'CRLV ano' },
         { id: 'confCrlvUf', rotulo: 'UF do CRLV' },
-        { id: 'confCrlvRntc', rotulo: 'RNTRC' },
         { id: 'confCrlvTipoVeiculo', rotulo: 'Tipo de veículo' },
     ];
 }
@@ -2333,7 +2332,7 @@ function telaConfirma(tipoTexto) {
             linhaConfirmaLeitura('Placa', 'confPlaca', state.placa)
             + linhaConfirmaUf('confCrlvUf', d.crlv_uf || '')
             + linhaConfirma('Ano do CRLV', 'confCrlvAno', apenasDigitos(d.crlv_ano, 4), true, false, false, ATTR_ANO_CRLV)
-            + linhaConfirma('RNTRC', 'confCrlvRntc', apenasDigitos(d.crlv_rntc, 14), true, false, false, ATTR_RNTC)
+            + linhaConfirma('RNTRC (opcional)', 'confCrlvRntc', apenasDigitos(d.crlv_rntc, 14), false, false, false, ATTR_RNTC)
             + (carretaAtivaConfirma
                 ? linhaConfirmaLeitura('Tipo do veículo', 'confVeiculoTipoTalent', d.veiculo_tipo_talent, true, true)
                 : linhaConfirma('Tipo de veículo', 'confCrlvTipoVeiculo', d.crlv_tipo_veiculo, true, true, true)))}

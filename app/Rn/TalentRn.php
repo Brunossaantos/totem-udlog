@@ -117,7 +117,7 @@ class TalentRn
         if ($carretaAtiva && mb_strlen($tipoVeiculo) > self::TIPO_TALENT_MAX) {
             throw new \RuntimeException('veiculo_invalido');
         }
-        if ($placa === '' || !in_array($uf, DocumentoRn::UFS_VALIDAS, true) || $rntc === '' || $tipoVeiculo === '') {
+        if ($placa === '' || !in_array($uf, DocumentoRn::UFS_VALIDAS, true) || $tipoVeiculo === '') {
             throw new \RuntimeException('veiculo_invalido');
         }
 
@@ -141,7 +141,7 @@ class TalentRn
             'cnpjArmazem' => $cnpjArmazem,
             'cnpjDepositante' => $cnpjDepositante,
             'tipoEmbDesemb' => $tipoEmbDesemb,
-            'veiculo' => ['placa' => $placa, 'uf' => $uf, 'rntc' => $rntc, 'tipo' => $tipoVeiculo],
+            'veiculo' => ['placa' => $placa, 'uf' => $uf, 'rntc' => $rntc !== '' ? $rntc : 0, 'tipo' => $tipoVeiculo],
             'motorista' => $motorista,
         ];
 

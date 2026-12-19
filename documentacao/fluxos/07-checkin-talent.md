@@ -17,7 +17,7 @@ Motorista; backend (`AtendimentoController::finalizar`, `TalentRn`, `TalentClien
 1. Tipo válido e atendimento `em_andamento`. `[CÓDIGO]`
 2. Etapa `exp_confirmacao`/`rec_confirmacao`.
 3. CNH e CRLV aprovados.
-4. RNTRC e tipo de veículo não vazios (senão 422 `CONFIRMACAO_INCOMPLETA`).
+4. Tipo de veículo não vazio (senão 422 `CONFIRMACAO_INCOMPLETA`). O RNTRC não é exigido: vazio vai ao Talent como `0` (inteiro).
 5. Totem com empresa ATIVA (senão 500 "Totem sem empresa/armazém configurado").
 6. Recebimento: todas as notas com `numero_nota` (422 `NOTAS_SEM_NUMERO`). Expedição: `ordem_coleta` não vazia (422).
 7. `TALENT_CHECKIN_ATIVO` exatamente `true` (senão 503 `TALENT_CHECKIN_DESATIVADO`, fail-closed). Padrão em `.env.example`: `false`. Produção: `true`, confirmado pelo responsável do projeto em 2026-10-10. `[AMBIENTE-TERCEIRO]`

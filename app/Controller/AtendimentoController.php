@@ -905,9 +905,6 @@ class AtendimentoController
             return ['mensagem' => 'Documentos obrigatorios pendentes/invalidos', 'http' => 400];
         }
         $ausentesFinal = [];
-        if (trim((string) ($atendimento['crlv_rntc'] ?? '')) === '') {
-            $ausentesFinal['crlv_rntc'] = 'RNTRC';
-        }
         if (trim((string) ($atendimento['crlv_tipo_veiculo'] ?? '')) === '') {
             $ausentesFinal['crlv_tipo_veiculo'] = 'tipo de veiculo';
         }

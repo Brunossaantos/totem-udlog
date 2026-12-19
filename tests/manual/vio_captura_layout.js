@@ -411,14 +411,14 @@ async function exercitarConfirmacao(page) {
             iniciarApp();
             state.idAtendimento = 99; state.tipo = tipo; state.tela = k + '_confirma'; state.placa = 'ABC1D23';
             state[k] = k === 'exp' ? estadoExpVazio() : estadoRecVazio();
-            state.dados = Object.assign({}, cheios, { crlv_rntc: '' });
+            state.dados = Object.assign({}, cheios, { crlv_ano: '', crlv_rntc: '' }); // RNTRC opcional: o bloqueio e exercitado com outro obrigatorio (Ano do CRLV)
             montarConfirma();
-            const rntrc = document.getElementById('confCrlvRntc');
+            const rntrc = document.getElementById('confCrlvAno');
             const rotulo = rntrc.parentElement.textContent;
             destinos.length = 0; chamadas.length = 0;
             await confirmarDados();
             const vazio = caixaInfo();
-            r[k + 'Vazio'] = { ...vazio, destinos: destinos.length, chamadas: chamadas.length, rotuloObrig: /RNTRC/.test(rotulo) && rotulo.includes('*'), ph: rntrc.placeholder,
+            r[k + 'Vazio'] = { ...vazio, destinos: destinos.length, chamadas: chamadas.length, rotuloObrig: /Ano do CRLV/.test(rotulo) && rotulo.includes('*'), ph: rntrc.placeholder,
                 marcado: rntrc.classList.contains('campo-invalido') && !!rntrc.nextElementSibling && rntrc.nextElementSibling.textContent === 'Obrigatório' };
             document.querySelector('#modalCaixa button').click();
             r[k + 'Foco'] = document.activeElement === rntrc && !document.getElementById('modalFundo').classList.contains('aberto');
@@ -549,7 +549,7 @@ async function exercitarConfirmacaoLayout(page, tipo, variante) {
         const inv = [...document.querySelectorAll('.campo-invalido')];
         r.erro = inv.map(e => ({ id: e.id, borda: parseFloat(getComputedStyle(e).borderTopWidth), cor: getComputedStyle(e).borderTopColor, txt: e.nextElementSibling && e.nextElementSibling.textContent }));
         r.erroNaoEnviou = corpos.length === 0;
-        r.modal = document.getElementById('modalFundo').classList.contains('aberto') && /Preencha os campos obrigatórios: Motorista, RNTRC\./.test(document.getElementById('modalCaixa').textContent);
+        r.modal = document.getElementById('modalFundo').classList.contains('aberto') && /Preencha os campos obrigatórios: Motorista\.(?! )/.test(document.getElementById('modalCaixa').textContent);
         document.querySelector('#modalCaixa button').click();
         r.focoPrimeiro = document.activeElement === mot;
         fecharTeclado();
@@ -1303,13 +1303,13 @@ async function main() {
             const cf = await exercitarConfirmacao(page);
             for (const k of ['exp', 'rec']) {
                 const v = cf[k + 'Vazio'];
-                ok(v.aberto && v.titulo === 'Não é possível continuar' && v.texto === 'Preencha os campos obrigatórios: RNTRC.' && v.destinos === 0 && v.chamadas === 0, `${viewport.width}: ${k} RNTRC vazio nao envia nem avanca e lista RNTRC no modal`);
+                ok(v.aberto && v.titulo === 'Não é possível continuar' && v.texto === 'Preencha os campos obrigatórios: CRLV ano.' && v.destinos === 0 && v.chamadas === 0, `${viewport.width}: ${k} Ano do CRLV vazio (RNTRC vazio junto) nao envia nem avanca e lista so CRLV ano, sem RNTRC`);
                 ok(v.botoes.length === 1 && v.botoes[0].t === 'Voltar e preencher' && v.botoes[0].h >= 88 && v.dentro, `${viewport.width}: ${k} modal com botao >= 88px e sem overflow`);
-                ok(v.rotuloObrig && v.ph === 'obrigatório' && v.marcado, `${viewport.width}: ${k} RNTRC editavel, marcado obrigatorio e destacado com texto`);
+                ok(v.rotuloObrig && v.ph === 'obrigatório' && v.marcado, `${viewport.width}: ${k} Ano do CRLV editavel, marcado obrigatorio e destacado com texto`);
                 ok(cf[k + 'Foco'], `${viewport.width}: ${k} Voltar e preencher fecha e foca o primeiro campo vazio`);
                 const t = cf[k + 'Todos'];
                 const rotAtend = k === 'exp' ? 'Placa, Ordem de coleta' : 'Placa, Cliente';
-                ok(t.aberto && t.chamadas === 0 && t.n === t.esperado && t.n === 7 && t.dentro && t.texto.indexOf('Preencha os campos obrigatórios: Motorista') === 0 && t.texto.indexOf('RNTRC') > 0 && t.texto.endsWith(`Faltam dados do atendimento: ${rotAtend}. Procure o atendente na portaria.`), `${viewport.width}: ${k} todos vazios (espacos) listados no mesmo modal, sem overflow`);
+                ok(t.aberto && t.chamadas === 0 && t.n === t.esperado && t.n === 6 && t.dentro && t.texto.indexOf('Preencha os campos obrigatórios: Motorista') === 0 && t.texto.indexOf('RNTRC') === -1 && t.texto.endsWith(`Faltam dados do atendimento: ${rotAtend}. Procure o atendente na portaria.`), `${viewport.width}: ${k} todos vazios (espacos) listados no mesmo modal, sem overflow`);
                 ok(t.botoes.map(b => b.t).join('|') === 'Voltar e preencher|Cancelar atendimento' && t.botoes.every(b => b.h >= 88), `${viewport.width}: ${k} modal misto com Voltar e preencher + Cancelar, >= 88px`);
                 ok(cf[k + 'Leitura'].every(l => l.ro && !l.kb && !l.req && !l.marca && l.fonte >= 15 && l.fundo === 'rgb(242, 242, 242)' && l.cor === 'rgb(58, 58, 58)'), `${viewport.width}: ${k} placa/${k === 'exp' ? 'ordem' : 'cliente'} somente leitura, sem teclado, sem marca de obrigatorio, legiveis`);
                 ok(cf[k + 'Leitura'][0].valor === 'ABC1D23' && cf[k + 'EditaveisSemLeitura'], `${viewport.width}: ${k} leitura mostra valor do atendimento e nao e campo editavel validado`);
@@ -1340,7 +1340,7 @@ async function main() {
                 // ALTERADO (nome 60): com 60 caracteres o textarea nao passa de 2 linhas (104px); deixa de ser possivel provar o crescimento,
                 // entao o teste passa a exigir limite de 60 respeitado, sem corte, altura nunca menor e nunca maior que o limite de 5 linhas.
                 ok(L.tecladoAberto && L.hDepois >= L.hAntes && L.digitouSemCorte && L.hVolta <= L.hDepois && L.hDepois <= 5 * 36 + 32, `${tg} teclado virtual digita no textarea respeitando o limite de 60 caracteres, sem corte (${L.hAntes} -> ${L.hDepois}px) e apagar nao quebra o layout (${L.hVolta}px)`);
-                ok(L.erro.length === 2 && L.erro.every(e => e.borda >= 3 && e.cor === 'rgb(163, 45, 45)' && e.txt === 'Obrigatório') && L.erroNaoEnviou && L.modal && L.focoPrimeiro, `${tg} erro com borda + "Obrigatório", modal e foco no primeiro campo invalido`);
+                ok(L.erro.length === 1 && L.erro.every(e => e.borda >= 3 && e.cor === 'rgb(163, 45, 45)' && e.txt === 'Obrigatório') && L.erroNaoEnviou && L.modal && L.focoPrimeiro, `${tg} erro com borda + "Obrigatório", modal e foco no primeiro campo invalido`);
                 ok(L.payload === 'cnh_numero,cnh_validade,crlv_ano,crlv_rntc,crlv_tipo_veiculo,crlv_uf,motorista_cpf,motorista_nome' && L.payloadNome && L.payloadEtapa, `${tg} payload de salvar-etapa (7 campos + cnh_numero)`);
                 console.log(`  confirma ${viewport.width}x${viewport.height} ${tipoC}/${variante}: valor ${Math.min(...L.fontes)}px, rotulo ${L.rotuloFonte}px, nome ${L.motH}px (${L.motLinhas} linhas)${tipoC === 'recebimento' ? ', cliente ' + L.cliH + 'px (' + L.cliLinhas + ' linhas)' : ''}, Confirmar ${L.btn.h}px, rolagem ${L.rolagem ? 'sim' : 'nao'} (${L.alturaConteudo}/${L.alturaTela})`);
                 if (process.env.CAPTURAS_DIR && variante === 'sem-espaco') {

@@ -127,7 +127,7 @@ Check-in no Talent. Detalhes do payload e do cliente HTTP: [talent-checkin.md](t
 |---|---|---|
 | 404 | `Atendimento nao encontrado` | só texto |
 | 400 | `Atendimento nao esta em andamento` / `... etapa esperada para finalizar` / `Documentos obrigatorios pendentes/invalidos` | só texto |
-| 422 | `Nao e possivel continuar: preencha RNTRC, tipo de veiculo` | campo `codigo` = `CONFIRMACAO_INCOMPLETA` |
+| 422 | `Nao e possivel continuar: preencha tipo de veiculo` (o RNTRC não é mais exigido) | campo `codigo` = `CONFIRMACAO_INCOMPLETA` |
 | 500 | `Totem sem empresa/armazem configurado para envio ao Talent` (inclui empresa **inativa**) | só texto |
 | 422 | `Existem notas fiscais sem numero definido (NOTAS_SEM_NUMERO)` (Recebimento) ou `Atendimento sem ordem de coleta selecionada` (Expedição) | **só no texto** |
 | 503 | `Envio ao Talent temporariamente desativado (TALENT_CHECKIN_DESATIVADO)` | **só no texto** |

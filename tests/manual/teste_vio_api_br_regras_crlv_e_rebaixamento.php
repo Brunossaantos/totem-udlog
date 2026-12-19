@@ -737,12 +737,13 @@ try {
     $atRec = ['tipo' => 'recebimento', 'placa' => 'ABC1234', 'ordem_coleta' => null, 'cliente_nome' => 'CLIENTE X'];
     afirmar('Cenario 38: confirmacao completa (Expedicao) sem campos ausentes', $atendimentoRn->camposObrigatoriosAusentes($atExp, $dadosConfirmacao()) === []);
     afirmar('Cenario 38: confirmacao completa (Recebimento) sem campos ausentes', $atendimentoRn->camposObrigatoriosAusentes($atRec, $dadosConfirmacao()) === []);
-    afirmar('Cenario 38: RNTRC vazio/espacos e recusado', array_keys($atendimentoRn->camposObrigatoriosAusentes($atExp, $dadosConfirmacao(['crlv_rntc' => '   ']))) === ['crlv_rntc']);
+    afirmar('Cenario 38: RNTRC vazio/espacos NAO e mais recusado (opcional; 2026-12-18)', $atendimentoRn->camposObrigatoriosAusentes($atExp, $dadosConfirmacao(['crlv_rntc' => '   '])) === []);
+    afirmar('Cenario 38: RNTRC com mais de 20 caracteres segue recusado', array_keys($atendimentoRn->camposObrigatoriosAusentes($atExp, $dadosConfirmacao(['crlv_rntc' => str_repeat('9', 21)]))) === ['crlv_rntc']);
     afirmar('Cenario 38: CPF invalido e recusado', array_keys($atendimentoRn->camposObrigatoriosAusentes($atExp, $dadosConfirmacao(['motorista_cpf' => '111.111.111-11']))) === ['motorista_cpf']);
     afirmar('Cenario 38: UF fora da lista e recusada', array_keys($atendimentoRn->camposObrigatoriosAusentes($atExp, $dadosConfirmacao(['crlv_uf' => 'XX']))) === ['crlv_uf']);
     afirmar('Cenario 38: cliente ausente (Recebimento) e recusado', array_keys($atendimentoRn->camposObrigatoriosAusentes(array_replace($atRec, ['cliente_nome' => '']), $dadosConfirmacao())) === ['cliente']);
     afirmar('Cenario 38: ordem de coleta ausente (Expedicao) e recusada', array_keys($atendimentoRn->camposObrigatoriosAusentes(array_replace($atExp, ['ordem_coleta' => null]), $dadosConfirmacao())) === ['ordem_coleta']);
-    afirmar('Cenario 38: payload vazio lista todos os campos editaveis', count($atendimentoRn->camposObrigatoriosAusentes($atExp, [])) === 7);
+    afirmar('Cenario 38: payload vazio lista todos os campos editaveis', count($atendimentoRn->camposObrigatoriosAusentes($atExp, [])) === 6);
     afirmar('Cenario 38: tipo de veiculo vazio e recusado na confirmacao', array_keys($atendimentoRn->camposObrigatoriosAusentes($atExp, $dadosConfirmacao(['crlv_tipo_veiculo' => '  ']))) === ['crlv_tipo_veiculo']);
     afirmar('Cenario 38: tipo de veiculo com mais de 60 caracteres e recusado', array_keys($atendimentoRn->camposObrigatoriosAusentes($atExp, $dadosConfirmacao(['crlv_tipo_veiculo' => str_repeat('A', 61)]))) === ['crlv_tipo_veiculo']);
 

@@ -179,7 +179,7 @@ Fluxo: [CNH, CRLV, QR e VIO](fluxos/05-cnh-crlv-qr-vio.md).
 - Pré-requisito: estado de leitura `completed`, `qr_type=vio` e `dados_leitura` em formato de objeto. **[C]**
 - **CNH aprovada:** nome não vazio e não placeholder (texto genérico ou caracteres todos iguais), CPF válido com dígito verificador, validade válida e **não vencida** (o próprio dia da validade ainda vale).
 - **CRLV aprovado:** exercício inteiro exato (até 32767), UF entre as 27, nenhum campo placeholder e **placa do CRLV igual à placa do atendimento**.
-- **RNTRC e Tipo do veículo são opcionais na leitura** (ficam NULL) e **obrigatórios na confirmação e no `finalizar`** (422 `CONFIRMACAO_INCOMPLETA` com `campos`/`rotulos`).
+- **RNTRC é opcional em todas as etapas** (leitura, confirmação e `finalizar`; vazio fica NULL e o check-in Talent envia `veiculo.rntc = 0` inteiro; preenchido vai como string). **Tipo do veículo** é opcional na leitura e **obrigatório na confirmação e no `finalizar`** (422 `CONFIRMACAO_INCOMPLETA` com `campos`/`rotulos`).
 - A comparação (`compare`) é **só diagnóstica**: é normalizada e guardada, mas não decide aprovação. **[C]** [T: teste_vio_api_br_regras_crlv_e_rebaixamento, teste_vio_comparacao_diagnostica]
 - Gravação atômica com CAS por `tentativa_id`; tentativa obsoleta responde `persistencia_nao_vigente`. **[C]**
 
@@ -197,7 +197,7 @@ Fluxo: [CNH, CRLV, QR e VIO](fluxos/05-cnh-crlv-qr-vio.md).
 
 ### 5.6 Confirmação dos dados
 
-Campos obrigatórios (422 `CONFIRMACAO_INCOMPLETA` se faltar): placa; nome; CPF válido **com DV**; validade válida; ano > 0; UF das 27; RNTRC (1 a 20 caracteres); Tipo (1 a 60); OC (Expedição) ou cliente (Recebimento). Placa, OC e cliente aparecem somente leitura. **[C]**
+Campos obrigatórios (422 `CONFIRMACAO_INCOMPLETA` se faltar): placa; nome; CPF válido **com DV**; validade válida; ano > 0; UF das 27; Tipo (1 a 60); OC (Expedição) ou cliente (Recebimento). Placa, OC e cliente aparecem somente leitura. **[C]**
 
 **Entradas do motorista no totem** (tela manual da CNH e "Confirme os dados", Expedição e Recebimento): o nome aceita só letras (Unicode, inclusive acentuadas) e espaço; o CPF, só números, no máximo 11 (valor pré-preenchido com pontuação aparece só com dígitos), com o DV validado **só no backend**; a validade da CNH usa máscara `DD-MM-AAAA` (rótulo "Validade (DD-MM-AAAA)"), exibe valores do sistema (`AAAA-MM-DD` ou `DD/MM/AAAA`) em `DD-MM-AAAA` e **envia ao backend como `AAAA-MM-DD`**. O backend não mudou e só aceita `AAAA-MM-DD` ou `DD/MM/AAAA` (`AtendimentoRn::normalizarDataParaComparacao`, `DocumentoRn::normalizarData`). Data incompleta ou inexistente (por exemplo, 31-02-2030) não chama a API e mostra "Informe a validade no formato DD-MM-AAAA"; validade vazia mantém a mensagem e a obrigatoriedade anteriores. Limitação: nomes vindos da CNH com apóstrofo, hífen ou ponto só são alterados se o motorista editar o campo (o filtro roda ao digitar). **[C]** [T: vio_captura_layout.js]
 
@@ -229,7 +229,7 @@ Fluxo: [check-in Talent](fluxos/07-checkin-talent.md).
 
 1. `em_andamento` e etapa `exp_confirmacao`/`rec_confirmacao`.
 2. CNH e CRLV aprovados.
-3. RNTRC e Tipo preenchidos (422 `CONFIRMACAO_INCOMPLETA`).
+3. Tipo preenchido (422 `CONFIRMACAO_INCOMPLETA`); RNTRC é opcional.
 4. Totem vinculado a empresa **ativa** (o CNPJ do armazém vem de `tb_empresa`, nunca do front); senão 500.
 5. Recebimento: todas as notas com número (422 `NOTAS_SEM_NUMERO`). Expedição: OC não vazia (422).
 6. **`TALENT_CHECKIN_ATIVO` exatamente `true`**; qualquer outro valor = 503 `TALENT_CHECKIN_DESATIVADO` (fail-closed). O `.env.example` traz `false`; em produção está `true` (confirmado pelo responsável do projeto em 2026-10-10).

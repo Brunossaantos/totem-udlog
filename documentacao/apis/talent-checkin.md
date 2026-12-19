@@ -23,7 +23,7 @@ A seção "REFINAMENTO 2" de `docs/manual_talent.md` (valores em minúsculas) es
 
 ## Payload
 
-Montado em `TalentRn::montarPayload`. Qualquer falha de montagem vira `ERRO_REPROCESSAVEL` com categoria `erro_montagem_payload` (sem chamar o Talent): CNPJ do armazém (`tb_empresa.cnpj`) ou do depositante (`tb_atendimento.cliente_cnpj`) sem 14 dígitos, tipo de atendimento inválido, placa/UF/RNTRC/tipo do veículo ausentes, CPF do motorista sem 11 dígitos, nome vazio, `doctos` impossíveis. **[C]**
+Montado em `TalentRn::montarPayload`. Qualquer falha de montagem vira `ERRO_REPROCESSAVEL` com categoria `erro_montagem_payload` (sem chamar o Talent): CNPJ do armazém (`tb_empresa.cnpj`) ou do depositante (`tb_atendimento.cliente_cnpj`) sem 14 dígitos, tipo de atendimento inválido, placa/UF/tipo do veículo ausentes (o RNTRC não é mais obrigatório), CPF do motorista sem 11 dígitos, nome vazio, `doctos` impossíveis. **[C]**
 
 Exemplo fictício (Expedição, com ajudante):
 
@@ -45,7 +45,7 @@ Exemplo fictício (Expedição, com ajudante):
 | `cnpjArmazem` | `tb_empresa.cnpj` da empresa do totem (14 dígitos) |
 | `cnpjDepositante` | `tb_atendimento.cliente_cnpj` (14 dígitos) |
 | `tipoEmbDesemb` | `Embarque` (expedição) ou `Desembarque` (recebimento), capitalizados |
-| `veiculo` | `placa` (só A-Z0-9, maiúscula), `uf` (lista de UFs válidas), `rntc`, `tipo` (do CRLV) |
+| `veiculo` | `placa` (só A-Z0-9, maiúscula), `uf` (lista de UFs válidas), `rntc` (opcional: vazio/ausente é enviado como o número inteiro `0`, nunca `null` nem string vazia; preenchido vai como string, como antes), `tipo` (do CRLV) |
 | `motorista` | `cpf` (11 dígitos), `nome` |
 | `nomeTransportadora` | Só na Expedição: `tb_atendimento.transportadora_nome` (lido de `tb_ordens_coleta.transportadora_nome` na seleção da OC), normalizado e limitado a **50 caracteres**. Vazio/ausente e Recebimento: omitido. O manual não documenta o tamanho máximo deste campo: o limite de 50 vem do contrato do SIC (decisão conservadora). **[P]** |
 | `exigePesagem`, `temPernoite` | Só com `TALENT_ENVIAR_PESAGEM_PERNOITE` diferente de `false`. `exigePesagem` = `tb_cliente.exige_pesagem` (fallback `true`); `temPernoite` = `tb_cliente.tem_pernoite` por CNPJ (cliente inexistente, ambíguo ou consulta indisponível = `false`), sempre booleano |
