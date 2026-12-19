@@ -186,8 +186,10 @@ class AtendimentoNotaDao
         $stmt->execute(['id' => $idAtendimento]);
         $ocupadas = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
 
-        for ($ordem = 1; $ordem <= 5; $ordem++) {
-            if (!in_array($ordem, $ocupadas, true)) {
+        $ocupadas = array_flip($ocupadas);
+
+        for ($ordem = 1; $ordem <= \Util\NotaArquivoStorage::ORDEM_MAXIMA; $ordem++) {
+            if (!isset($ocupadas[$ordem])) {
                 return $ordem;
             }
         }

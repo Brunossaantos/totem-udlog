@@ -6,7 +6,7 @@ Legenda de confiança: ver [README](README.md#legenda-de-confiança).
 
 ## Objetivo
 
-No **Recebimento**, digitalizar de 1 a 5 notas fiscais com o scanner, registrar o número de cada nota, tentar identificar o cliente por OCR (no navegador) e consolidar o resultado em `concluir-digitalizacao`. `[CÓDIGO]`
+No **Recebimento**, digitalizar 1 ou mais notas fiscais (sem limite máximo) com o scanner, registrar o número de cada nota, tentar identificar o cliente por OCR (no navegador) e consolidar o resultado em `concluir-digitalizacao`. `[CÓDIGO]`
 
 ## Atores
 
@@ -18,9 +18,9 @@ Atendimento de Recebimento `em_andamento`, etapa `digitalizacao_notas` (definida
 
 ## Etapas do motorista
 
-1. `rec_digitaliza`: a câmera abre (resolução ideal 4096x3072). "Capturar nota" gera uma prévia; "Usar imagem" envia, "Refazer" descarta. O contador mostra "N de 5". "Finalizar digitalização" habilita com 1 nota ou mais; com 5 notas a captura é desabilitada. `[CÓDIGO]`
-   - **Mensagem de próxima nota:** após salvar cada nota, uma faixa azul (texto branco, `role=status`) mostra "Nota N de 5 salva! Coloque a próxima nota no scanner ou toque em Finalizar digitalização."; na 5ª nota, "Limite de 5 notas atingido. Toque em Finalizar digitalização.". Não há temporizador: a faixa some ao tocar "Capturar nota" ou "Refazer", em caso de erro ou ao trocar de tela, e não aparece durante o envio nem após erro de upload. Substitui o antigo aviso "Documento salvo". `[CÓDIGO]` `[TESTE: vio_captura_layout.js]`
-2. `rec_revisao_numeros`: cada nota precisa de número confirmado. Se o OCR sugeriu número com confiança alta, abre modal de confirmação; senão, teclado numérico. "Adicionar outra nota" volta a `rec_digitaliza` se há menos de 5; "Continuar" só habilita com todas confirmadas. `[CÓDIGO]`
+1. `rec_digitaliza`: a câmera abre (resolução ideal 4096x3072). "Capturar nota" gera uma prévia; "Usar imagem" envia, "Refazer" descarta. O contador mostra só o total já salvo (sem "de 5"). "Finalizar digitalização" (botão que encerra a inclusão) habilita com 1 nota ou mais; a captura nunca é desabilitada por quantidade. A tela chega aqui direto do botão Avançar da placa, sem pergunta de quantidade. `[CÓDIGO]`
+   - **Mensagem de próxima nota:** após salvar cada nota, uma faixa azul (texto branco, `role=status`) mostra "Nota N salva! Coloque a próxima nota no scanner ou toque em Finalizar digitalização." (a mesma mensagem em qualquer nota; não existe mais mensagem de limite). Não há temporizador: a faixa some ao tocar "Capturar nota" ou "Refazer", em caso de erro ou ao trocar de tela, e não aparece durante o envio nem após erro de upload. Substitui o antigo aviso "Documento salvo". `[CÓDIGO]` `[TESTE: vio_captura_layout.js]`
+2. `rec_revisao_numeros`: cada nota precisa de número confirmado. Se o OCR sugeriu número com confiança alta, abre modal de confirmação; senão, teclado numérico. "Adicionar outra nota" volta a `rec_digitaliza` sem limite de notas; "Continuar" só habilita com todas confirmadas. `[CÓDIGO]`
 3. Na revisão o motorista pode **excluir** uma nota (modal do número, com confirmação). Se zerar as notas, volta a `rec_digitaliza`. `[CÓDIGO]`
 4. "Continuar" chama `concluir-digitalizacao`; o destino é `rec_cnh_qr` (cliente identificado) ou `rec_cliente` (não identificado). `[CÓDIGO]`
 
@@ -36,7 +36,7 @@ Atendimento de Recebimento `em_andamento`, etapa `digitalizacao_notas` (definida
 - Corpo: `id_atendimento`, `imagem` (data URL JPEG), `uid` (`client_uid`, 8 a 64 caracteres `A-Za-z0-9_-`, gerado no front com `crypto.randomUUID`) e `chave` (sempre nula; P26). `[CÓDIGO]`
 - Todo o processamento roda sob transação com `SELECT ... FOR UPDATE` do atendimento, serializando uploads do mesmo atendimento. Falha de lock (1205/1213) vira 503. `[CÓDIGO]`
 - **Idempotência por `client_uid`:** UNIQUE (`id_atendimento`, `client_uid`). Se a nota com o `uid` já existe, responde 200 com `reaproveitada=true` e os mesmos `id_nota`/`ordem`. `[CÓDIGO]` `[TESTE: teste_hardening_r4_uid_reconciliacao]`
-- Limite de 5: a 6ª nota é recusada; `ordem` é a primeira posição livre de 1 a 5. `[CÓDIGO]`
+- Sem limite de quantidade: `ordem` é a primeira posição livre a partir de 1 (reusa a menor posição liberada por uma exclusão). Teto técnico remanescente: a coluna `tb_atendimento_nota.ordem` é `TINYINT UNSIGNED` (máx. 255), então a nota de ordem 256 é recusada com 400 "Quantidade maxima de notas fiscais por atendimento atingida" e uma `ordem` informada fora de 1..255 com 400 "Ordem da nota invalida", sempre sem erro de SQL e sem gravar a imagem. O arquivo `nota_NN.jpg` usa `%02d` (nota_01 a nota_99, nota_100 a nota_255); `NotaArquivoStorage` aceita exatamente esse formato para ordem 1..255. `[CÓDIGO]` `[TESTE: teste_recebimento_sem_limite_notas]`
 - Validação da imagem (fail-closed): máximo de 5 MiB (`NOTA_IMAGEM_MAX_BYTES`), assinatura JPEG e EOI, dimensões até 5000 px por lado e 13.000.000 px de área, decodificação GD completa. Risco residual aceito: JPEG truncado com EOI forjado. `[CÓDIGO]` `[TESTE: teste_validacao_jpeg_seguro]`
 - Gravação em `STORAGE_PATH/<pasta_documentos>/nota_NN.jpg` (fora do `public_html`) e inserção da linha em `tb_atendimento_nota`. Em erro ou rollback, a compensação apaga o arquivo. `[CÓDIGO]`
 - Não há teto de tamanho do corpo HTTP em `nota.php` antes do `json_decode` (diferente de `documento.php`); valem os limites do PHP/servidor e os 5 MiB do binário decodificado. `[CÓDIGO]`
@@ -74,7 +74,7 @@ Sob lock; só dígitos; remove zeros à esquerda; 1 a 9 dígitos. Origem `OCR` (
 Sob `FOR UPDATE` do atendimento e das notas: `[CÓDIGO]`
 
 1. Exige `em_andamento`. Se a etapa já é a de destino ou posterior, responde 200 idempotente; senão, se não é `digitalizacao_notas`, responde 400.
-2. Exige de 1 a 5 notas.
+2. Exige no mínimo 1 nota (sem máximo).
 3. Notas com OCR `PENDENTE`/`PROCESSANDO` e idade menor que 120 s bloqueiam com 409 `OCR_EM_ANDAMENTO` e a lista `ordens_em_processamento`.
 4. **`CONCLUIR_EXIGE_NUMERO_NOTA`** (variável opcional; só o texto `true` a liga):
    - **Ligada:** `concluir-digitalizacao` responde 422 `NOTAS_SEM_NUMERO` (`dados.ordens_pendentes`, `total_notas`, `total_pendentes`) se alguma nota ativa não tiver número válido (`NotaFiscalRn::numeroNotaValido`), e o front destaca as notas pendentes; o motorista não avança até corrigir.
@@ -85,7 +85,7 @@ Sob `FOR UPDATE` do atendimento e das notas: `[CÓDIGO]`
 
 ### Exclusão e quarentena (`nota.php?acao=excluir`)
 
-Sob lock: se a nota já não existe, 200 `ja_excluida=true`. A foto vai para quarentena (`nota_NN.jpg.<id_nota>.del`) **antes** de apagar a linha (DELETE físico); rollback restaura a foto; após o commit o `.del` é removido e, se falhar, o cron de quarentena cobre ([09](09-cancelamento-e-abandono.md)). A resposta traz as notas ativas e o estado do cliente. `[CÓDIGO]` `[TESTE: teste_hardening_exclusao (E17 falha preexistente, P55), teste_hardening_r4_restaurar_log]`
+Sob lock: se a nota já não existe, 200 `ja_excluida=true`. A foto vai para quarentena (`nota_NN.jpg.<id_nota>.del`) **antes** de apagar a linha (DELETE físico); rollback restaura a foto; após o commit o `.del` é removido e, se falhar, o cron de quarentena cobre ([09](09-cancelamento-e-abandono.md)); vale para qualquer ordem (1 a 255). A resposta traz as notas ativas e o estado do cliente. `[CÓDIGO]` `[TESTE: teste_hardening_exclusao (E17 falha preexistente, P55), teste_hardening_r4_restaurar_log]`
 
 ## Endpoints envolvidos
 
@@ -112,7 +112,7 @@ Cancelar ou abandonar move as fotos para quarentena (24 h) ([09](09-cancelamento
 - Falha de rede no upload: reconciliação com o mesmo `uid`.
 - Cliente não identificado ou em conflito: `rec_cliente` (busca manual com no máximo uma sugestão, a confirmar por toque; ver [03](03-recebimento.md)).
 - OCR em andamento ao concluir: 409, o front aguarda.
-- Mais de 5 notas: ver [03](03-recebimento.md) (balcão da portaria).
+- Mais de 5 notas: aceitas normalmente (sem balcão da portaria por quantidade); ver [03](03-recebimento.md). Fora do padrão testado de volume: payload do Talent proporcional às fotos (medição em `tests/manual/medicao_recebimento_payload_notas.php`).
 - Inatividade durante captura/OCR: o aviso é adiado até 120 s no total ([09](09-cancelamento-e-abandono.md)).
 
 ## Pendências

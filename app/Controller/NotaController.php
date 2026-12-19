@@ -180,7 +180,7 @@ class NotaController
         $brutaOrdem = $entrada['ordem'] ?? null;
         if ($brutaOrdem !== null && $brutaOrdem !== '') {
             $ordem = (int) $brutaOrdem;
-            if ($ordem < 1 || $ordem > 5) {
+            if ($ordem < 1 || $ordem > NotaArquivoStorage::ORDEM_MAXIMA) {
                 return [null, null, 'Ordem da nota invalida'];
             }
         }
@@ -210,7 +210,7 @@ class NotaController
         $brutaOrdem = $entrada['ordem'] ?? null;
         if ($brutaOrdem !== null && $brutaOrdem !== '') {
             $ordemInformada = (int) $brutaOrdem;
-            if ($ordemInformada < 1 || $ordemInformada > 5) {
+            if ($ordemInformada < 1 || $ordemInformada > NotaArquivoStorage::ORDEM_MAXIMA) {
                 Resposta::erro('Ordem da nota invalida');
             }
         }
@@ -242,10 +242,6 @@ class NotaController
                     }
                 }
 
-                if ($this->notaFiscalRn->contarNotas($idAtendimento) >= 5) {
-                    return ['http' => 400, 'erro' => 'Limite de 5 notas fiscais ja atingido para esse atendimento'];
-                }
-
                 if ($ordemInformada !== null) {
                     if ($this->notaFiscalRn->ordemJaRegistrada($idAtendimento, $ordemInformada)) {
                         return ['http' => 400, 'erro' => 'Ja existe uma nota registrada para essa ordem'];
@@ -254,7 +250,7 @@ class NotaController
                 } else {
                     $ordem = $this->notaFiscalRn->primeiraOrdemLivre($idAtendimento);
                     if ($ordem === null) {
-                        return ['http' => 400, 'erro' => 'Limite de 5 notas fiscais ja atingido para esse atendimento'];
+                        return ['http' => 400, 'erro' => 'Quantidade maxima de notas fiscais por atendimento atingida'];
                     }
                 }
 

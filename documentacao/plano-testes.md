@@ -125,7 +125,7 @@ Verificação prévia sugerida do ambiente (sem tocar dados): rodar `teste_prepe
 
 | ID | Objetivo / risco coberto | Comando | Esperado | Ambiente |
 |---|---|---|---|---|
-| A-VAL-01 | Limite de 5 notas (bloqueio) e exclusão de nota por `id_nota`, quarentena `.del`, lock, concorrência | `php tests/manual/teste_hardening_exclusao.php` | RE-A, **exceto E17 (P55, D1)** | QA |
+| A-VAL-01 | Exclusão de nota por `id_nota` (inclusive ordem >= 6), reuso da menor posição livre, sem limite de 5 notas, quarentena `.del`, lock, concorrência | `php tests/manual/teste_hardening_exclusao.php` | RE-A, **exceto E17 (P55, D1)** | QA |
 | A-VAL-02 | `concluir-digitalizacao` retorna 422 atrás da flag `CONCLUIR_EXIGE_NUMERO_NOTA` | `php tests/manual/teste_hardening_concluir_422.php` | RE-A | QA |
 | A-VAL-03 | `atualizarNumeroNota` respeita VARCHAR(20) (12 cenários) | `php tests/manual/teste_numero_nota_validacao_tamanho.php` | RE-A | não classificado |
 | A-VAL-04 | Validação de JPEG (EOI, dimensão, GD indisponível). Risco residual aceito: JPEG truncado com EOI forjado | `php tests/manual/teste_validacao_jpeg_seguro.php` | RE-A | ZERO banco |
@@ -138,6 +138,8 @@ Verificação prévia sugerida do ambiente (sem tocar dados): rodar `teste_prepe
 | A-VAL-11 | `autocomplete="off"` nos campos do quiosque | `php tests/manual/teste_totem_autocomplete_off.php` | RE-A | ZERO |
 | A-VAL-12 | Aceite LGPD (backend, 14 cenários) | `php tests/manual/teste_lgpd_aceite_backend_seguranca.php` | **Não roda**: falta `_fixtures_lgpd.php` (D6) | QA (pelo cabeçalho) |
 | A-VAL-13 | Busca manual de cliente (Recebimento): `ClienteDao::buscarUnicoPorTermo` e a rota real `cliente.php?acao=buscar` via php-cgi; no máximo um cliente ativo (CNPJ por prefixo, nome por trecho, normalização), 0 ou mais de 1 devolvem lista vazia, só `nome` e `cnpj` | `php tests/manual/teste_busca_cliente_unica.php` | RE-A | QA (php-cgi) |
+| A-VAL-14 | Recebimento sem limite de notas e sem a pergunta de quantidade: `iniciar` -> `digitalizacao_notas`; 1, 5, 6, 8 e 12 notas pelas rotas reais; exclusão e reuso de ordem >= 6; cancelar, abandono (cron) e cron de quarentena com nota_06+; ordem 255/256 (400 sem SQL error); `finalizar` com Talent mock montando N doctos e N anexos | `php tests/manual/teste_recebimento_sem_limite_notas.php` | RE-A | QA |
+| A-VAL-15 | **Medição informativa** (sem aprovação/reprovação): memória de pico e tempo de `montarPayload` + `json_encode` com 1, 5, 6, 10 e 20 notas de JPEG real de 1 a 4 MB, com `memory_limit` ilimitado, 256M e 128M, e `finalizar` real contra Talent mock | `php tests/manual/medicao_recebimento_payload_notas.php [N1,N2,...]` | Imprime a tabela de medição; exit 0 | QA |
 
 ### 2.4 Concorrência (GET_LOCK, CAS, UNIQUE)
 

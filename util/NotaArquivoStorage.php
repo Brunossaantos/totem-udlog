@@ -9,10 +9,12 @@ class NotaArquivoStorage
     public const LIMITE_REMOCOES_POR_EXECUCAO = 500;
 
     private const REGEX_PASTA = '#^\d{4}-\d{2}-\d{2}/[A-Z0-9]{0,10}_\d{6}$#D';
-    private const REGEX_ARQUIVO = '#^nota_0[1-5]\.jpg$#D';
+    public const ORDEM_MAXIMA = 255;
+
+    private const REGEX_ARQUIVO = '#^nota_(\d{2,3})\.jpg$#D';
     private const REGEX_DIR_DATA = '#^\d{4}-\d{2}-\d{2}$#D';
     private const REGEX_DIR_ATENDIMENTO = '#^[A-Z0-9]{0,10}_\d{6}$#D';
-    private const REGEX_QUARENTENA = '#^nota_0[1-5]\.jpg\.\d{1,20}\.del$#D';
+    private const REGEX_QUARENTENA = '#^(nota_\d{2,3}\.jpg)\.\d{1,20}\.del$#D';
 
     public function __construct(private ?string $raiz = null) {}
 
@@ -23,7 +25,18 @@ class NotaArquivoStorage
 
     public static function arquivoValido(mixed $arquivo): bool
     {
-        return is_string($arquivo) && preg_match(self::REGEX_ARQUIVO, $arquivo) === 1;
+        if (!is_string($arquivo) || preg_match(self::REGEX_ARQUIVO, $arquivo, $m) !== 1) {
+            return false;
+        }
+
+        $ordem = (int) $m[1];
+
+        return $ordem >= 1 && $ordem <= self::ORDEM_MAXIMA && sprintf('nota_%02d.jpg', $ordem) === $arquivo;
+    }
+
+    private static function nomeQuarentenaValido(string $nome): bool
+    {
+        return preg_match(self::REGEX_QUARENTENA, $nome, $m) === 1 && self::arquivoValido($m[1]);
     }
 
     public function raizReal(): ?string
@@ -226,7 +239,7 @@ class NotaArquivoStorage
 
         try {
             while (($nome = readdir($gestor)) !== false) {
-                if (preg_match(self::REGEX_QUARENTENA, $nome) !== 1) {
+                if (!self::nomeQuarentenaValido($nome)) {
                     continue;
                 }
 

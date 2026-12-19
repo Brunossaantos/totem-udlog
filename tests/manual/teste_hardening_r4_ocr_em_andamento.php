@@ -66,7 +66,7 @@ try {
     $r = $concluir($at, $desligada);
     hdAfirmar('P1: HTTP 409', $r['http'] === 409);
     hdAfirmar('P1: corpo EXATO {sucesso,erro,codigo,dados{ordens_em_processamento:[2]}}', $r['corpo'] === $corpo409([2]));
-    hdAfirmar('P1: ordens_em_processamento sao inteiros de 1 a 5', array_reduce($r['corpo']['dados']['ordens_em_processamento'] ?? [], static fn($c, $o) => $c && is_int($o) && $o >= 1 && $o <= 5, true));
+    hdAfirmar('P1: ordens_em_processamento sao inteiros >= 1 (sem teto de 5)', array_reduce($r['corpo']['dados']['ordens_em_processamento'] ?? [], static fn($c, $o) => $c && is_int($o) && $o >= 1, true));
     $reg = hdAtendimento($pdo, $at['id']);
     hdAfirmar('P1: cliente_nome e cliente_cnpj INALTERADOS (NULL)', $reg['cliente_nome'] === null && $reg['cliente_cnpj'] === null);
     hdAfirmar('P1: etapa_atual inalterada (digitalizacao_notas) e status em_andamento', $reg['etapa_atual'] === 'digitalizacao_notas' && $reg['status'] === 'em_andamento');

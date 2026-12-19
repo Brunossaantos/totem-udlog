@@ -44,7 +44,7 @@ Fluxos: [LGPD e início](fluxos/01-lgpd-e-inicio-atendimento.md), [Expedição](
 |---|---|---|
 | Expedição | `placa` -> `dados_encontrados` -> `exp_cnh` -> `exp_crlv` -> `exp_aguarde_documentos` -> `exp_confirmacao` -> `impressao` | `dados_encontrados`: 1 OC (automático) ou escolha da OC (>1). `exp_confirmacao`: CNH **e** CRLV aprovados. `impressao`: gravada pelo CAS do Talent (que marca `concluido`) e também por `avancar-etapa-documentos` em `exp_confirmacao` (rota não usada pelo front); **divergência do código**, não regra desejada. |
 | Recebimento | `placa` -> `digitalizacao_notas` -> (`cliente`) -> `rec_cnh` -> `rec_crlv` -> `rec_aguarde_documentos` -> `rec_confirmacao` -> `impressao` | `cliente` só se o cliente não foi identificado automaticamente. Demais gates iguais à Expedição. |
-| Bloqueio | qualquer -> `balcao_portaria` (`status=bloqueado`) | Ver 3.3. |
+| Bloqueio | qualquer -> `balcao_portaria` (`status=bloqueado`) | Ver 3.3 (hoje só por chamada direta de `bloquear-excesso-notas`; o front não a usa). |
 
 **[C]** [T: teste_avancar_etapa_expedicao, teste_e2e_recebimento_expedicao_mock, teste_integridade_conclusao_atendimento]
 
@@ -56,7 +56,7 @@ Fluxos: [LGPD e início](fluxos/01-lgpd-e-inicio-atendimento.md), [Expedição](
 | `em_andamento` | `concluido` | Talent respondeu `ENVIADO` (grava `etapa=impressao` e a senha `nrRegAcesso`). |
 | não `concluido` | `cancelado` | Ação `cancelar` do motorista ou cron de abandono. |
 | `em_andamento` | `cancelado` | Talent respondeu 2xx sem `nrRegAcesso` utilizável (junto com `talent_checkin_status='ENVIO_INDETERMINADO'`; decisão de 2026-10-11; ver 7.3). |
-| não `concluido` | `bloqueado` | Recebimento com mais de 5 notas. |
+| não `concluido` | `bloqueado` | Chamada de `bloquear-excesso-notas` (legado; o Recebimento não tem mais limite de notas e o front não chama). |
 
 - `concluido` é **terminal**: cancelar ou bloquear responde 409. Reabertura de atendimento concluído NÃO está planejada. **[C]**
 - Cancelar é idempotente (já cancelado devolve sucesso). Bloquear pode converter `cancelado` em `bloqueado`. **[C]**
@@ -73,7 +73,7 @@ Fluxos: [LGPD e início](fluxos/01-lgpd-e-inicio-atendimento.md), [Expedição](
 - Inatividade: aviso após 180 s sem toque; 30 s depois cancela o atendimento. Não conta em `home` e `lgpd`. Fica suspensa durante impressão em `sem_papel`/`erro`/`indeterminado`/`erro_finalizar` e na correção do ajudante; com captura/OCR de notas ativo adia até 120 s no total. **[C]** [T: vio_captura_layout.js]
 - Botão Cancelar (com confirmação) em toda tela exceto `home` e `lgpd`. `cancelarESair` ignora falha da API e volta à tela LGPD. **[C]**
 - Ao recarregar a página não há retomada do atendimento. **[C]**
-- Recebimento, `rec_digitaliza`: após salvar cada nota, faixa azul com "Nota N de 5 salva! Coloque a próxima nota no scanner ou toque em Finalizar digitalização." (na 5ª, "Limite de 5 notas atingido. Toque em Finalizar digitalização."); sem temporizador, some ao tocar "Capturar nota"/"Refazer", em erro ou ao trocar de tela. **[C]** [T: vio_captura_layout.js]
+- Recebimento, `rec_digitaliza`: após salvar cada nota, faixa azul com "Nota N salva! Coloque a próxima nota no scanner ou toque em Finalizar digitalização." (sem "de 5" e sem mensagem de limite); sem temporizador, some ao tocar "Capturar nota"/"Refazer", em erro ou ao trocar de tela. **[C]** [T: vio_captura_layout.js]
 - Ao iniciar novo atendimento o front zera todo o estado local; persistem só a impressora escolhida (`totem_impressora_nome`) e o `deviceId` da câmera/scanner (`localStorage` `totem_scanner_deviceId`). **[C]**
 
 Fluxo: [cancelamento e abandono](fluxos/09-cancelamento-e-abandono.md).
@@ -88,7 +88,7 @@ Fluxo: [notas e OCR](fluxos/04-notas-e-ocr.md).
 
 | Regra | Valor |
 |---|---|
-| Notas por atendimento | máximo **5** (ordem 1..5; a nota nova ocupa a primeira ordem livre) |
+| Notas por atendimento | **sem limite de negócio** (a nota nova ocupa a primeira ordem livre, a partir de 1). Teto técnico: a coluna `ordem` é `TINYINT UNSIGNED`, então no máximo **255** (ordem 256 = 400 "Quantidade maxima de notas fiscais por atendimento atingida"; `ordem` informada fora de 1..255 = 400 "Ordem da nota invalida"; sem erro de SQL e sem gravar) |
 | Formato da foto | JPEG: assinatura `FFD8FF`, fim `FFD9`, decodificação completa pelo GD (falha = recusa) |
 | Tamanho | até **5 MiB** (`NOTA_IMAGEM_MAX_BYTES`) |
 | Dimensões | até **5000 px** por lado e 13.000.000 px de área |
@@ -100,10 +100,10 @@ Fluxo: [notas e OCR](fluxos/04-notas-e-ocr.md).
 
 Atendimento de Recebimento, do totem do token, `em_andamento`, etapa `digitalizacao_notas`. O upload roda sob transação e `SELECT ... FOR UPDATE` do atendimento, o que serializa uploads do mesmo atendimento; timeout de lock de 5 s (1205/1213 -> 503). **[C]**
 
-### 3.3 Bloqueio acima de 5 notas
+### 3.3 Bloqueio por excesso de notas (legado, sem uso pelo front)
 
-- O motorista informa "5 ou menos" ou "Mais de 5" na tela inicial. "Mais de 5" chama `bloquear-excesso-notas`: `status=bloqueado`, `etapa=balcao_portaria`, tela "precisa ser concluído no balcão da portaria". **[C]**
-- O backend também trava por contagem (nunca aceita a 6ª nota). `bloquear-excesso-notas` não exige etapa nem `em_andamento`; `concluido` responde 409. **[C]**
+- Desde 2026-12 o Recebimento não pergunta a quantidade de notas e não tem limite de 5: o motorista informa a placa, toca em **Avançar** e inclui as notas até tocar em **Finalizar digitalização**. O backend não recebe nem grava quantidade prevista, nem recusa notas por quantidade. **[C]** [T: teste_recebimento_sem_limite_notas]
+- O endpoint `bloquear-excesso-notas` (e o motivo de log `excesso_notas`) foram mantidos por histórico/compatibilidade e ficam sem uso pelo front: `status=bloqueado`, `etapa=balcao_portaria`; não exige etapa nem `em_andamento`; `concluido` responde 409. **[C]**
 
 ### 3.4 Idempotência: `client_uid`
 
@@ -120,7 +120,7 @@ Atendimento de Recebimento, do totem do token, `em_andamento`, etapa `digitaliza
 
 `concluir-digitalizacao` (sob `FOR UPDATE` do atendimento e das notas):
 
-- Exige `em_andamento` e 1 a 5 notas. Se a etapa já é a de destino ou posterior, responde 200 idempotente.
+- Exige `em_andamento` e no mínimo 1 nota (sem máximo). Se a etapa já é a de destino ou posterior, responde 200 idempotente.
 - Nota com OCR PENDENTE/PROCESSANDO há menos de 120 s bloqueia com 409 `OCR_EM_ANDAMENTO`.
 - `CONCLUIR_EXIGE_NUMERO_NOTA` (variável opcional; só o texto `true` a liga; padrão do código e do `.env.example`: `false`). **Ligada:** `concluir-digitalizacao` responde 422 `NOTAS_SEM_NUMERO` (`dados.ordens_pendentes`, `total_notas`, `total_pendentes`) se alguma nota ativa não tiver número válido (`NotaFiscalRn::numeroNotaValido`) e o front destaca as notas. **Desligada:** esse bloqueio não ocorre na digitalização (o front só libera "Continuar" com todas as notas confirmadas); o motorista segue e só o `finalizar` recusa (422 `NOTAS_SEM_NUMERO`) se alguma nota tiver número vazio (critério mais frouxo: não vazio). **Em produção está ligada (`true`)**, conferido em 2026-10-16 depois do deploy; vale o comportamento "Ligada". **[C]** **[A]**
 - Perdeu o CAS e outra requisição já avançou: 200 idempotente; senão 409. Lock timeout: 503. **[C]**

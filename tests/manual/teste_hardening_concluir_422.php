@@ -66,7 +66,7 @@ try {
     $r = $concluir($at, $ligada);
     hdAfirmar('R2: HTTP 422', $r['http'] === 422);
     hdAfirmar('R2: corpo EXATO {sucesso,erro,codigo,dados{ordens_pendentes,total_notas,total_pendentes}}', $r['corpo'] === $corpoPendentes([1, 3], 3));
-    hdAfirmar('R2: ordens_pendentes sao inteiros de 1 a 5', array_reduce($r['corpo']['dados']['ordens_pendentes'], static fn($c, $o) => $c && is_int($o) && $o >= 1 && $o <= 5, true));
+    hdAfirmar('R2: ordens_pendentes sao inteiros >= 1 (sem teto de 5)', array_reduce($r['corpo']['dados']['ordens_pendentes'], static fn($c, $o) => $c && is_int($o) && $o >= 1, true));
     $reg = hdAtendimento($pdo, $at['id']);
     hdAfirmar('R2: etapa_atual inalterada (digitalizacao_notas)', $reg['etapa_atual'] === 'digitalizacao_notas');
     hdAfirmar('R2: cliente_nome/cliente_cnpj inalterados (nada gravado mesmo com nota IDENTIFICADA)', $reg['cliente_cnpj'] === null && $reg['cliente_nome'] === null);
@@ -180,7 +180,7 @@ try {
     hdAfirmar('R6b: o literal true liga (422)', $r['http'] === 422);
 
     // ---------------------------------------------------------------
-    hdSecao('R7 limites de quantidade (400 independentes da flag)');
+    hdSecao('R7 quantidade: minimo 1 nota (400 independente da flag); sem teto maximo');
     $at = hdCriarAtendimento($amb, $idTotem);
     foreach ([null, $ligada] as $opc) {
         $r = $concluir($at, $opc ?? []);
@@ -191,7 +191,13 @@ try {
         hdCriarNota($pdo, $at, $o, (string) (7000 + $o));
     }
     $r = $concluir($at, $ligada);
-    hdAfirmar('R7b: mais de 5 notas (dado legado) = 400 e etapa inalterada', $r['http'] === 400 && hdAtendimento($pdo, $at['id'])['etapa_atual'] === 'digitalizacao_notas');
+    hdAfirmar('R7b: 6 notas numeradas (sem limite de 5) = 200 e etapa avancou para cliente', $r['http'] === 200 && hdAtendimento($pdo, $at['id'])['etapa_atual'] === 'cliente');
+    $at = hdCriarAtendimento($amb, $idTotem);
+    for ($o = 1; $o <= 8; $o++) {
+        hdCriarNota($pdo, $at, $o, $o === 7 ? null : (string) (7100 + $o));
+    }
+    $r = $concluir($at, $ligada);
+    hdAfirmar('R7c: 8 notas com a 7a sem numero e flag ligada = 422 com total_notas 8 e ordens_pendentes [7]', $r['http'] === 422 && $r['corpo'] === $corpoPendentes([7], 8));
 
     // ---------------------------------------------------------------
     hdSecao('R8 posse, tipo, status e etapa');

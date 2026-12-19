@@ -4,7 +4,7 @@
 
 ## Objetivo
 
-Check-in do motorista que vai **entregar** carga: digitalizar até 5 notas fiscais, identificar o cliente, validar CNH e CRLV, confirmar, enviar ao Talent e imprimir etiquetas. O Recebimento **não** consulta nem baixa OC. `[CÓDIGO]`
+Check-in do motorista que vai **entregar** carga: digitalizar as notas fiscais (qualquer quantidade, sem limite máximo e sem informar a quantidade antes), identificar o cliente, validar CNH e CRLV, confirmar, enviar ao Talent e imprimir etiquetas. O Recebimento **não** consulta nem baixa OC. `[CÓDIGO]`
 
 ## Atores
 
@@ -18,10 +18,9 @@ Aceite LGPD válido ([01](01-lgpd-e-inicio-atendimento.md)); totem ativo com emp
 
 ```mermaid
 flowchart TD
-    A[rec_placa_qtd] -->|Mais de 5| B[rec_bloqueado]
-    A -->|5 ou menos| C[rec_digitaliza]
+    A[rec_placa_qtd: placa] -->|Avancar| C[rec_digitaliza]
     C --> D[rec_revisao_numeros]
-    D -->|Adicionar outra nota, menos de 5| C
+    D -->|Adicionar outra nota| C
     D -->|Continuar| E{cliente identificado?}
     E -->|sim| F[rec_cnh_qr]
     E -->|nao| G[rec_cliente]
@@ -33,8 +32,8 @@ flowchart TD
     K --> L[rec_impressao]
 ```
 
-1. `rec_placa_qtd`: placa (campo sem texto de exemplo; aceita no máximo 7 caracteres, inclusive pelo teclado virtual, e o front exige exatamente 7, com a mensagem "A placa deve ter 7 caracteres"; o backend não valida o formato) e "5 ou menos" / "Mais de 5". "Mais de 5" chama `bloquear-excesso-notas` e abre `rec_bloqueado` ("Esse atendimento precisa ser concluido no balcao da portaria"). `[CÓDIGO]`
-2. `rec_digitaliza`: captura cada nota (detalhes no fluxo [04](04-notas-e-ocr.md)); "Finalizar digitalização" habilita com 1 nota ou mais; com 5 notas a captura é desabilitada. Após salvar cada nota aparece uma faixa azul com a orientação seguinte ("Nota N de 5 salva! Coloque a próxima nota no scanner ou toque em Finalizar digitalização."; na 5ª, "Limite de 5 notas atingido. Toque em Finalizar digitalização."); ver [04](04-notas-e-ocr.md). `[CÓDIGO]`
+1. `rec_placa_qtd` (nome interno da etapa; hoje só pede a placa): placa (campo sem texto de exemplo; aceita no máximo 7 caracteres, inclusive pelo teclado virtual, e o front exige exatamente 7, com a mensagem "A placa deve ter 7 caracteres"; o backend não valida o formato) e o botão **Avançar**, que leva direto à inclusão das notas. Não existe mais a pergunta "quantas notas" ("5 ou menos" / "Mais de 5") nem a tela `rec_bloqueado` no fluxo normal. `[CÓDIGO]`
+2. `rec_digitaliza`: captura cada nota, sem limite máximo (detalhes no fluxo [04](04-notas-e-ocr.md)); o botão que encerra a inclusão é **Finalizar digitalização** e habilita com 1 nota ou mais. Após salvar cada nota aparece uma faixa azul com a orientação seguinte ("Nota N salva! Coloque a próxima nota no scanner ou toque em Finalizar digitalização."), sem "de 5" e sem mensagem de limite; ver [04](04-notas-e-ocr.md). `[CÓDIGO]`
 3. `rec_revisao_numeros`: confirma o número de cada nota; "Continuar" só habilita com todas confirmadas.
 4. `rec_cliente` (somente se o cliente não foi identificado pelo OCR): busca manual a partir de 3 caracteres, com **no máximo uma** sugestão. A sugestão só aparece quando exatamente um cliente ativo casa com o termo (CNPJ por prefixo, se o termo tem só dígitos; senão, nome por trecho; acentos, espaços e caixa são normalizados); com nenhum ou mais de um, nenhuma sugestão. O motorista toca na sugestão para confirmar, e só aceita cliente **selecionado**. O front descarta respostas de um termo já substituído. `[CÓDIGO]` `[TESTE: teste_busca_cliente_unica, cliente_teclado_virtual.js]`
 5. `rec_cnh_qr`, `rec_crlv_qr`, `rec_aguarde_documentos`: fluxo [05](05-cnh-crlv-qr-vio.md); os títulos dos QR aparecem em faixa de destaque (azul na CNH, grafite no CRLV), como na Expedição. `[CÓDIGO]`
@@ -42,8 +41,8 @@ flowchart TD
 
 ## Processamento interno
 
-- `iniciar` (recebimento): sem consulta de OC; responde `proxima_tela=quantidade_notas`. `salvar-etapa` `digitalizacao_notas` (exige etapa `placa`) leva a etapa para `digitalizacao_notas`. `[CÓDIGO]`
-- O bloqueio ">5" é decidido pela escolha do motorista na tela; o backend também trava por contagem (nota 6 recusada; `concluir-digitalizacao` recusa mais de 5). `[CÓDIGO]`
+- `iniciar` (recebimento): sem consulta de OC; responde `proxima_tela=digitalizacao_notas` (antes `quantidade_notas`, valor que o front ignorava e que nenhum teste usava). `salvar-etapa` `digitalizacao_notas` (exige etapa `placa`) leva a etapa para `digitalizacao_notas`; é o que o botão Avançar chama. O backend não recebe nem grava quantidade prevista de notas. `[CÓDIGO]` `[TESTE: teste_recebimento_sem_limite_notas]`
+- Sem limite de notas: o backend não conta nem recusa notas por quantidade (nem em `nota.php?acao=processar` nem em `concluir-digitalizacao`); a ordem da nota é a primeira posição livre. O único teto restante é técnico: a coluna `tb_atendimento_nota.ordem` é `TINYINT UNSIGNED`, então a nota de ordem 256 é recusada com 400 "Quantidade maxima de notas fiscais por atendimento atingida" (e `ordem` informada acima de 255 ou abaixo de 1 = 400 "Ordem da nota invalida"), sem erro de SQL e sem gravar nada. `bloquear-excesso-notas` continua existindo (compatibilidade), mas o front não o chama mais. `[CÓDIGO]`
 - `concluir-digitalizacao` define a próxima etapa: `rec_cnh` se o cliente foi identificado (grava o cliente do atendimento), senão `cliente`. `[CÓDIGO]`
 - `salvar-etapa` `cliente`: exige etapa `cliente`, valida o CNPJ e o cadastro ATIVO em `tb_cliente`; grava nome e CNPJ do **banco** e avança para `rec_cnh`. Texto livre envia CNPJ nulo e é recusado (400 "Cliente invalido ou nao cadastrado"). `[CÓDIGO]`
 - Sequência de documentos: `rec_cnh` -> `rec_crlv` -> `rec_aguarde_documentos` -> `rec_confirmacao`. A confirmação do Recebimento exige `cliente_nome`. `[CÓDIGO]`
@@ -55,7 +54,7 @@ flowchart TD
 
 ## Mudanças de estado
 
-`placa` -> `digitalizacao_notas` -> (`cliente` ->) `rec_cnh` -> `rec_crlv` -> `rec_aguarde_documentos` -> `rec_confirmacao` -> `impressao`/`concluido`. Bloqueio: `status=bloqueado`, `etapa=balcao_portaria`. `[CÓDIGO]`
+`placa` -> `digitalizacao_notas` -> (`cliente` ->) `rec_cnh` -> `rec_crlv` -> `rec_aguarde_documentos` -> `rec_confirmacao` -> `impressao`/`concluido`. O bloqueio `status=bloqueado`/`etapa=balcao_portaria` só existe se `bloquear-excesso-notas` for chamado (o front atual não chama). `[CÓDIGO]`
 
 ## Integrações
 
@@ -71,7 +70,7 @@ Ver [09](09-cancelamento-e-abandono.md). Cancelar ou abandonar move as fotos das
 
 ## Falhas e alternativas
 
-- Mais de 5 notas: balcão da portaria (`bloqueado`). `[CÓDIGO]`
+- Muitas notas: não há mais bloqueio por quantidade. O volume grande de notas aumenta o tamanho do payload do Talent (cada nota vira um PDF em base64; ~3x o tamanho das fotos em memória no `finalizar`) e o tempo do envio (timeout total de 30 s no `TalentClient`); ver `tests/manual/medicao_recebimento_payload_notas.php`. `[CÓDIGO]` `[PENDENTE DE CONFIRMAÇÃO]`
 - Cliente não identificado: `rec_cliente`. Cliente inativo não identifica. `[CÓDIGO]`
 - Falhas de documento, Talent e impressão: fluxos 05, 07 e 08.
 

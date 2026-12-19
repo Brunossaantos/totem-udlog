@@ -214,7 +214,7 @@ Notas fiscais do Recebimento (máximo 5 por atendimento, imposto no backend). **
 |---|---|---|
 | `id_nota` | BIGINT UNSIGNED AI | PK |
 | `id_atendimento` | BIGINT UNSIGNED NOT NULL | FK `tb_atendimento` (RESTRICT) |
-| `ordem` | TINYINT UNSIGNED NOT NULL | 1 a 5 |
+| `ordem` | TINYINT UNSIGNED NOT NULL | Posição da nota no atendimento, de 1 a 255 (limite físico da coluna; o código não impõe limite de negócio de notas e recusa ordem 256 com 400 sem erro de SQL) |
 | `client_uid` | VARCHAR(64) NULL | Idempotência do upload (gerado pelo front) |
 | `arquivo` | VARCHAR(255) NOT NULL | Caminho da foto sob `STORAGE_PATH` |
 | `chave_acesso` | CHAR(44) NULL | O front envia sempre null hoje |

@@ -8,7 +8,7 @@
  * restaurado); falha ao remover .del; falha ao quarentenar; excluir x
  * concluir concorrentes em N rodadas; posse e id_nota de outro atendimento;
  * caminho forjado no request; arquivo invalido no banco; reuso de ordem e
- * limite de 5; definir-numero e identificar-cliente em nota excluida e
+ * sem limite de 5; definir-numero e identificar-cliente em nota excluida e
  * id_nota antigo apos reuso; doctos[] com ordens nao contiguas; dois
  * processar concorrentes nao apagam arquivo legitimo; timeout de lock = 503;
  * cancelar move fotos para quarentena; logs sem dado (sentinelas); zero
@@ -78,8 +78,8 @@ try {
     hdAfirmar('E1d: ordem informada ocupada continua 400 e nao sobrescreve o arquivo', $r['http'] === 400 && file_get_contents($at['dir'] . '/nota_03.jpg') === hdJpegBytes(2));
     $r = $processar($at, 4, 0);
     hdAfirmar('E1e: ordem 0 informada = 400 (Ordem da nota invalida)', $r['http'] === 400 && str_contains($r['stdout'], 'Ordem da nota invalida'));
-    $r = $processar($at, 4, 6);
-    hdAfirmar('E1f: ordem 6 informada = 400', $r['http'] === 400 && str_contains($r['stdout'], 'Ordem da nota invalida'));
+    $r = $processar($at, 4, 256);
+    hdAfirmar('E1f: ordem 256 informada (acima do limite fisico da coluna TINYINT UNSIGNED) = 400 Ordem da nota invalida, sem gravar', $r['http'] === 400 && str_contains($r['stdout'], 'Ordem da nota invalida') && count(hdNotas($pdo, $at['id'])) === 3);
     $r = hdRodar($amb, 'nota.processar', $idTotem, ['id_atendimento' => $at['id'], 'ordem' => 4]);
     hdAfirmar('E1g: sem imagem = 400 Dados incompletos', $r['http'] === 400);
     $r = hdRodar($amb, 'nota.processar', $idTotem, ['id_atendimento' => $at['id'], 'imagem' => 'data:image/jpeg;base64,@@@@']);
@@ -87,9 +87,12 @@ try {
     $processar($at, 5);
     $processar($at, 6);
     $r = $processar($at, 7);
-    hdAfirmar('E1i: 6a nota = 400 (limite de 5) sem arquivo novo', $r['http'] === 400 && count(hdNotas($pdo, $at['id'])) === 5 && count(hdArquivosDaPasta($at)) === 5);
-    $r = $processar($at, 7, 2);
-    hdAfirmar('E1j: limite de 5 tambem com ordem informada', $r['http'] === 400);
+    $id6 = $r['corpo']['dados']['id_nota'] ?? 0;
+    hdAfirmar('E1i: 6a nota = 200 com ordem 6 (sem limite de 5), 6 linhas e 6 arquivos', $r['http'] === 200 && ($r['corpo']['dados']['ordem'] ?? null) === 6 && count(hdNotas($pdo, $at['id'])) === 6 && count(hdArquivosDaPasta($at)) === 6 && file_get_contents($at['dir'] . '/nota_06.jpg') === hdJpegBytes(7));
+    $r = $processar($at, 8, 2);
+    hdAfirmar('E1j: ordem informada JA OCUPADA continua 400 (regra legitima), sem arquivo novo', $r['http'] === 400 && count(hdNotas($pdo, $at['id'])) === 6 && count(hdArquivosDaPasta($at)) === 6);
+    $r = $excluir($at, $id6);
+    hdAfirmar('E1j2: excluir a nota de ordem 6 = 200 (quarentena aceita nota_06), sem .del residual, volta a 5 notas', $r['http'] === 200 && ($r['corpo']['dados']['excluida'] ?? null) === true && count(hdNotas($pdo, $at['id'])) === 5 && count(hdArquivosDaPasta($at)) === 5 && !file_exists($at['dir'] . '/nota_06.jpg'));
     $r = hdRodar($amb, 'nota.processar', $idTotemAlheio, ['id_atendimento' => $at['id'], 'imagem' => hdJpegDataUrl(1)]);
     hdAfirmar('E1k: totem alheio = 404', $r['http'] === 404);
     $atExp = hdCriarAtendimento($amb, $idTotem, 'EXP1A23', 'em_andamento', 'digitalizacao_notas', 'expedicao');
@@ -246,7 +249,7 @@ try {
     hdAfirmar('E9: campos de caminho/arquivo no request sao IGNORADOS (exclui a nota correta)', $r['http'] === 200 && $r['corpo']['dados']['excluida'] === true && hdNotas($pdo, $at9['id']) === [] && hdArquivosDaPasta($at9) === []);
     hdAfirmar('E9: arquivos-vitima fora da pasta da nota intactos', file_get_contents($vitima) === 'nao apagar' && file_get_contents($vitima2) === 'nao apagar');
 
-    $variantesArquivo = ['../../vitima_segredo.txt', '..\\..\\vitima_segredo.txt', 'nota_06.jpg', 'NOTA_01.JPG', 'nota_01.jpg/../../vitima_segredo.txt', '', 'nota_01.jpg ', 'nota_1.jpg', 'cnh_frente.jpg', $vitima];
+    $variantesArquivo = ['../../vitima_segredo.txt', '..\\..\\vitima_segredo.txt', 'nota_256.jpg', 'nota_000.jpg', 'nota_007.jpg', 'nota_1000.jpg', 'nota_00.jpg', 'NOTA_01.JPG', 'nota_01.jpg/../../vitima_segredo.txt', '', 'nota_01.jpg ', 'nota_1.jpg', 'cnh_frente.jpg', $vitima];
     foreach ($variantesArquivo as $valor) {
         $atV = hdCriarAtendimento($amb, $idTotem, 'INV1A23');
         $n = hdCriarNota($pdo, $atV, 1, '96');
@@ -288,7 +291,7 @@ try {
     }
 
     // ===============================================================
-    hdSecao('E10 reuso de ordem (id_nota nunca reutilizado) e limite de 5');
+    hdSecao('E10 reuso de ordem (id_nota nunca reutilizado), sem limite de 5');
     $at10 = hdCriarAtendimento($amb, $idTotem, 'REU1A23');
     $ids = [];
     for ($i = 1; $i <= 5; $i++) {
@@ -297,15 +300,18 @@ try {
     }
     hdAfirmar('E10: 5 notas com ordens 1..5', array_keys($ids) === [1, 2, 3, 4, 5]);
     $r = $processar($at10, 110);
-    hdAfirmar('E10: 6a = 400', $r['http'] === 400);
+    $id10seis = $r['corpo']['dados']['id_nota'] ?? 0;
+    hdAfirmar('E10: 6a = 200 com ordem 6 (sem limite de 5)', $r['http'] === 200 && ($r['corpo']['dados']['ordem'] ?? null) === 6 && count(hdNotas($pdo, $at10['id'])) === 6);
+    $r = $excluir($at10, $id10seis);
+    hdAfirmar('E10: excluir a de ordem 6 -> total 5 e nota_06.jpg sumiu', $r['http'] === 200 && $r['corpo']['dados']['total_notas'] === 5 && !file_exists($at10['dir'] . '/nota_06.jpg'));
     $r = $excluir($at10, $ids[3]);
     hdAfirmar('E10: excluir a de ordem 3 -> total 4', $r['http'] === 200 && $r['corpo']['dados']['total_notas'] === 4);
     $r = $processar($at10, 120);
     $novo = $r['corpo']['dados'] ?? [];
-    hdAfirmar('E10: Adicionar outra nota (com menos de 5): servidor aloca a ordem 3 com NOVO id_nota', $r['http'] === 200 && $novo['ordem'] === 3 && $novo['id_nota'] !== $ids[3] && $novo['id_nota'] > $ids[5]);
+    hdAfirmar('E10: Adicionar outra nota: servidor reusa a MENOR posicao livre (ordem 3) com NOVO id_nota', $r['http'] === 200 && $novo['ordem'] === 3 && $novo['id_nota'] !== $ids[3] && $novo['id_nota'] > $ids[5]);
     hdAfirmar('E10: nota_03.jpg agora tem a imagem NOVA', file_get_contents($at10['dir'] . '/nota_03.jpg') === hdJpegBytes(120));
     $r = $processar($at10, 130);
-    hdAfirmar('E10: 6a de novo = 400 (limite de 5 preservado apos reuso)', $r['http'] === 400 && count(hdNotas($pdo, $at10['id'])) === 5);
+    hdAfirmar('E10: proxima nota apos o reuso = 200 na ordem 6 (sem limite de 5), 6 notas no total', $r['http'] === 200 && ($r['corpo']['dados']['ordem'] ?? null) === 6 && count(hdNotas($pdo, $at10['id'])) === 6);
 
     // ===============================================================
     hdSecao('E11 definir-numero e identificar-cliente: nota excluida e id_nota antigo = 404');
@@ -426,12 +432,12 @@ try {
     $sucessos = array_filter($res, static fn(array $x): bool => $x['http'] === 200);
     $ordensSucesso = array_map(static fn(array $x): int => $x['corpo']['dados']['ordem'], $sucessos);
     sort($ordensSucesso);
-    hdAfirmar('E14c: 7 processar simultaneos = exatamente 5 sucessos com ordens 1..5 distintas e 2x 400 (limite)', count($sucessos) === 5 && array_values($ordensSucesso) === [1, 2, 3, 4, 5] && count(array_filter($res, static fn(array $x): bool => $x['http'] === 400)) === 2);
-    $coerente = count(hdNotas($pdo, $atp['id'])) === 5 && count(hdArquivosDaPasta($atp)) === 5;
+    hdAfirmar('E14c: 7 processar simultaneos = 7 sucessos com ordens 1..7 distintas e nenhum 400 (sem limite de 5)', count($sucessos) === 7 && array_values($ordensSucesso) === [1, 2, 3, 4, 5, 6, 7] && count(array_filter($res, static fn(array $x): bool => $x['http'] === 400)) === 0);
+    $coerente = count(hdNotas($pdo, $atp['id'])) === 7 && count(hdArquivosDaPasta($atp)) === 7;
     foreach ($sucessos as $i => $resp) {
         $coerente = $coerente && file_get_contents($atp['dir'] . '/' . sprintf('nota_%02d.jpg', $resp['corpo']['dados']['ordem'])) === hdJpegBytes(500 + $i);
     }
-    hdAfirmar('E14c: 5 linhas, 5 fotos, cada uma com a imagem do seu processar', $coerente);
+    hdAfirmar('E14c: 7 linhas, 7 fotos, cada uma com a imagem do seu processar', $coerente);
 
     // falha de INSERT: o arquivo gravado e removido (sob lock)
     $atp = hdCriarAtendimento($amb, $idTotem, 'PRF1A23');

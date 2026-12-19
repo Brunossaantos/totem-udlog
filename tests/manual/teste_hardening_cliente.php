@@ -343,8 +343,10 @@ try {
     hdAfirmar('totem alheio = 404', $r['http'] === 404);
     $r = hdRodar($amb, 'nota.identificar', $idTotem, ['id_atendimento' => $at['id'], 'cnpjs_candidatos' => []]);
     hdAfirmar('sem id_nota e sem ordem = 400 Dados incompletos', $r['http'] === 400);
+    $r = hdRodar($amb, 'nota.identificar', $idTotem, ['id_atendimento' => $at['id'], 'ordem' => 256, 'cnpjs_candidatos' => []]);
+    hdAfirmar('ordem fora de 1..255 (limite fisico da coluna) = 400', $r['http'] === 400);
     $r = hdRodar($amb, 'nota.identificar', $idTotem, ['id_atendimento' => $at['id'], 'ordem' => 9, 'cnpjs_candidatos' => []]);
-    hdAfirmar('ordem fora de 1..5 = 400', $r['http'] === 400);
+    hdAfirmar('ordem 9 (valida, sem teto de 5) sem nota correspondente = 404', $r['http'] === 404);
     $r = hdRodar($amb, 'nota.identificar', $idTotem, ['id_atendimento' => $at['id'], 'id_nota' => 'abc', 'cnpjs_candidatos' => []]);
     hdAfirmar('id_nota nao numerico = 400', $r['http'] === 400);
 

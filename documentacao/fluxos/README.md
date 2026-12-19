@@ -48,8 +48,7 @@ flowchart TD
     E1 --> E2[OC unica ou exp_selecionar_ordem]
     E2 --> E3[exp_dados]
     E3 --> D[CNH e CRLV por QR]
-    R1 -->|5 ou menos| R2[rec_digitaliza e rec_revisao_numeros]
-    R1 -->|Mais de 5| RB[rec_bloqueado: balcao da portaria]
+    R1 -->|Avancar, sem pergunta de quantidade| R2[rec_digitaliza e rec_revisao_numeros, sem limite de notas]
     R2 --> R3[rec_cliente se nao identificado]
     R3 --> D
     R2 --> D
@@ -79,7 +78,7 @@ O estado vive em `state.tela` (`ir()` e `renderTela()` em `public/totem/assets/a
 |---|---|
 | Comuns (2) | `lgpd`, `home` |
 | Expedição (11) | `exp_placa`, `exp_selecionar_ordem`, `exp_dados`, `exp_cnh_qr`, `exp_cnh_manual`, `exp_crlv_qr`, `exp_crlv_manual`, `exp_aguarde_documentos`, `exp_confirma`, `exp_ajudante`, `exp_impressao` |
-| Recebimento (13) | `rec_placa_qtd`, `rec_bloqueado`, `rec_digitaliza`, `rec_revisao_numeros`, `rec_cliente`, `rec_cnh_qr`, `rec_cnh_manual`, `rec_crlv_qr`, `rec_crlv_manual`, `rec_aguarde_documentos`, `rec_confirma`, `rec_ajudante`, `rec_impressao` |
+| Recebimento (12) | `rec_placa_qtd`, `rec_digitaliza`, `rec_revisao_numeros`, `rec_cliente`, `rec_cnh_qr`, `rec_cnh_manual`, `rec_crlv_qr`, `rec_crlv_manual`, `rec_aguarde_documentos`, `rec_confirma`, `rec_ajudante`, `rec_impressao` |
 
 Observações `[CÓDIGO]`:
 
@@ -93,7 +92,7 @@ Etapas do backend (`etapa_atual`) e status `[CÓDIGO]`: `placa`, `dados_encontra
 
 ## Divergências e pendências transversais (registradas, sem correção)
 
-- **26 telas**: o front tem 26 casos em `renderTela` e nenhuma tela `rec_cnh` (`rec_cnh` existe só como etapa de backend). A referência anterior a "27 estados" foi corrigida para 26.
+- **25 telas**: o front tem 25 casos em `renderTela` e nenhuma tela `rec_cnh` (`rec_cnh` existe só como etapa de backend). A referência anterior a "27 estados" foi corrigida para 26.
 - **Rotação de 270 graus**: um registro anterior dizia que a rotação é só na cópia do OCR; no código atual a rotação é aplicada no canvas de captura e o mesmo JPEG serve à prévia, ao upload e ao OCR (fluxo 04).
 - **Papel emitente/destinatário** do CNPJ: decisão registrada, NÃO implementada (fluxo 04).
 - **`finalizar` não exige cliente no Recebimento**: só a tela de confirmação exige (fluxos 03 e 07).

@@ -104,7 +104,7 @@ class AtendimentoController
             Resposta::sucesso(['id_atendimento' => $idAtendimento, 'proxima_tela' => 'selecionar_ordem', 'ordens' => array_map([self::class, 'ordemParaResposta'], $ordens)]);
         }
 
-        Resposta::sucesso(['id_atendimento' => $idAtendimento, 'proxima_tela' => 'quantidade_notas']);
+        Resposta::sucesso(['id_atendimento' => $idAtendimento, 'proxima_tela' => 'digitalizacao_notas']);
     }
 
     private function consumirAceiteECriarAtendimento(int $idTotem, string $tipo, string $placa, string $tokenAceite): int
@@ -660,9 +660,6 @@ class AtendimentoController
 
         if ($totalNotas < 1) {
             return ['http' => 400, 'erro' => 'Nenhuma nota fiscal foi digitalizada para esse atendimento'];
-        }
-        if ($totalNotas > 5) {
-            return ['http' => 400, 'erro' => 'Limite de 5 notas fiscais excedido para esse atendimento'];
         }
 
         $classificacao = NotaFiscalRn::classificarNotasEmProcessamento($notas);

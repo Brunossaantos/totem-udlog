@@ -51,11 +51,11 @@ flowchart TD
 - Depois move as fotos das notas para quarentena (best effort; falha só em log). `[CÓDIGO]`
 - **Não verifica a etapa nem `talent_checkin_status`:** cancelar durante o envio ao Talent não é impedido (ver [07](07-checkin-talent.md)). Registrado sem correção.
 - **Cancelamento pelo servidor no `finalizar`:** quando o Talent responde 2xx sem número de registro, `AtendimentoDao::cancelarPorRespostaSemRegistroTalent` grava `status=cancelado` (só se estava `em_andamento`) com `talent_checkin_status=ENVIO_INDETERMINADO`, e o controller move as fotos das notas para a quarentena como no `cancelar`. O front **não** chama `cancelar` nessa tela. Na Expedição a OC não é baixada. Ver [07](07-checkin-talent.md). `[CÓDIGO]`
-- `bloquear-excesso-notas` (Recebimento >5 notas): `status=bloqueado`, `etapa=balcao_portaria`; não exige etapa nem `em_andamento`; `concluido` => 409. Pode converter `cancelado` em `bloqueado`. `[CÓDIGO]`
+- `bloquear-excesso-notas` (legado: o Recebimento não tem mais limite de notas e o front não chama este endpoint; mantido por compatibilidade, assim como o motivo de log `excesso_notas`): `status=bloqueado`, `etapa=balcao_portaria`; não exige etapa nem `em_andamento`; `concluido` => 409. Pode converter `cancelado` em `bloqueado`. `[CÓDIGO]`
 
 ### Quarentena das fotos
 
-`NotaArquivoStorage` renomeia `nota_NN.jpg` para `nota_NN.jpg.<id_nota>.del` (quarentena) em vez de apagar de imediato. O cron `limpar-notas-quarentena.php` apaga os `.del` com mais de 24 h (86400 s), só caminhos válidos por regex, ignorando symlinks, até 500 remoções por execução. Rollback de operações restaura a foto. `[CÓDIGO]` `[TESTE: teste_hardening_cron_quarentena, teste_hardening_r4_storage_cron]`
+`NotaArquivoStorage` renomeia `nota_NN.jpg` para `nota_NN.jpg.<id_nota>.del` (quarentena) em vez de apagar de imediato. O cron `limpar-notas-quarentena.php` apaga os `.del` com mais de 24 h (86400 s), só caminhos válidos por regex (`nota_NN.jpg.<id_nota>.del` com NN de 01 a 255, formato `%02d`; nomes fora do padrão, como `nota_1.jpg.1.del`, `nota_0.jpg.1.del` ou `nota_1000.jpg.1.del`, são ignorados), ignorando symlinks, até 500 remoções por execução. Rollback de operações restaura a foto. `[CÓDIGO]` `[TESTE: teste_hardening_cron_quarentena, teste_hardening_r4_storage_cron, teste_recebimento_sem_limite_notas (fotos de ordem >= 6 no cancelar, no abandono e no cron)]`
 
 ### Cron de abandono (`cron/abandonar-atendimentos.php`)
 
@@ -71,7 +71,7 @@ flowchart TD
 
 ## Mudanças de estado
 
-`em_andamento` -> `cancelado` (botão, inatividade ou cron) ou `bloqueado` (>5 notas). `concluido` é terminal: cancelar/bloquear => 409. Fotos: `nota_NN.jpg` -> `.del` -> removido em 24 h. `[CÓDIGO]`
+`em_andamento` -> `cancelado` (botão, inatividade ou cron) ou `bloqueado` (só por `bloquear-excesso-notas`, sem uso pelo front). `concluido` é terminal: cancelar/bloquear => 409. Fotos: `nota_NN.jpg` -> `.del` -> removido em 24 h. `[CÓDIGO]`
 
 ## Integrações
 

@@ -59,7 +59,7 @@ async function handlerApi(srv, arquivo, acao, b) {
             let reaproveitada = !!n;
             if (!n) {
                 if (!b.imagem) return resp(400, false, { sucesso: false, erro: 'Dados incompletos' });
-                if (srv.notas.length >= 5) return resp(400, false, { sucesso: false, erro: 'limite' });
+                if (srv.recusarNovas) return resp(400, false, { sucesso: false, erro: 'recusada' });
                 let ordem = 1; while (srv.notas.some(x => x.ordem === ordem)) ordem++;
                 n = { id_nota: srv.proxId++, ordem, numero: null, uid: b.uid || null }; srv.notas.push(n);
             }
@@ -279,9 +279,9 @@ async function main() {
 
     titulo('F7 - falha definitiva (400) descarta o uid; falha 5xx mantem');
     ctx = await abrir(browser, { width: 768, height: 1366 }); page = ctx.page; srv = ctx.srv;
-    for (let i = 0; i < 5; i++) srv.notas.push({ id_nota: srv.proxId++, ordem: i + 1, numero: null, uid: 'ja_existente_' + i }); // limite
+    srv.recusarNovas = true; // servidor recusa a nota nova com 400 (sem relacao com quantidade)
     await esperaCaptura(page);
-    await page.evaluate(() => { state.notasNumeros.length = 0; }); // front nao sabe (forca o 400 do limite)
+    await page.evaluate(() => { state.notasNumeros.length = 0; }); // forca o 400 de recusa
     await page.click('#btnCapturarNota'); await page.waitForSelector('#btnUsarImagem'); await page.click('#btnUsarImagem');
     await page.waitForFunction(() => !state.capturaNotaEmAndamento);
     r = await page.evaluate(() => ({ pend: uploadPendente, st: document.getElementById('scannerStatus').textContent }));
@@ -520,9 +520,9 @@ async function main() {
     r = await page.evaluate(async () => { await reconciliarNotasComServidor(); return state.notasNumeros.map(n => [n.uid, n.clientUid, n.idNota, n.ordem].join('|')).join(','); });
     ok(r === antes, 'reconciliar so adiciona/atualiza; nada local some, uid/clientUid/idNota/ordem preservados');
     // listar com dados invalidos e ignorado
-    srv.notas.push({ id_nota: srv.proxId++, ordem: 9, numero: null, uid: 'ordem_invalida_9' }, { id_nota: srv.proxId++, ordem: 3, numero: null, uid: 'x y' });
+    srv.notas.push({ id_nota: srv.proxId++, ordem: 0, numero: null, uid: 'ordem_invalida_0' }, { id_nota: srv.proxId++, ordem: 3, numero: null, uid: 'x y' });
     r = await page.evaluate(async () => { await reconciliarNotasComServidor(); return state.notasNumeros.length; });
-    ok(r === 2, 'itens de listar com ordem fora de 1..5 ou uid invalido sao ignorados');
+    ok(r === 2, 'itens de listar com ordem menor que 1 ou uid invalido sao ignorados');
     await fim(ctx);
 
     titulo('Sensiveis: nada de uid, token, imagem ou ordens no console');

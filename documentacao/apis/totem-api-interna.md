@@ -65,7 +65,7 @@ Ações: `iniciar`, `selecionar-ordem`, `salvar-etapa`, `bloquear-excesso-notas`
 ```
 
 - 200, Expedição com uma OC: `{"id_atendimento":1001,"proxima_tela":"dados_encontrados","dados":{"numero":"OC-0001","cliente_nome":"CLIENTE EXEMPLO LTDA","cliente_cnpj":"00000000000191","data":"2026-01-15 09:00:00"}}`.
-- 200, várias OCs: `{"id_atendimento":1001,"proxima_tela":"selecionar_ordem","ordens":[{...},{...}]}`. 200, Recebimento: `{"id_atendimento":1001,"proxima_tela":"quantidade_notas"}`.
+- 200, várias OCs: `{"id_atendimento":1001,"proxima_tela":"selecionar_ordem","ordens":[{...},{...}]}`. 200, Recebimento: `{"id_atendimento":1001,"proxima_tela":"digitalizacao_notas"}` (valor antigo `quantidade_notas`, que o front ignorava; o backend não recebe nem grava quantidade prevista de notas).
 - Erros: 400 `Tipo ou placa nao informados`; **409** `Aceite de privacidade invalido ou expirado`; 500 `Nao foi possivel processar o atendimento agora`; **502** `Nao foi possivel consultar as ordens de coleta agora`; 400 `Nenhuma ordem de coleta em aberto para essa placa`.
 - Prevenção de duplicidade: o aceite é consumido por `UPDATE ... WHERE token_hash AND id_totem AND status='PENDENTE_USO' AND expira_em>NOW() AND versao/hash do termo` (CAS) **na mesma transação** que cria o atendimento; também reconcilia VIO abandonado do mesmo totem. **[C]** [T: teste_lgpd_aceite_backend_seguranca]
 - Observação: a consulta de OC roda **depois do commit**. Atendimento e aceite ficam gravados mesmo quando a resposta é 400 (sem OC) ou 502 (banco externo indisponível). **[C]**
@@ -99,6 +99,7 @@ Ações: `iniciar`, `selecionar-ordem`, `salvar-etapa`, `bloquear-excesso-notas`
 
 ### `bloquear-excesso-notas`
 
+- **Legado, sem uso pelo front** (o Recebimento não tem mais limite de notas; o endpoint e o motivo de log `excesso_notas` foram mantidos por compatibilidade).
 - Corpo: `id_atendimento`. 200 `{"ok":true}`. Só Recebimento.
 - Erros: 404 (posse ou tipo diferente de recebimento); **409** `Atendimento ja concluido, nao pode mais ser bloqueado`.
 - Idempotente por desenho: `UPDATE ... status='bloqueado' WHERE status!='concluido'`.
@@ -106,7 +107,7 @@ Ações: `iniciar`, `selecionar-ordem`, `salvar-etapa`, `bloquear-excesso-notas`
 ### `concluir-digitalizacao`
 
 - Corpo: `id_atendimento`. 200: `{"proxima_tela":"rec_cnh"|"rec_cliente","etapa":"...","cliente_estado":"...","cliente_motivo":"..."}`.
-- Erros: 400 incompleto/status/etapa, 400 sem notas, 400 mais de 5 notas; **409 `OCR_EM_ANDAMENTO`** (`dados.ordens_em_processamento`); **422 `NOTAS_SEM_NUMERO`** (`dados.ordens_pendentes`, `total_notas`, `total_pendentes`), **só** se `CONCLUIR_EXIGE_NUMERO_NOTA=true`; 409 se o CAS foi perdido; 503 em lock timeout/deadlock (MySQL 1205/1213); 500.
+- Erros: 400 incompleto/status/etapa, 400 sem notas (mínimo 1; não há máximo); **409 `OCR_EM_ANDAMENTO`** (`dados.ordens_em_processamento`); **422 `NOTAS_SEM_NUMERO`** (`dados.ordens_pendentes`, `total_notas`, `total_pendentes`), **só** se `CONCLUIR_EXIGE_NUMERO_NOTA=true`; 409 se o CAS foi perdido; 503 em lock timeout/deadlock (MySQL 1205/1213); 500.
 - Concorrência: transação com `iniciarTransacao(5)` (espera de lock de 5 s) e `buscarParaUpdate`; CAS `concluirDigitalizacaoNotas`. Reentrada idempotente: 200 se o atendimento já está na etapa alvo ou posterior. **[C]** [T: _caso_concluir_digitalizacao, teste_hardening_concluir_422, teste_hardening_r4_ocr_em_andamento]
 
 ### `avancar-etapa-documentos` (e alias `avancar-etapa-expedicao`)
@@ -190,7 +191,7 @@ Escritas sob transação com espera de lock de 5 s (`executarSobLock`) e `buscar
 
 | Ação | Corpo/query | Sucesso | Erros e regras |
 |---|---|---|---|
-| `processar` | `id_atendimento`, `imagem` (JPEG base64), `chave?`, `uid?`, `ordem?` (1 a 5) | 200 com a leitura da nota | 400 `Imagem invalida`, `Ordem da nota invalida`, `Identificador da nota invalido`, `Ja existe uma nota registrada para essa ordem`, `Limite de 5 notas fiscais ja atingido...`; 500 `Nao foi possivel registrar a nota`. **Idempotência por `uid`**: nota já existente devolve 200 com `reaproveitada:true`. |
+| `processar` | `id_atendimento`, `imagem` (JPEG base64), `chave?`, `uid?`, `ordem?` (1 a 255; limite físico da coluna `TINYINT UNSIGNED`) | 200 com a leitura da nota | 400 `Imagem invalida`, `Ordem da nota invalida`, `Identificador da nota invalido`, `Ja existe uma nota registrada para essa ordem`, `Quantidade maxima de notas fiscais por atendimento atingida` (só com as 255 posições ocupadas); sem limite de 5 notas; 500 `Nao foi possivel registrar a nota`. **Idempotência por `uid`**: nota já existente devolve 200 com `reaproveitada:true`. |
 | `status` | query `id_atendimento` | 200 `{"cliente_identificado":true}` | O front não chama esta ação (uso **[P]**). |
 | `identificar-cliente` | `id_atendimento`, `id_nota` ou `ordem`, `cnpjs_candidatos[]`, `razao_social_candidata` | 200 com o estado do cliente | **429** `Muitas requisicoes de identificacao de cliente em pouco tempo...` (30 por 60 s por totem) + `Retry-After` + log `rate_limit_ocr_excedido`; **503** `Servico de protecao indisponivel no momento...` se o limitador falhar (**fail-closed**); 404 `Nota nao encontrada para essa ordem`; 500. |
 | `definir-numero` | `id_atendimento`, `numero`, `origem` (`OCR`\|`MANUAL`), `id_nota` ou `ordem` | 200 | 400 `Numero de nota invalido — informe apenas os digitos da NF-e`; **409** `... (NUMERO_NOTA_DUPLICADO)` **só no texto**; 404; 500. |
@@ -225,7 +226,7 @@ Testes: [T: _caso_nota_processar, _caso_nota_definir_numero, _caso_nota_pdo_falh
 | Aceite LGPD | token de uso único, CAS por `UPDATE` condicional dentro da transação de criação do atendimento |
 | `concluir-digitalizacao` | lock de linha + CAS; reentrada idempotente |
 | Ajudante | `SELECT ... FOR UPDATE`; só `NAO_ENVIADO`/`ERRO_REPROCESSAVEL` |
-| Nota (`processar`) | idempotente por `uid`; limite de 5; ordem única |
+| Nota (`processar`) | idempotente por `uid`; sem limite de 5 (teto técnico 255 pela coluna `ordem`); ordem única |
 | Nota (`excluir`) | idempotente (`ja_excluida`) |
 | Documento (VIO) | CAS por `tentativa_id` + `GET_LOCK`; sem retry no servidor |
 | Check-in Talent | CAS `iniciarEnvioTalent`; status `NAO_ENVIADO`/`ENVIANDO`/`ENVIADO`/`ERRO_REPROCESSAVEL`/`ENVIO_INDETERMINADO` |

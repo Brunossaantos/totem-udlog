@@ -543,7 +543,6 @@ function renderTela() {
         case 'exp_ajudante': tela.innerHTML = telaAjudante(); break;
         case 'exp_impressao': tela.innerHTML = telaImpressao(); entrarTelaImpressao(); break;
         case 'rec_placa_qtd': tela.innerHTML = telaRecPlacaQtd(); break;
-        case 'rec_bloqueado': tela.innerHTML = telaBloqueado(); break;
         case 'rec_digitaliza': tela.innerHTML = telaDigitaliza(); medirMontarPainel(tela); iniciarCameraScanner(); break;
         case 'rec_revisao_numeros': tela.innerHTML = telaRevisaoNumeros(); atualizarRevisaoNumeros(); break;
         case 'rec_cliente': tela.innerHTML = telaCliente(); habilitarAutocompleteCliente(); break;
@@ -573,7 +572,7 @@ const TIMELINE_ETAPAS = {
     ],
     rec: [
         { rotulo: 'Placa', telas: ['rec_placa_qtd'] },
-        { rotulo: 'Notas', telas: ['rec_digitaliza', 'rec_revisao_numeros', 'rec_bloqueado'] },
+        { rotulo: 'Notas', telas: ['rec_digitaliza', 'rec_revisao_numeros'] },
         { rotulo: 'Cliente', telas: ['rec_cliente'] },
         { rotulo: 'CNH', telas: ['rec_cnh_qr', 'rec_cnh_manual'] },
         { rotulo: () => (state.rec && state.rec.exigeCarreta) ? 'CRLV veículo' : 'CRLV', telas: ['rec_crlv_qr', 'rec_crlv_manual'] },
@@ -2554,18 +2553,18 @@ function voltarDaCorrecaoAjudante() {
 function telaRecPlacaQtd() {
     return `<div class="titulo">Digite a placa do veículo</div>
         <input class="campo-texto kb-input" id="inputPlacaRec" autocomplete="off" ${ATTR_PLACA}>
-        <div class="subtitulo">Quantas notas fiscais você possui?</div>
-        <div class="grupo-botoes">
-            <button class="btn-primario" onclick="iniciarRecebimento(false)">5 ou menos</button>
-            <button class="btn-fantasma" onclick="iniciarRecebimento(true)">Mais de 5</button>
-        </div>`;
+        <button class="btn-primario" id="btnAvancarPlacaRec" style="max-width:320px;margin:0 auto" onclick="iniciarRecebimento()">Avançar</button>`;
 }
-async function iniciarRecebimento(excedeLimite) {
-    const placa = document.getElementById('inputPlacaRec').value.trim();
+let iniciandoRecebimento = false;
+async function iniciarRecebimento() {
+    if (iniciandoRecebimento) return;
+    const campo = document.getElementById('inputPlacaRec');
+    const placa = campo ? campo.value.trim() : '';
     if (!placa) return mostrarErroTela('Digite a placa');
     if (placa.length !== 7) return mostrarErroTela('A placa deve ter 7 caracteres');
-    state.placa = placa;
-    if (!excedeLimite) {
+    iniciandoRecebimento = true;
+    try {
+        state.placa = placa;
         let resp = null;
         try {
             resp = await api('atendimento.php', 'tipos-veiculo', {});
@@ -2575,14 +2574,16 @@ async function iniciarRecebimento(excedeLimite) {
         guardarCatalogoTipos(resp);
         if (resp && resp.ativo && Array.isArray(resp.tipos) && resp.tipos.length > 0) {
             state.rec.possuiCarreta = '';
-            abrirModalPossuiCarreta('rec', () => executarInicioRecebimento(false, placa));
+            abrirModalPossuiCarreta('rec', () => executarInicioRecebimento(placa));
             return;
         }
+        state.rec.possuiCarreta = '';
+        await executarInicioRecebimento(placa);
+    } finally {
+        iniciandoRecebimento = false;
     }
-    state.rec.possuiCarreta = '';
-    await executarInicioRecebimento(excedeLimite, placa);
 }
-async function executarInicioRecebimento(excedeLimite, placa) {
+async function executarInicioRecebimento(placa) {
     let dados;
     try {
         dados = await api('atendimento.php', 'iniciar', { tipo: 'recebimento', placa, token_aceite: state.lgpdTokenAceite });
@@ -2594,28 +2595,23 @@ async function executarInicioRecebimento(excedeLimite, placa) {
     }
     try {
         state.idAtendimento = dados.id_atendimento;
-        if (excedeLimite) {
-            await api('atendimento.php', 'bloquear-excesso-notas', { id_atendimento: state.idAtendimento });
-            ir('rec_bloqueado');
-        } else {
-            state.notaUidSeq = 0;
-            state.notasNumeros = [];
-            state.previewNotaAtual = null;
-            state.capturaNotaEmAndamento = false;
-            state.finalizandoDigitalizacao = false;
-            state.excluindoNota = false;
-            atendimentoGeracao++;
-            suspensaoInicioMs = 0;
-            ocrFila = [];
-            numeroModalAberta = false;
-            numeroModalOverrideUid = null;
-            avisoCapturaVazia = false;
-            resetarControleNotasServidor();
-            limparFaixaExclusaoNota();
-            medirLimpar();
-            await api('atendimento.php', 'salvar-etapa', { id_atendimento: state.idAtendimento, etapa: 'digitalizacao_notas' });
-            ir('rec_digitaliza');
-        }
+        state.notaUidSeq = 0;
+        state.notasNumeros = [];
+        state.previewNotaAtual = null;
+        state.capturaNotaEmAndamento = false;
+        state.finalizandoDigitalizacao = false;
+        state.excluindoNota = false;
+        atendimentoGeracao++;
+        suspensaoInicioMs = 0;
+        ocrFila = [];
+        numeroModalAberta = false;
+        numeroModalOverrideUid = null;
+        avisoCapturaVazia = false;
+        resetarControleNotasServidor();
+        limparFaixaExclusaoNota();
+        medirLimpar();
+        await api('atendimento.php', 'salvar-etapa', { id_atendimento: state.idAtendimento, etapa: 'digitalizacao_notas' });
+        ir('rec_digitaliza');
     } catch (e) { mostrarErroTela(e.message); }
 }
 let crlvVencidoAcao = null;
@@ -2684,16 +2680,9 @@ function alertarCrlvVencidoManual(doc, resultado, prefixo) {
         exercicioAtual: resultado && resultado.exercicio_atual,
     });
 }
-function telaBloqueado() {
-    return `<div class="titulo" style="color:#a32d2d">Mais de 5 notas fiscais</div>
-        <div class="subtitulo">Esse atendimento precisa ser concluído no balcão da portaria. Dirija-se ao atendente.</div>
-        <button class="btn-alerta" style="max-width:320px;margin:0 auto" onclick="novoAtendimento()">Voltar ao início</button>`;
-}
 
 
 let avisoCapturaVazia = false;
-
-const NOTAS_LIMITE = 5;
 
 function buscarNotaPorUid(uid) {
     return (state.notasNumeros || []).find(n => n.uid === uid) || null;
@@ -2782,7 +2771,7 @@ function notasListarValidas(dados) {
     const itens = [];
     bruto.forEach(x => {
         if (!x || !Number.isInteger(x.id_nota) || x.id_nota <= 0) return;
-        if (!Number.isInteger(x.ordem) || x.ordem < 1 || x.ordem > NOTAS_LIMITE) return;
+        if (!Number.isInteger(x.ordem) || x.ordem < 1) return;
         if (x.uid !== null && x.uid !== undefined && !(typeof x.uid === 'string' && NOTA_CLIENT_UID_REGEX.test(x.uid))) return;
         if (itens.some(i => i.id_nota === x.id_nota)) return;
         itens.push({ id_nota: x.id_nota, ordem: x.ordem, uid: typeof x.uid === 'string' ? x.uid : null, numero_definido: x.numero_definido === true });
@@ -2812,7 +2801,6 @@ function reconciliarNotasComServidor(pendente) {
                     if (local.idNota === srv.id_nota && local.ordem !== srv.ordem) { local.ordem = srv.ordem; mudou = true; }
                     return;
                 }
-                if (state.notasNumeros.length >= NOTAS_LIMITE) return;
                 const doPendente = !!(pendente && srv.uid && pendente.clientUid === srv.uid && pendente.imagem);
                 const nota = novaNotaLocal({
                     clientUid: srv.uid, ordem: srv.ordem, idNota: srv.id_nota,
@@ -2858,7 +2846,7 @@ function textoIndicadorNotas() {
 }
 
 function telaDigitaliza() {
-    return `<div class="subtitulo">Notas digitalizadas: <span id="contadorNotas">${(state.notasNumeros || []).length}</span> de ${NOTAS_LIMITE}</div>
+    return `<div class="subtitulo">Notas digitalizadas: <span id="contadorNotas">${(state.notasNumeros || []).length}</span></div>
         <div class="caixa-scanner" id="caixaScanner">
             <video id="videoScanner" autoplay playsinline></video>
             <div class="guia-scanner"></div>
@@ -3048,7 +3036,7 @@ function atualizarRevisaoNumeros(msgErro) {
     }
     const btnAdicionar = document.getElementById('btnAdicionarNota');
     if (btnAdicionar) {
-        btnAdicionar.style.display = notas.length > 0 && notas.length < NOTAS_LIMITE ? '' : 'none';
+        btnAdicionar.style.display = notas.length > 0 ? '' : 'none';
         btnAdicionar.disabled = !!state.excluindoNota || !!state.finalizandoDigitalizacao;
     }
     const btn = document.getElementById('btnContinuarRevisao');
@@ -3057,7 +3045,6 @@ function atualizarRevisaoNumeros(msgErro) {
 
 function adicionarOutraNota() {
     if (numeroModalAberta || state.excluindoNota || state.finalizandoDigitalizacao) return;
-    if ((state.notasNumeros || []).length >= NOTAS_LIMITE) return;
     avisoCapturaVazia = false;
     ir('rec_digitaliza');
 }
@@ -3114,9 +3101,7 @@ function mostrarAvisoProximaNota() {
     const total = (state.notasNumeros || []).length;
     const el = document.getElementById('scannerStatus');
     if (!el || total < 1) return;
-    mostrarStatusScanner(total >= NOTAS_LIMITE
-        ? 'Limite de ' + NOTAS_LIMITE + ' notas atingido. Toque em Finalizar digitalização.'
-        : 'Nota ' + total + ' de ' + NOTAS_LIMITE + ' salva! Coloque a próxima nota no scanner ou toque em Finalizar digitalização.');
+    mostrarStatusScanner('Nota ' + total + ' salva! Coloque a próxima nota no scanner ou toque em Finalizar digitalização.');
     el.classList.add('proxima-nota');
     el.setAttribute('role', 'status');
     el.setAttribute('aria-live', 'polite');
@@ -3173,7 +3158,7 @@ function atualizarBotaoCaptura() {
     if (!btn) return;
     const video = document.getElementById('videoScanner');
     const prontoVideo = !!video && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0;
-    btn.disabled = !prontoVideo || !scannerVideoPronto || (state.notasNumeros || []).length >= NOTAS_LIMITE;
+    btn.disabled = !prontoVideo || !scannerVideoPronto;
 }
 
 async function iniciarCameraScanner() {
@@ -3471,7 +3456,6 @@ function capturarPreviaNota() {
         mostrarStatusScanner('Aguarde o vídeo carregar.', true);
         return;
     }
-    if ((state.notasNumeros || []).length >= NOTAS_LIMITE) return;
     medirSeqPrevia = medirNovaSeq();
     marca('cap_click', medirSeqPrevia);
     mostrarStatusScanner('Capturando imagem...');
@@ -3536,19 +3520,6 @@ async function confirmarUsoImagemNota() {
             await resolverUploadPendente();
             if (geracao !== atendimentoGeracao) return;
             atualizarIndicadorNumerosNota();
-            if (state.notasNumeros.length >= NOTAS_LIMITE) {
-                state.previewNotaAtual = null;
-                voltarParaVideoAoVivo();
-                const btnCap = document.getElementById('btnCapturarNota');
-                if (btnCap) btnCap.disabled = true;
-                const contadorCheio = document.getElementById('contadorNotas');
-                if (contadorCheio) contadorCheio.textContent = state.notasNumeros.length;
-                mostrarAvisoProximaNota();
-                state.capturaNotaEmAndamento = false;
-                atualizarBotaoFinalizarDigitalizacao();
-                notificarFimDeTrabalhoNotas();
-                return;
-            }
         }
         if (!uploadPendente || uploadPendente.imagem !== imagem || uploadPendente.geracao !== geracao) {
             uploadPendente = { clientUid: gerarClientUidNota(), imagem, geracao, idAtendimento: idAtendimentoCapturado };
@@ -3581,10 +3552,6 @@ async function confirmarUsoImagemNota() {
         voltarParaVideoAoVivo();
         mostrarAvisoProximaNota();
         marca('liberado', notaSeq);
-        if (state.notasNumeros.length >= NOTAS_LIMITE) {
-            const btn = document.getElementById('btnCapturarNota');
-            if (btn) btn.disabled = true;
-        }
     } catch (e) {
         marca('falha_upload', notaSeq);
         if (geracao !== atendimentoGeracao) return;
@@ -3624,7 +3591,7 @@ function ordensValidasDe(dados, chave) {
     if (!Array.isArray(bruto)) return [];
     const ordens = [];
     bruto.forEach(o => {
-        if (Number.isInteger(o) && o >= 1 && o <= NOTAS_LIMITE && !ordens.includes(o)) ordens.push(o);
+        if (Number.isInteger(o) && o >= 1 && !ordens.includes(o)) ordens.push(o);
     });
     return ordens;
 }

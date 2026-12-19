@@ -232,7 +232,7 @@ try {
     $ordens = array_column(r4Notas($pdo, $atD['id']), 'ordem');
     hdAfirmar('U8: 3 uids DIFERENTES em paralelo = 3 notas com ordens distintas (1,2,3) e 3 arquivos', count(array_filter($res, static fn($x) => $x['http'] === 200)) === 3 && array_map('intval', $ordens) === [1, 2, 3] && count(hdArquivosDaPasta($atD)) === 3);
 
-    // limite de 5: retry de uid existente passa; uid novo e barrado
+    // sem limite de 5: retry de uid existente passa; uid novo tambem passa (ordem 6)
     $atL = hdCriarAtendimento($amb, $idTotem, 'UCLA234');
     $uidsL = [];
     for ($i = 0; $i < 5; $i++) {
@@ -241,8 +241,11 @@ try {
     }
     $r = $processar($atL, ['uid' => $uidsL[2]]);
     hdAfirmar('U8: com 5 notas, retry de uid EXISTENTE = 200 (recupera a nota 3)', $r['http'] === 200 && ($r['corpo']['dados']['ordem'] ?? null) === 3);
-    $r = $processar($atL, ['imagem' => hdJpegDataUrl(310), 'uid' => $uidDe('lim5')]);
-    hdAfirmar('U8: com 5 notas, uid NOVO = 400 limite de 5', $r['http'] === 400 && count(r4Notas($pdo, $atL['id'])) === 5);
+    $uidSeis = $uidDe('lim5');
+    $r = $processar($atL, ['imagem' => hdJpegDataUrl(310), 'uid' => $uidSeis]);
+    hdAfirmar('U8: com 5 notas, uid NOVO = 200 na ordem 6 e reaproveitada=false (sem limite de 5)', $r['http'] === 200 && ($r['corpo']['dados']['ordem'] ?? null) === 6 && ($r['corpo']['dados']['reaproveitada'] ?? null) === false && count(r4Notas($pdo, $atL['id'])) === 6);
+    $r = $processar($atL, ['uid' => $uidSeis]);
+    hdAfirmar('U8: retry do uid da 6a nota = 200 reaproveitada (recupera a ordem 6, sem duplicar)', $r['http'] === 200 && ($r['corpo']['dados']['ordem'] ?? null) === 6 && ($r['corpo']['dados']['reaproveitada'] ?? null) === true && count(r4Notas($pdo, $atL['id'])) === 6);
 
     // retry apos exclusao: uid liberado (a linha foi removida) cria nota nova
     $exc = hdRodar($amb, 'nota.excluir', $idTotem, ['id_atendimento' => $atL['id'], 'id_nota' => $processar($atL, ['uid' => $uidsL[0]])['corpo']['dados']['id_nota']]);

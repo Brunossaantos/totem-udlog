@@ -1228,7 +1228,7 @@ async function main() {
             const pn = await exercitarProximaNota(page);
             const vp = viewport.width;
             ok(!/proxima-nota/.test(pn.durante.classe) && pn.durante.texto === 'Enviando documento...', `${vp}: durante o envio nao aparece a mensagem de proxima nota`);
-            ok(pn.n1.texto === 'Nota 1 de 5 salva! Coloque a próxima nota no scanner ou toque em Finalizar digitalização.' && /proxima-nota/.test(pn.n1.classe), `${vp}: apos salvar a 1a nota aparece a mensagem exata`);
+            ok(pn.n1.texto === 'Nota 1 salva! Coloque a próxima nota no scanner ou toque em Finalizar digitalização.' && /proxima-nota/.test(pn.n1.classe), `${vp}: apos salvar a 1a nota aparece a mensagem exata`);
             ok(pn.n1.role === 'status' && pn.n1.live === 'polite', `${vp}: mensagem com role=status e aria-live=polite`);
             ok(pn.n1.fonte >= 24 && pn.n1.peso === '700' && pn.n1.pad >= 16 && pn.n1.fundo === 'rgb(1, 121, 173)' && pn.n1.cor === 'rgb(255, 255, 255)' && parseFloat(pn.n1.raio) >= 12, `${vp}: mensagem destacada (${pn.n1.fonte}px, peso ${pn.n1.peso}, fundo UDLOG, texto branco)`);
             ok(pn.n1.msgVisivel && pn.n1.capVisivel && pn.n1.finVisivel && pn.n1.semOverflowX && pn.n1.semOverflowMsg, `${vp}: mensagem, Capturar nota e Finalizar digitalizacao visiveis no viewport e sem overflow`);
@@ -1236,8 +1236,8 @@ async function main() {
             ok(pn.n1aposEspera === pn.n1.texto, `${vp}: mensagem permanece sem timer`);
             ok(!/proxima-nota/.test(pn.aposCapturar.classe) && pn.aposCapturar.role === null && !/próxima nota/.test(pn.aposCapturar.texto), `${vp}: ao tocar em Capturar nota a mensagem some`);
             ok(!/proxima-nota/.test(pn.aposRefazer.classe) && pn.aposRefazer.texto === 'Scanner pronto', `${vp}: Refazer volta ao status normal`);
-            ok(pn.n4.texto === 'Nota 4 de 5 salva! Coloque a próxima nota no scanner ou toque em Finalizar digitalização.' && pn.n4.msgVisivel && pn.n4.capVisivel && pn.n4.finVisivel, `${vp}: 4a nota com mensagem e botoes visiveis`);
-            ok(pn.n5.texto === 'Limite de 5 notas atingido. Toque em Finalizar digitalização.' && /proxima-nota/.test(pn.n5.classe) && pn.n5.capDesab === true && pn.n5.contador === '5' && pn.n5.msgVisivel && pn.n5.capVisivel && pn.n5.finVisivel && pn.n5.fonte >= 24, `${vp}: 5a nota mostra a mensagem de limite, Capturar nota desabilitado e contador 5`);
+            ok(pn.n4.texto === 'Nota 4 salva! Coloque a próxima nota no scanner ou toque em Finalizar digitalização.' && pn.n4.msgVisivel && pn.n4.capVisivel && pn.n4.finVisivel, `${vp}: 4a nota com mensagem e botoes visiveis`);
+            ok(pn.n5.texto === 'Nota 5 salva! Coloque a próxima nota no scanner ou toque em Finalizar digitalização.' && /proxima-nota/.test(pn.n5.classe) && pn.n5.capDesab === false && pn.n5.contador === '5' && pn.n5.msgVisivel && pn.n5.capVisivel && pn.n5.finVisivel && pn.n5.fonte >= 24, `${vp}: 5a nota mostra a mensagem normal (sem limite), Capturar nota habilitado e contador 5`);
             ok(!/proxima-nota/.test(pn.erro.classe) && /erro/.test(pn.erro.classe) && pn.erro.role === null && !/salva/.test(pn.erro.texto) && pn.erro.n === 1 && pn.erro.previa && pn.erro.usar, `${vp}: erro de upload nao mostra a mensagem de sucesso e mantem a previa`);
             ok(!/proxima-nota/.test(pn.erroRede.classe) && /erro/.test(pn.erroRede.classe) && pn.erroRede.n === 0, `${vp}: erro de rede nao mostra a mensagem de sucesso`);
             console.log(`${viewport.width}x${viewport.height}: exp ${r.expCnh.caixa.w}x${r.expCnh.caixa.h}; rec ${r.recCrlv.caixa.w}x${r.recCrlv.caixa.h}`);
@@ -1528,7 +1528,7 @@ async function main() {
                 abrirTeclado(campo);
                 for (const c of 'ABC1D23XYZ') digitar(c);
                 saida.valorTeclado = campo.value;
-                const tenta = async (v) => { campo.value = v; chamadas.length = 0; erro = null; await iniciarRecebimento(false); return { n: chamadas.filter(x => x === 'atendimento.php:iniciar').length, erro }; };
+                const tenta = async (v) => { campo.value = v; chamadas.length = 0; erro = null; await iniciarRecebimento(); return { n: chamadas.filter(x => x === 'atendimento.php:iniciar').length, erro }; };
                 saida.vazio = await tenta(''); saida.seis = await tenta('ABC1D2'); saida.oito = await tenta('ABC1D234'); saida.sete = await tenta('ABC1D23');
                 fecharTeclado();
                 document.getElementById('tela').innerHTML = telaPlacaExpedicao();

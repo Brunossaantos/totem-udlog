@@ -3,7 +3,7 @@
 /**
  * Suite do cron de quarentena e de Util\NotaArquivoStorage (demanda
  * hardening-revisao-notas-e-cliente, 2026-09-30, decisao D3): o cron apaga SO
- * arquivos nota_0[1-5].jpg.<id>.del com mais de 24 horas, em estrutura fixa
+ * arquivos nota_NN.jpg.<id>.del (NN = 01..255) com mais de 24 horas, em estrutura fixa
  * STORAGE/AAAA-MM-DD/PLACA_HHMMSS/, sem seguir symlink/juncao, sem banco;
  * log agregado sem caminho; somente CLI.
  *
@@ -53,7 +53,14 @@ try {
     $cnh = hdcMontar($raiz, $pasta, 'cnh_frente.jpg', 10 * 86400);
     $crlv = hdcMontar($raiz, $pasta, 'crlv.jpg', 10 * 86400);
     $delCnh = hdcMontar($raiz, $pasta, 'cnh_frente.jpg.5.del', 10 * 86400);
-    $delNome1 = hdcMontar($raiz, $pasta, 'nota_06.jpg.1.del', 10 * 86400);
+    $velho4 = hdcMontar($raiz, $pasta, 'nota_06.jpg.1.del', 10 * 86400);
+    $velho5 = hdcMontar($raiz, $pasta2, 'nota_255.jpg.8.del', 10 * 86400);
+    $delNome1 = hdcMontar($raiz, $pasta, 'nota_0.jpg.1.del', 10 * 86400);
+    $delNome7 = hdcMontar($raiz, $pasta, 'nota_1.jpg.1.del', 10 * 86400);
+    $delNome8 = hdcMontar($raiz, $pasta, 'nota_1000.jpg.1.del', 10 * 86400);
+    $delNome9 = hdcMontar($raiz, $pasta, 'nota_256.jpg.1.del', 10 * 86400);
+    $delNome10 = hdcMontar($raiz, $pasta, 'nota_000.jpg.1.del', 10 * 86400);
+    $delNome11 = hdcMontar($raiz, $pasta, 'nota_007.jpg.1.del', 10 * 86400);
     $delNome2 = hdcMontar($raiz, $pasta, 'nota_01.jpg.del', 10 * 86400);
     $delNome3 = hdcMontar($raiz, $pasta, 'nota_01.jpg.abc.del', 10 * 86400);
     $delNome4 = hdcMontar($raiz, $pasta, 'NOTA_01.JPG.1.del', 10 * 86400);
@@ -72,10 +79,11 @@ try {
     hdAfirmar('mantem .del novo (1 h) e quase novo (23 h 50 min)', file_exists($novo) && file_exists($quaseNovo));
     hdAfirmar('nunca apaga nota_NN.jpg ativa, CNH nem CRLV (mesmo muito antigos)', file_exists($notaAtiva) && file_exists($cnh) && file_exists($crlv));
     hdAfirmar('nunca apaga .del de outro tipo de arquivo (cnh_frente.jpg.5.del)', file_exists($delCnh));
-    hdAfirmar('nome fora do padrao nota_0[1-5].jpg.<id>.del e mantido (6 variantes)', file_exists($delNome1) && file_exists($delNome2) && file_exists($delNome3) && file_exists($delNome4) && file_exists($delNome5) && file_exists($delNome6));
+    hdAfirmar('apaga .del de ordem >= 6 dentro do padrao (nota_06.jpg.1.del e nota_255.jpg.8.del, 10 dias)', !file_exists($velho4) && !file_exists($velho5));
+    hdAfirmar('nome fora do padrao nota_NN.jpg.<id>.del (ordem 1..255, formato %02d) e mantido (12 variantes, inclui nota_0, nota_1, nota_000, nota_007, nota_256, nota_1000)', file_exists($delNome1) && file_exists($delNome2) && file_exists($delNome3) && file_exists($delNome4) && file_exists($delNome5) && file_exists($delNome6) && file_exists($delNome7) && file_exists($delNome8) && file_exists($delNome9) && file_exists($delNome10) && file_exists($delNome11));
     hdAfirmar('respeita a estrutura: .del na raiz, no nivel 1 e no nivel 3 nao e apagado', file_exists($delRaiz) && file_exists($delNivel1) && file_exists($delNivel3));
     hdAfirmar('respeita a estrutura: pasta de atendimento/data com nome fora do formato e ignorada', file_exists($delPastaInvalida) && file_exists($delDataInvalida));
-    hdAfirmar('contagens agregadas: 3 removidos, 0 falhas', $r['removidos'] === 3 && $r['falhas'] === 0 && $r['mantidos'] === 2);
+    hdAfirmar('contagens agregadas: 5 removidos, 0 falhas', $r['removidos'] === 5 && $r['falhas'] === 0 && $r['mantidos'] === 2);
 
     // ------------------------------------------------------------
     hdSecao('Nao segue symlink/juncao (pasta e arquivo)');
@@ -128,11 +136,11 @@ try {
     mkdir($dirOk, 0777, true);
     $caminho = $storage->caminhoDoArquivo($pastaOk, 'nota_01.jpg');
     hdAfirmar('caminhoDoArquivo valido devolve caminho dentro da raiz', $caminho !== null && str_starts_with($caminho, realpath($raiz) . DIRECTORY_SEPARATOR));
-    foreach ([['../x', 'nota_01.jpg'], [$pastaOk, '../nota_01.jpg'], [$pastaOk, 'nota_09.jpg'], ['2026-09-10/plc_111111', 'nota_01.jpg'], [null, 'nota_01.jpg'], [$pastaOk, null], ['2026-09-10/NAOEXISTE_111111', 'nota_01.jpg'], [$pastaOk . '/..', 'nota_01.jpg'], [['a'], 'nota_01.jpg']] as [$p, $a]) {
+    foreach ([['../x', 'nota_01.jpg'], [$pastaOk, '../nota_01.jpg'], [$pastaOk, 'nota_256.jpg'], [$pastaOk, 'nota_007.jpg'], [$pastaOk, 'nota_00.jpg'], ['2026-09-10/plc_111111', 'nota_01.jpg'], [null, 'nota_01.jpg'], [$pastaOk, null], ['2026-09-10/NAOEXISTE_111111', 'nota_01.jpg'], [$pastaOk . '/..', 'nota_01.jpg'], [['a'], 'nota_01.jpg']] as [$p, $a]) {
         hdAfirmar('caminhoDoArquivo rejeita ' . json_encode([$p, $a]), $storage->caminhoDoArquivo($p, $a) === null);
     }
     hdAfirmar('storage sem raiz valida devolve null (fail-closed)', (new NotaArquivoStorage($raiz . '_inexistente'))->caminhoDoArquivo($pastaOk, 'nota_01.jpg') === null);
-    hdAfirmar('pastaValida/arquivoValido: formatos', NotaArquivoStorage::pastaValida($pastaOk) && !NotaArquivoStorage::pastaValida('2026-9-10/PLC_1') && NotaArquivoStorage::arquivoValido('nota_05.jpg') && !NotaArquivoStorage::arquivoValido('nota_00.jpg') && !NotaArquivoStorage::arquivoValido('nota_05.jpeg'));
+    hdAfirmar('pastaValida/arquivoValido: formatos', NotaArquivoStorage::pastaValida($pastaOk) && !NotaArquivoStorage::pastaValida('2026-9-10/PLC_1') && NotaArquivoStorage::arquivoValido('nota_05.jpg') && NotaArquivoStorage::arquivoValido('nota_06.jpg') && NotaArquivoStorage::arquivoValido('nota_100.jpg') && NotaArquivoStorage::arquivoValido('nota_255.jpg') && !NotaArquivoStorage::arquivoValido('nota_256.jpg') && !NotaArquivoStorage::arquivoValido('nota_000.jpg') && !NotaArquivoStorage::arquivoValido('nota_00.jpg') && !NotaArquivoStorage::arquivoValido('nota_05.jpeg'));
     hdAfirmar('pastaValida: placa com 0 a 10 alfanumericos (placa digitada so com simbolos vira vazia em montarPasta) e sem simbolos/minusculas', NotaArquivoStorage::pastaValida('2026-09-10/_123456') && NotaArquivoStorage::pastaValida('2026-09-10/ABCDEFGHIJ_123456') && !NotaArquivoStorage::pastaValida('2026-09-10/ABCDEFGHIJK_123456') && !NotaArquivoStorage::pastaValida('2026-09-10/AB-1_123456') && !NotaArquivoStorage::pastaValida('2026-09-10/ab1_123456'));
 
     $arq = $dirOk . DIRECTORY_SEPARATOR . 'nota_01.jpg';

@@ -91,8 +91,8 @@ try {
         "nota_01.jpg\n", "nota_01.jpg\r", "nota_01.jpg\r\n", "nota_01.jpg\0", "nota_01.jpg\n\n",
         "nota_01.jpg.", "nota_01.jpg.jpg", "nota_01.jpg.bak", "nota_01.jpg/", "nota_01.jpg\\",
         "nota_01.jpg ", " nota_01.jpg", "../nota_01.jpg", "x/nota_01.jpg", "nota_01.jpg/../x",
-        "nota_01.jpg\xe2\x80\x8b", "\xe2\x80\x8bnota_01.jpg", "nota_01.jpg\xc2\xa0", "nota_06.jpg", "nota_00.jpg",
-        "NOTA_01.JPG", "nota_1.jpg", "nota_011.jpg", "nota_01.jpeg", "nota_01\0.jpg", "",
+        "nota_01.jpg\xe2\x80\x8b", "\xe2\x80\x8bnota_01.jpg", "nota_01.jpg\xc2\xa0", "nota_256.jpg", "nota_00.jpg", "nota_000.jpg", "nota_007.jpg", "nota_1000.jpg",
+        "NOTA_01.JPG", "nota_1.jpg", "nota_011.jpg", "nota_01.jpeg", "nota_01\0.jpg", "nota_06.jpg\n", "nota_255.jpg\n", "",
     ];
     $ruins = 0;
     foreach ($arquivosRuins as $a) {
@@ -102,7 +102,7 @@ try {
         }
     }
     hdAfirmar('F3: arquivoValido rejeita newline, CR, NUL, separador, traversal, extensao extra e sufixo invisivel (' . count($arquivosRuins) . ' casos)', $ruins === 0);
-    foreach (['nota_01.jpg', 'nota_05.jpg'] as $ok) {
+    foreach (['nota_01.jpg', 'nota_05.jpg', 'nota_06.jpg', 'nota_12.jpg', 'nota_99.jpg', 'nota_100.jpg', 'nota_255.jpg'] as $ok) {
         hdAfirmar("F3: arquivoValido aceita {$ok}", NotaArquivoStorage::arquivoValido($ok));
     }
     hdAfirmar('F3: arquivoValido rejeita tipos nao string', !NotaArquivoStorage::arquivoValido(null) && !NotaArquivoStorage::arquivoValido(1) && !NotaArquivoStorage::arquivoValido(['nota_01.jpg']));
@@ -137,7 +137,8 @@ try {
         $ruins += preg_match($quarentena, $n) === 1 ? 1 : 0;
     }
     hdAfirmar('F3: REGEX_QUARENTENA rejeita newline, CR, NUL, extensao adicional e sufixo invisivel (' . count($ruinsQ) . ' casos)', $ruins === 0);
-    hdAfirmar('F3: REGEX_QUARENTENA aceita nota_01.jpg.5.del e nota_05.jpg.99999999999999999999.del', preg_match($quarentena, 'nota_01.jpg.5.del') === 1 && preg_match($quarentena, 'nota_05.jpg.99999999999999999999.del') === 1);
+    hdAfirmar('F3: REGEX_QUARENTENA aceita nota_01.jpg.5.del, nota_05.jpg.99999999999999999999.del, nota_06.jpg.5.del e nota_255.jpg.5.del', preg_match($quarentena, 'nota_01.jpg.5.del') === 1 && preg_match($quarentena, 'nota_05.jpg.99999999999999999999.del') === 1 && preg_match($quarentena, 'nota_06.jpg.5.del') === 1 && preg_match($quarentena, 'nota_255.jpg.5.del') === 1);
+    hdAfirmar('F3: REGEX_QUARENTENA rejeita 1 digito e 4 digitos (nota_1.jpg.5.del, nota_1000.jpg.5.del)', preg_match($quarentena, 'nota_1.jpg.5.del') === 0 && preg_match($quarentena, 'nota_1000.jpg.5.del') === 0);
     hdAfirmar('F3: REGEX_DIR_DATA rejeita newline/CR/NUL/sufixo e aceita AAAA-MM-DD', preg_match($dirData, "2026-09-01\n") === 0 && preg_match($dirData, "2026-09-01\r") === 0 && preg_match($dirData, "2026-09-01\0") === 0 && preg_match($dirData, "2026-09-01\xe2\x80\x8b") === 0 && preg_match($dirData, '2026-09-01') === 1);
     hdAfirmar('F3: REGEX_DIR_ATENDIMENTO rejeita newline/CR/NUL/sufixo e aceita PLACA_HHMMSS', preg_match($dirAtend, "ABC1D23_101010\n") === 0 && preg_match($dirAtend, "ABC1D23_101010\r") === 0 && preg_match($dirAtend, "ABC1D23_101010\0") === 0 && preg_match($dirAtend, "ABC1D23_101010\xe2\x80\x8b") === 0 && preg_match($dirAtend, 'ABC1D23_101010') === 1);
 

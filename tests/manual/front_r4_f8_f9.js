@@ -361,7 +361,7 @@ async function main() {
     ctx = await abrir(browser, { width: 1152, height: 1846 }, '?medir=1'); page = ctx.page; srv = ctx.srv;
     ok((await page.evaluate(() => MEDIR && MEDIR_EVENTOS.size)) === 23, '?medir=1 com 23 eventos');
     await capturar(page); await todasLidas(page); await irRevisao(page);
-    ok(await page.evaluate(() => { const b = document.getElementById('btnAdicionarNota'); return !!b && !b.disabled; }), 'Adicionar outra nota presente com menos de 5');
+    ok(await page.evaluate(() => { const b = document.getElementById('btnAdicionarNota'); return !!b && !b.disabled; }), 'Adicionar outra nota presente');
     await page.click('#btnAdicionarNota');
     await page.waitForFunction(() => state.tela === 'rec_digitaliza' && state.notasNumeros.length === 1, { timeout: 5000 });
     ok(true, 'Adicionar volta a captura preservando a nota');

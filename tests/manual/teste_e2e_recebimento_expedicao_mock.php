@@ -133,7 +133,7 @@ foreach ([1, 2, 3] as $ordemOcr) {
 
 // --- concluir digitalizacao (sem cliente identificado via OCR -> etapa 'cliente') ---
 $rConcluir = rodar($dir . '/_caso_concluir_digitalizacao.php', [$idTotem, $idAtRec]);
-afirmar('[Recebimento] concluirDigitalizacao aceita (1-5 notas, todas com numero)', str_contains($rConcluir['saida'], '"sucesso":true'));
+afirmar('[Recebimento] concluirDigitalizacao aceita (1 ou mais notas, sem limite de 5, todas com numero)', str_contains($rConcluir['saida'], '"sucesso":true'));
 afirmar("[Recebimento] proxima etapa e 'cliente' (nenhuma nota identificou automaticamente)", str_contains($rConcluir['saida'], '"etapa":"cliente"'));
 
 // --- identificacao manual do cliente (etapa 'cliente' -> 'rec_cnh', unica
