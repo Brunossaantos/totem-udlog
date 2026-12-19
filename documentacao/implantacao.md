@@ -183,6 +183,7 @@ O cadastro da Gestão passa a gravar `tb_cliente.nome` sem `.` e `,` (a `razao_s
 
 - Arquivos `644`, diretórios `755`, `.env` `600`.
 - **Nunca** deixar arquivo público em `600`: o servidor web precisa ler os estáticos (incidente de 2026-10-09: `gestao.css` com `0600` respondeu 403 após `git pull` sob `umask 077`). Nunca rodar `git pull` sob `umask 077`; usar `umask 077` só em subshell para arquivos temporários.
+- **Segundo incidente (2026-12-19):** depois de `git merge --ff-only` e de `git checkout` (inclusive o do rollback), `public/totem/assets/app.js` ficou com `0600` mesmo com a sessão SSH em `umask 0022`, e o Apache respondeu a página **403 em português da Hostgator** ("403 - Acesso negado"), servida via Cloudflare. A causa **não é o Cloudflare nem o conteúdo do arquivo**: o `error_log` do Apache registra `AH00132: file permissions deny server access`. O totem ficou sem JavaScript até o `chmod 644`. A origem exata do `0600` não foi identificada, então **não confie no `umask`**: após qualquer `merge`, `checkout` ou `pull` (inclusive no rollback), rode `chmod 644` nos arquivos de `public/` alterados e confira com `stat`/`ls -l` **antes** de qualquer GET.
 - `public/` é `750` com grupo `nobody` (padrão cPanel do docroot).
 - `STORAGE_PATH` e subpastas graváveis pelo usuário do PHP (web e cron são o mesmo usuário cPanel). `rename` e `unlink` exigem escrita na **pasta**. O código cria pastas `0750`; só os PDFs de ordem de coleta e os arquivos de contador de rate limit recebem `0640`; as fotos das notas são gravadas sem `chmod` e ficam com o `umask` do processo. Subpastas criadas pelo código: `AAAA-MM-DD/PLACA_HHMMSS/`, `ordens_coleta/<cnpj>/`, `ordens_coleta_ratelimit/`, `tmp/`, `totem_pagina_ratelimit/`, `log_throttle/`.
 - Backups em pasta `700` e arquivos `600`, fora do docroot; nunca colar conteúdo em chat ou chamado (o dump de `tb_totem` contém tokens).
@@ -237,10 +238,11 @@ Cada passo em produção exige autorização explícita.
 3. Se houver mudança de estrutura: aplicar a migration **antes** do código quando o código novo depende dela, e depois do código quando o código antigo ainda depende da estrutura antiga. Hoje não há pasta de migrations; ver seção 5.
 4. `git pull --ff-only` com `umask 0022` (nunca sob `umask 077`).
 5. `php -l` com `ea-php83` nos PHP alterados.
-6. Permissões: `find public -type f -perm 600` deve ficar **vazio** (idem para `app util cron tools sql`).
+6. Permissões: logo após o `merge`/`checkout` e **antes** de qualquer GET, `chmod 644` nos arquivos de `public/` alterados (`git diff --name-only <HEAD anterior> <novo> -- public/`), em especial `public/totem/assets/app.js`, e conferir o modo. `find public -type f -perm 600` deve ficar **vazio** (idem para `app util cron tools sql`). Não alterar diretórios (`public/` e `apps/totem-udlog/` são `750` com grupo `nobody`).
 7. Smoke test sem POST real (seção 11).
 8. Contagens antes = depois; `error_log` sem linhas novas; remover scripts temporários.
 9. Para mudança de `public/totem/assets/*`: conferir o hash do arquivo servido contra o Git (os assets são versionados por `?v=filemtime`).
+10. Verificar o `app.js` com poucos GETs espaçados (200 e o tamanho esperado). Se vier 403 com a página em português da Hostgator, conferir primeiro o modo do arquivo e o `error_log` do Apache (`AH00132`) antes de suspeitar do Cloudflare. No rollback, repetir o `chmod 644` depois do `checkout`.
 
 Deploys anteriores usaram sempre esse padrão (`git pull --ff-only`, `php -l`, smoke e contagens).
 
@@ -291,7 +293,7 @@ Não há procedimento único de rollback de código documentado em detalhe; o re
 
 - [ ] `HEAD` do servidor igual ao commit publicado.
 - [ ] `php -l` sem falhas nos PHP alterados.
-- [ ] `find public -type f -perm 600` vazio; `.env` em `600`.
+- [ ] `find public -type f -perm 600` vazio; `.env` em `600`; `public/totem/assets/app.js` em `644` (confirmado antes do primeiro GET).
 - [ ] Smoke da seção 11 com os resultados esperados.
 - [ ] `error_log` (raiz do repositório e `public/api/error_log`) sem linhas novas.
 - [ ] Contagens de tabelas iguais antes e depois (quando não há migração de dados).
