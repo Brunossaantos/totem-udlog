@@ -101,6 +101,7 @@ input.campo-texto {
 .cartao-oc { text-align: left; background: #f7f9fa; border: 1.5px solid var(--border); border-radius: 10px; padding: 14px 16px; cursor: pointer; }
 .cartao-oc .numero { font-size: 16px; font-weight: 600; color: var(--text-primary); }
 .cartao-oc .detalhe { font-size: 13px; color: var(--text-primary); margin-top: 2px; }
+.cartao-oc .data-oc { font-size: 16px; font-weight: 700; color: var(--brand-primary); margin-top: 2px; }
 
 .lista-sugestoes { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; max-width: 420px; margin: 0 auto; width: 100%; }
 .lista-sugestoes .item { padding: 12px 14px; font-size: 15px; border-bottom: 1px solid var(--border); cursor: pointer; }
@@ -682,6 +683,7 @@ input.campo-texto { font-size: 48px; min-height: 108px; padding: 18px 24px; max-
 .cartao-oc { min-height: 104px; padding: 22px 26px; border-radius: 16px; }
 .cartao-oc .numero { font-size: 28px; }
 .cartao-oc .detalhe { font-size: 22px; margin-top: 6px; }
+.cartao-oc .data-oc { font-size: 30px; font-weight: 700; color: var(--brand-primary); margin-top: 6px; line-height: 1.2; }
 .lista-sugestoes { max-width: 760px; border-radius: 16px; }
 .lista-sugestoes .item { min-height: 88px; padding: 24px 20px; font-size: 26px; display: flex; align-items: center; }
 .cliente-campo { font-size: 30px; min-height: 96px; padding: 16px; max-width: 720px; border-radius: 14px; }

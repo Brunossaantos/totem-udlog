@@ -985,13 +985,25 @@ async function executarConsultaPlacaExpedicao(placa) {
     }
 }
 
+function formatarDataOrdemDdMmAa(v) {
+    if (typeof v !== 'string') return '';
+    const m = v.trim().match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?)?$/);
+    if (!m) return '';
+    const mes = +m[2], dia = +m[3];
+    if (mes < 1 || mes > 12 || dia < 1 || dia > 31) return '';
+    return `${m[3]}/${m[2]}/${m[1].slice(2)}`;
+}
 function telaSelecionarOrdem() {
-    const cartoes = state.ordens.map((o, i) => `
+    const cartoes = state.ordens.map((o, i) => {
+        const dataOc = formatarDataOrdemDdMmAa(o.data);
+        return `
         <button class="cartao-oc" data-ordem-index="${i}">
             <div class="numero">${escapeHtml(o.numero)}</div>
-            <div class="detalhe">${escapeHtml(o.data || '')} · ${escapeHtml(o.cliente_nome || '')}</div>
+            ${dataOc ? `<div class="data-oc">${escapeHtml(dataOc)}</div>` : ''}
+            <div class="detalhe">${escapeHtml(o.cliente_nome || '')}</div>
         </button>
-    `).join('');
+    `;
+    }).join('');
     return `<div class="titulo">Mais de uma ordem em aberto</div>
         <div class="subtitulo">Selecione qual você vai usar</div>
         <div class="grupo-botoes">${cartoes}</div>`;

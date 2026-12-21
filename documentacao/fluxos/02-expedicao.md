@@ -34,7 +34,7 @@ flowchart TD
 ```
 
 1. `exp_placa`: digita a placa (campo sem texto de exemplo; o backend não valida o formato da placa). 0 OCs: mensagem "Nenhuma ordem de coleta em aberto para essa placa"; falha na consulta: "Nao foi possivel consultar as ordens de coleta agora". 1 OC: vai direto a `exp_dados`. Várias: `exp_selecionar_ordem`. `[CÓDIGO]`
-2. `exp_selecionar_ordem` (só com várias OCs): escolhe a OC.
+2. `exp_selecionar_ordem` (só com várias OCs): escolhe a OC. Cada cartão mostra número da OC, a data da OC em destaque (azul UDLOG, negrito) no formato `dd/mm/aa` (sem hora; data ausente/inválida some) e o cliente. `[CÓDIGO]`
 3. `exp_dados` ("Dados da ordem - toque para editar"): Cliente, CNPJ, Placa, Veículo e Ordem de coleta. Toca avançar.
 4. `exp_cnh_qr` e `exp_crlv_qr`: aponta o QR do documento (fluxo [05](05-cnh-crlv-qr-vio.md)); o título ("Leia o QR code da CNH" / "Leia o QR code do CRLV") aparece em faixa de destaque, azul para a CNH e grafite para o CRLV. CNH e CRLV processam em paralelo. `[CÓDIGO]`
 5. `exp_aguarde_documentos`: espera a validação; se reprovado, modal com "Escanear novamente", "Preencher manualmente" ou "Cancelar atendimento". Na tela manual da CNH, o nome aceita só letras e espaço, o CPF só números (até 11) e a validade usa máscara `DD-MM-AAAA` (detalhes no fluxo [05](05-cnh-crlv-qr-vio.md)). `[CÓDIGO]`
