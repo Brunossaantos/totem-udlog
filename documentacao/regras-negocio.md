@@ -414,7 +414,7 @@ Fluxos: [acesso e usuários](fluxos/11-gestao-acesso-e-usuarios.md), [totens](fl
 
 - `ENVIO_INDETERMINADO` do Talent por timeout/falha de rede não tem saída (nem tela, nem cron); o atendimento fica `em_andamento` para sempre. O caso "2xx sem número de registro" está resolvido (atendimento cancelado e guichê da portaria).
 - A portaria só identifica o caso "2xx sem número" pelo `tb_log_sistema` (`categoria_erro=resposta_ilegivel`); não há campo próprio. Baixa severidade.
-- Cancelar não considera `talent_checkin_status`: cancelamento no meio do envio ao Talent pode ser sobrescrito por `ENVIADO`, sem teste.
+- Cancelar não considera `talent_checkin_status`: cancelamento no meio do envio ao Talent pode ser sobrescrito por `ENVIADO`, sem teste. Exceção: com `origem=voltar_inicio` o cancelamento é recusado (200 `cancelado:false`, nada alterado) se o Talent está em `ENVIANDO`/`ENVIO_INDETERMINADO`; os atendimentos protegidos ficam `em_andamento`.
 - Tela "Dados da ordem" da Expedição permite editar campos que não são enviados nem persistidos.
 - Sem teto de re-escaneio de CNH/CRLV no backend (só o front limita a 3).
 - Token LGPD é consumido antes da consulta de OC: placa sem OC ou falha de consulta deixa atendimento `em_andamento`.

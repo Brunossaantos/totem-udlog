@@ -77,7 +77,7 @@ Talent WMS. Contrato em `docs/manual_talent.md` (sucesso com `nrRegAcesso`/`msg`
 
 ## Cancelamento
 
-`cancelar` não consulta `talent_checkin_status`: um cancelamento entre o CAS `ENVIANDO` e a gravação do resultado não é impedido, e o `ENVIADO` posterior sobrescreve o status (a gravação filtra por `id_atendimento` + `talent_tentativa_id`, sem exigir `em_andamento`). Nenhum teste encontrado cobre esse cruzamento. Registrado sem correção. Ver [09](09-cancelamento-e-abandono.md). `[CÓDIGO]`
+`cancelar` não consulta `talent_checkin_status`: um cancelamento entre o CAS `ENVIANDO` e a gravação do resultado não é impedido, e o `ENVIADO` posterior sobrescreve o status (a gravação filtra por `id_atendimento` + `talent_tentativa_id`, sem exigir `em_andamento`). Nenhum teste encontrado cobre esse cruzamento. Registrado sem correção. Ver [09](09-cancelamento-e-abandono.md). `[CÓDIGO]` Exceção: o `cancelar` com `origem=voltar_inicio` (volta à tela inicial) não cancela se o Talent está em `ENVIANDO`/`ENVIO_INDETERMINADO` (200 `cancelado:false`, sem alterar nada); o botão manual e as demais origens seguem sem essa proteção (ver 09).
 
 ## Falhas e alternativas
 

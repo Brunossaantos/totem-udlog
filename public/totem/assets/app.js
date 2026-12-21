@@ -501,10 +501,64 @@ function confirmarCancelar() {
     `);
 }
 
+const CHAVE_ATENDIMENTO_ABERTO = 'totem_atendimento_aberto';
+const CANCELAR_VOLTAR_TIMEOUT_MS = 5000;
+
+function guardarIdAtendimentoAberto(id) {
+    try {
+        const texto = String(id);
+        if (/^[1-9]\d{0,17}$/.test(texto)) sessionStorage.setItem(CHAVE_ATENDIMENTO_ABERTO, texto);
+    } catch (e) { }
+}
+
+function lerIdAtendimentoAberto() {
+    try {
+        const texto = sessionStorage.getItem(CHAVE_ATENDIMENTO_ABERTO);
+        if (texto === null) return null;
+        if (/^[1-9]\d{0,17}$/.test(texto)) return Number(texto);
+        sessionStorage.removeItem(CHAVE_ATENDIMENTO_ABERTO);
+    } catch (e) { }
+    return null;
+}
+
+function limparIdAtendimentoAberto(id) {
+    try {
+        if (sessionStorage.getItem(CHAVE_ATENDIMENTO_ABERTO) === String(id)) sessionStorage.removeItem(CHAVE_ATENDIMENTO_ABERTO);
+    } catch (e) { }
+}
+
+async function cancelarEmSegundoPlano(id) {
+    try {
+        await api('atendimento.php', 'cancelar', { id_atendimento: id, origem: 'voltar_inicio' }, { timeoutMs: CANCELAR_VOLTAR_TIMEOUT_MS });
+        limparIdAtendimentoAberto(id);
+    } catch (e) {
+        if (e && (e.status === 404 || e.status === 409)) limparIdAtendimentoAberto(id);
+    }
+}
+
+function cancelarAoVoltarInicio() {
+    const id = state.idAtendimento;
+    if (!id) return;
+    const guiche = typeof imprGuicheAtivo === 'function' && imprGuicheAtivo();
+    const concluido = typeof imprAtendimentoConcluido === 'function' && imprAtendimentoConcluido();
+    if (guiche || concluido) {
+        limparIdAtendimentoAberto(id);
+        return;
+    }
+    cancelarEmSegundoPlano(id);
+}
+
 async function cancelarESair(origem) {
     if (state.idAtendimento && !(typeof imprGuicheAtivo === 'function' && imprGuicheAtivo())) {
+        const idCancelado = state.idAtendimento;
         const origemCancelamento = (origem === 'inatividade' || origem === 'guiche_crlv') ? origem : 'motorista';
-        try { await api('atendimento.php', 'cancelar', { id_atendimento: state.idAtendimento, origem: origemCancelamento }); } catch (e) { }
+        try {
+            await api('atendimento.php', 'cancelar', { id_atendimento: idCancelado, origem: origemCancelamento });
+            limparIdAtendimentoAberto(idCancelado);
+        } catch (e) {
+            if (e && (e.status === 404 || e.status === 409)) limparIdAtendimentoAberto(idCancelado);
+        }
+        if (state.idAtendimento === idCancelado) state.idAtendimento = null;
     }
     novoAtendimento();
 }
@@ -624,6 +678,8 @@ function injetarEstilosTimeline() {
 }
 
 function novoAtendimento() {
+    cancelarAoVoltarInicio();
+    if (typeof imprLimparConclusao === 'function') imprLimparConclusao();
     descartarModalTipoTalent();
     pollGeracao++;
     if (typeof imprResetarEtiquetas === 'function') imprResetarEtiquetas();
@@ -972,6 +1028,7 @@ async function executarConsultaPlacaExpedicao(placa) {
         const dados = await api('atendimento.php', 'iniciar', { tipo: 'expedicao', placa, token_aceite: state.lgpdTokenAceite });
         state.lgpdTokenAceite = null;
         state.idAtendimento = dados.id_atendimento;
+        guardarIdAtendimentoAberto(dados.id_atendimento);
         if (dados.proxima_tela === 'selecionar_ordem') {
             state.ordens = dados.ordens;
             ir('exp_selecionar_ordem');
@@ -2607,6 +2664,7 @@ async function executarInicioRecebimento(placa) {
     }
     try {
         state.idAtendimento = dados.id_atendimento;
+        guardarIdAtendimentoAberto(dados.id_atendimento);
         state.notaUidSeq = 0;
         state.notasNumeros = [];
         state.previewNotaAtual = null;
@@ -4942,6 +5000,8 @@ function iniciarApp() {
         if (e.target.classList && e.target.classList.contains('conf-valor')) ajustarAlturaTextarea(e.target);
     });
     ir('lgpd');
+    const idPendente = lerIdAtendimentoAberto();
+    if (idPendente) cancelarEmSegundoPlano(idPendente);
 }
 
 iniciarApp();

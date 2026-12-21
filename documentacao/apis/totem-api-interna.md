@@ -158,6 +158,7 @@ Check-in no Talent. Detalhes do payload e do cliente HTTP: [talent-checkin.md](t
 
 - Corpo: `id_atendimento`. 200 `{"ok":true}`; 404; **409** `Atendimento ja concluido, nao pode mais ser cancelado`.
 - Idempotente por desenho: `UPDATE status='cancelado' WHERE status!='concluido'`. Depois move as fotos das notas para quarentena; falha só vai ao `error_log` (a resposta continua 200). **[C]** [T: _caso_cancelar]
+- Corpo opcional `origem`: `motorista`, `inatividade`, `guiche_crlv` ou `voltar_inicio` (qualquer outro valor vira `nao_informado` no log). Com `origem=voltar_inicio` o cancelamento **não** ocorre se `talent_checkin_status` é `ENVIANDO` ou `ENVIO_INDETERMINADO` (UPDATE condicional atômico): responde 200 `{"ok":true,"cancelado":false}`, sem alterar status, sem quarentena e sem log; `concluido` segue 409; já cancelado = 200. As demais origens não têm essa proteção. **[C]** [T: teste_cancelar_voltar_inicio]
 
 ## 3. `documento.php` (VIO)
 

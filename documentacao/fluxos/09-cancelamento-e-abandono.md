@@ -24,6 +24,15 @@ Atendimento existente. O botão e o aviso não existem em `home` e `lgpd`. `[CÓ
 2. O toque abre um modal de confirmação.
 3. Confirmado, o front chama `atendimento.php?acao=cancelar` **ignorando qualquer erro da resposta**, e então `novoAtendimento()` volta a `lgpd` e zera o estado em memória. `[CÓDIGO]`
 
+### Voltar à tela inicial cancela o atendimento (origem `voltar_inicio`)
+
+- Todo caminho de volta ao início passa por `novoAtendimento()`. Antes de zerar o estado, se há `state.idAtendimento`, o front dispara `atendimento.php?acao=cancelar` com `origem: 'voltar_inicio'` **em segundo plano**: a volta à tela inicial não espera a resposta, o `api()` usa timeout de 5000 ms (`CANCELAR_VOLTAR_TIMEOUT_MS`) e qualquer erro é engolido (nenhum texto, toast ou bloqueio ao motorista). O id é capturado antes do reset, então um cancelamento tardio de um atendimento anterior nunca atinge o atendimento novo. `[CÓDIGO]` `[TESTE: cancelar_ao_voltar_inicio_front.js]`
+- Passam a cancelar: "Novo atendimento" das telas de impressão em `erro_finalizar` (finalizar falhou), "Novo atendimento" da correção do ajudante (`exp_ajudante`/`rec_ajudante`). `cancelarESair` (botão, inatividade 180+30 s, CRLV vencido) continua com as origens `motorista`/`inatividade`/`guiche_crlv` e **não** repete a chamada como `voltar_inicio`.
+- **Não** cancelam (sem chamada): atendimento já concluído no front (`finalizar` respondeu com sucesso: telas `concluido`, `erro`, `indeterminado` e `selecionar_impressora`; flag `imprState.concluidoId`, zerada ao voltar ao início) e a tela do guichê da portaria (`guiche_portaria`, o backend já cancelou; "Voltar ao início" e inatividade de 180 s continuam sem chamar `cancelar`).
+- O servidor responde 200 quando cancelou, quando já estava cancelado ou quando decidiu não cancelar por o envio ao Talent estar em `ENVIANDO`/`ENVIO_INDETERMINADO`; 409 se o atendimento já está `concluido`; 404 se não é do totem. O front não distingue os casos e nunca mostra erro.
+- **Reload da página (P38, parcial):** o id do atendimento aberto fica em `sessionStorage` (chave `totem_atendimento_aberto`, só o número; gravado quando `iniciar` retorna, Exp e Rec). A chave é removida quando o cancelamento responde 200/409/404, quando o `finalizar` conclui e quando entra o guichê. Em `iniciarApp()` (carga da página) um id guardado é cancelado com `origem: 'voltar_inicio'` (timeout 5 s, sem bloquear); falha de rede/timeout/5xx mantém a chave para a próxima carga. `sessionStorage` inacessível é tolerado (try/catch). O atendimento **não** é retomado: só é cancelado. Limitação: `sessionStorage` vale por aba; fechar a aba/navegador sem recarregar não dispara cancelamento (o cron de abandono de 24 h segue valendo). `[CÓDIGO]`
+- Limitação: se o cancelamento falhar por rede e o motorista iniciar outro atendimento antes de recarregar a página, a chave passa a guardar só o id novo (o anterior fica para o cron de abandono).
+
 ### Inatividade (180 s + 30 s)
 
 - Constantes: `IDLE_MS=180000`, `IDLE_ABANDONO_MS=30000`, `INATIVIDADE_TETO_SUSPENSAO_MS=120000`. `[CÓDIGO]`
@@ -49,7 +58,8 @@ flowchart TD
 
 - Valida só a posse (totem do token). UPDATE para `cancelado` onde `status` é diferente de `concluido`; se nada mudou, devolve sucesso quando o status atual não é `concluido` (idempotente; já cancelado/bloqueado também retorna sucesso). `concluido` => 409. `[CÓDIGO]` `[TESTE: _caso_cancelar, teste_integridade_conclusao_atendimento]`
 - Depois move as fotos das notas para quarentena (best effort; falha só em log). `[CÓDIGO]`
-- **Não verifica a etapa nem `talent_checkin_status`:** cancelar durante o envio ao Talent não é impedido (ver [07](07-checkin-talent.md)). Registrado sem correção.
+- **Não verifica a etapa nem `talent_checkin_status`:** cancelar durante o envio ao Talent não é impedido (ver [07](07-checkin-talent.md)). Registrado sem correção. Exceção: a origem `voltar_inicio` (acima).
+- **Origem `voltar_inicio` (proteção específica):** o `cancelar` com `origem=voltar_inicio` usa `AtendimentoDao::cancelarVoltarInicio`: `UPDATE tb_atendimento SET status='cancelado' WHERE id_atendimento=:id AND status != 'concluido' AND talent_checkin_status NOT IN ('ENVIANDO','ENVIO_INDETERMINADO')` (atômico, sem corrida com o envio). Com 0 linhas afetadas o DAO relê o atendimento: `concluido` => 409; Talent em `ENVIANDO`/`ENVIO_INDETERMINADO` => **200 `{"ok":true,"cancelado":false}` sem alterar o status, sem quarentena das fotos e sem log**, porque o resultado do envio é incerto e um `ENVIADO` posterior sobrescreveria o cancelamento (P69); demais casos (já cancelado/bloqueado) => 200 idempotente. `NAO_ENVIADO`, `ERRO_REPROCESSAVEL` e `ENVIADO` cancelam normalmente. O log `atendimento_cancelado` leva `encerrado_por=voltar_inicio` e só sai se o status anterior era `em_andamento`. As demais origens (`motorista`, `inatividade`, `guiche_crlv`, ausente/inválida => `nao_informado`) e o botão manual **não** mudaram: continuam cancelando mesmo com Talent em `ENVIANDO` (comportamento atual). Nenhuma coluna de VIO é tocada e a OC não é baixada. Os atendimentos protegidos ficam `em_andamento` (sem saída automática, P69). `[CÓDIGO]` `[TESTE: teste_cancelar_voltar_inicio]`
 - **Cancelamento pelo servidor no `finalizar`:** quando o Talent responde 2xx sem número de registro, `AtendimentoDao::cancelarPorRespostaSemRegistroTalent` grava `status=cancelado` (só se estava `em_andamento`) com `talent_checkin_status=ENVIO_INDETERMINADO`, e o controller move as fotos das notas para a quarentena como no `cancelar`. O front **não** chama `cancelar` nessa tela. Na Expedição a OC não é baixada. Ver [07](07-checkin-talent.md). `[CÓDIGO]`
 - `bloquear-excesso-notas` (legado: o Recebimento não tem mais limite de notas e o front não chama este endpoint; mantido por compatibilidade, assim como o motivo de log `excesso_notas`): `status=bloqueado`, `etapa=balcao_portaria`; não exige etapa nem `em_andamento`; `concluido` => 409. Pode converter `cancelado` em `bloqueado`. `[CÓDIGO]`
 
@@ -87,7 +97,7 @@ Este próprio fluxo. Polls e uploads obsoletos são descartados por `pollGeracao
 
 ## Falhas e alternativas
 
-- Falha da API no `cancelar`: ignorada pelo front; o atendimento pode permanecer `em_andamento` até o abandono de 24 h (se elegível).
+- Falha da API no `cancelar`: ignorada pelo front; o atendimento pode permanecer `em_andamento` até o abandono de 24 h (se elegível), ou até a próxima carga da página, que tenta de novo o id guardado em `sessionStorage`.
 - Falha ao mover fotos: log apenas; o cron de abandono ou o de quarentena cobre quando aplicável.
 - Atendimento órfão em `placa` (consulta de OC sem resultado) é tratado por cancelar ou abandono.
 

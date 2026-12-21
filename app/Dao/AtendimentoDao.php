@@ -926,6 +926,32 @@ class AtendimentoDao
         return $this->statusAtual($id) !== 'concluido';
     }
 
+    public function cancelarVoltarInicio(int $id): string
+    {
+        $stmt = $this->pdo->prepare('UPDATE tb_atendimento SET status = "cancelado" WHERE id_atendimento = :id AND status != "concluido" AND talent_checkin_status NOT IN ("ENVIANDO", "ENVIO_INDETERMINADO")');
+        $stmt->execute(['id' => $id]);
+
+        if ($stmt->rowCount() > 0) {
+            return 'cancelado';
+        }
+
+        $stmt = $this->pdo->prepare('SELECT status, talent_checkin_status FROM tb_atendimento WHERE id_atendimento = :id');
+        $stmt->execute(['id' => $id]);
+        $linha = $stmt->fetch(\PDO::FETCH_ASSOC);
+
+        if (!is_array($linha)) {
+            return 'protegido';
+        }
+        if (($linha['status'] ?? null) === 'concluido') {
+            return 'concluido';
+        }
+        if (in_array($linha['talent_checkin_status'] ?? null, ['ENVIANDO', 'ENVIO_INDETERMINADO'], true)) {
+            return 'protegido';
+        }
+
+        return 'ja_encerrado';
+    }
+
     public function bloquear(int $id): bool
     {
         $stmt = $this->pdo->prepare('UPDATE tb_atendimento SET status = "bloqueado", etapa_atual = "balcao_portaria" WHERE id_atendimento = :id AND status != "concluido"');

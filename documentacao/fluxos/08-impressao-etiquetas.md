@@ -83,7 +83,7 @@ Serviço local Node e impressora. Detecção de papel validada só para EPSON TM
 
 ## Conclusão
 
-Etiqueta(s) impressa(s) e tela com o número de acesso; "Novo atendimento" zera o estado e volta a `lgpd`. Se o Talent não devolver número de registro, não há etiqueta: o motorista vê a tela do guichê da portaria e "Voltar ao início".
+Etiqueta(s) impressa(s) e tela com o número de acesso; "Novo atendimento" zera o estado e volta a `lgpd` (depois do `finalizar` com sucesso não chama `cancelar`; em `erro_finalizar` chama `cancelar` com origem `voltar_inicio`, em segundo plano; ver [09](09-cancelamento-e-abandono.md)). Se o Talent não devolver número de registro, não há etiqueta: o motorista vê a tela do guichê da portaria e "Voltar ao início".
 
 ## Cancelamento
 

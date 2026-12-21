@@ -1112,6 +1112,27 @@ class AtendimentoController
         $idAtendimento = (int) ($entrada['id_atendimento'] ?? 0);
         $atendimento = $this->buscarAtendimentoDoTotem($idAtendimento, $idTotem);
 
+        if (LogMotivo::origemCancelamento($entrada['origem'] ?? null) === 'voltar_inicio') {
+            $resultado = $this->atendimentoRn->cancelarVoltarInicio($idAtendimento);
+
+            if ($resultado === 'concluido') {
+                Resposta::erro('Atendimento ja concluido, nao pode mais ser cancelado', 409);
+                return;
+            }
+            if ($resultado === 'protegido') {
+                Resposta::sucesso(['ok' => true, 'cancelado' => false]);
+                return;
+            }
+            if ($resultado === 'cancelado' && ($atendimento['status'] ?? null) === 'em_andamento') {
+                LogMotivo::atendimentoEncerrado($atendimento, 'voltar_inicio');
+            }
+
+            $this->quarentenarFotosDasNotas($idAtendimento, $atendimento);
+
+            Resposta::sucesso(['ok' => true]);
+            return;
+        }
+
         if (!$this->atendimentoRn->cancelar($idAtendimento)) {
             Resposta::erro('Atendimento ja concluido, nao pode mais ser cancelado', 409);
             return;

@@ -259,6 +259,11 @@ class AtendimentoRn
         return $this->atendimentoDao->cancelar($idAtendimento);
     }
 
+    public function cancelarVoltarInicio(int $idAtendimento): string
+    {
+        return $this->atendimentoDao->cancelarVoltarInicio($idAtendimento);
+    }
+
     public function bloquear(int $idAtendimento): bool
     {
         return $this->atendimentoDao->bloquear($idAtendimento);

@@ -92,7 +92,7 @@ final class LogMotivo
 
     public static function origemCancelamento(mixed $valor): string
     {
-        return is_string($valor) && in_array($valor, ['motorista', 'inatividade', 'guiche_crlv'], true) ? $valor : 'nao_informado';
+        return is_string($valor) && in_array($valor, ['motorista', 'inatividade', 'guiche_crlv', 'voltar_inicio'], true) ? $valor : 'nao_informado';
     }
 
     private static function base(array $atendimento): ?array

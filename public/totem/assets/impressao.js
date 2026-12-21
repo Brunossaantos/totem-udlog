@@ -39,6 +39,7 @@ const imprState = {
     motoristaImpressa: false, // true quando a etiqueta do motorista ja saiu com sucesso
     temEtiquetaAjudante: false, // tem_etiqueta_ajudante da resposta de gerar-etiqueta do motorista
     guiche: false,
+    concluidoId: null,
     processando: false, // trava de reentrancia contra toque duplo/chamadas concorrentes (item 3 da demanda impressao-arquitetura-producao-ux)
 };
 
@@ -48,6 +49,14 @@ function imprResetarEtiquetas() {
     imprState.etiquetaPendente = 'motorista';
     imprState.motoristaImpressa = false;
     imprState.temEtiquetaAjudante = false;
+}
+
+function imprAtendimentoConcluido() {
+    return imprState.concluidoId !== null && imprState.concluidoId === state.idAtendimento;
+}
+
+function imprLimparConclusao() {
+    imprState.concluidoId = null;
 }
 
 function telaImpressao() {
@@ -123,16 +132,20 @@ async function processarImpressao() {
 // -------------------- passo 1: finalizar() (ja existe, so consumido aqui) --------------------
 
 async function imprFinalizar() {
+    const idFinalizado = state.idAtendimento;
     try {
-        const dados = await api('atendimento.php', 'finalizar', { id_atendimento: state.idAtendimento });
+        const dados = await api('atendimento.php', 'finalizar', { id_atendimento: idFinalizado });
+        imprState.concluidoId = idFinalizado;
         imprState.resultadoFinalizar = {
             nrRegAcesso: dados.senha ?? null,
             motoristaNome: dados.motorista_nome ?? (state.dados && state.dados.motorista_nome) ?? null,
         };
+        limparIdAtendimentoAberto(idFinalizado);
         await imprIniciarImpressao();
     } catch (e) {
         if (imprState.guiche) return;
         if (e && e.codigo === 'TALENT_SEM_REGISTRO') {
+            limparIdAtendimentoAberto(idFinalizado);
             imprState.guiche = true;
             imprState.mensagemErro = '';
             imprState.mensagemApi = '';
