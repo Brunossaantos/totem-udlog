@@ -16,6 +16,31 @@ class AtendimentoRn
         return $this->atendimentoDao->criar($idTotem, $tipo, $placa, $idAceiteLgpd);
     }
 
+    public const ORFAO_PLACA_MIN_SEGUNDOS = 30;
+    public const ORFAO_PLACA_LOTE_MAX = 10;
+
+    public function reconciliarOrfaosEmPlaca(int $idTotem, int $idAtendimentoNovo): int
+    {
+        $cancelados = 0;
+
+        try {
+            $orfaos = $this->atendimentoDao->listarOrfaosEmPlaca($idTotem, $idAtendimentoNovo, self::ORFAO_PLACA_MIN_SEGUNDOS, self::ORFAO_PLACA_LOTE_MAX);
+
+            foreach ($orfaos as $orfao) {
+                $id = (int) $orfao['id_atendimento'];
+                if (!$this->atendimentoDao->cancelarOrfaoEmPlaca($id, $idTotem, $idAtendimentoNovo, self::ORFAO_PLACA_MIN_SEGUNDOS)) {
+                    continue;
+                }
+                $cancelados++;
+                \Util\LogMotivo::atendimentoEncerrado($orfao, 'reconciliado_iniciar');
+            }
+        } catch (\Throwable $e) {
+            error_log('AtendimentoRn::reconciliarOrfaosEmPlaca: falha (id_totem=' . $idTotem . ')');
+        }
+
+        return $cancelados;
+    }
+
     public function consultarOrdensAbertas(string $placa): array
     {
         return $this->ordemColetaClient->buscarPorPlaca($placa);

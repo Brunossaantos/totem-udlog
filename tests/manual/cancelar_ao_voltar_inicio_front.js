@@ -150,7 +150,7 @@ async function main() {
 
     titulo('Codigo: sem comentarios novos e chamada com origem voltar_inicio e timeout');
     const fonte = fs.readFileSync(APPJS, 'utf8');
-    ok(/origem: 'voltar_inicio' \}, \{ timeoutMs: CANCELAR_VOLTAR_TIMEOUT_MS \}/.test(fonte), 'app.js cancela em segundo plano com origem voltar_inicio e timeout');
+    ok(/origem: origemEnvio \}, \{ timeoutMs: CANCELAR_VOLTAR_TIMEOUT_MS \}/.test(fonte) && /: 'voltar_inicio';/.test(fonte), 'app.js cancela em segundo plano com origem (padrao voltar_inicio) e timeout');
     ok(/CANCELAR_VOLTAR_TIMEOUT_MS = 5000/.test(fonte), 'timeout de 5000 ms');
     ok(!/^\s*\/\//m.test(fonte), 'app.js sem linhas de comentario');
 

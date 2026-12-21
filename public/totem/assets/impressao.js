@@ -51,6 +51,10 @@ function imprResetarEtiquetas() {
     imprState.temEtiquetaAjudante = false;
 }
 
+function imprTelaFinalConcluida() {
+    return (state.tela === 'exp_impressao' || state.tela === 'rec_impressao') && imprState.tela === 'concluido';
+}
+
 function imprAtendimentoConcluido() {
     return imprState.concluidoId !== null && imprState.concluidoId === state.idAtendimento;
 }
@@ -470,6 +474,7 @@ function imprRender() {
         fecharAvisoInatividade();
         reiniciarIdle();
     }
+    if (imprTelaFinalConcluida() && idleEstado !== 'aviso') reiniciarIdle();
     const lista = el.querySelector('#imprListaImpressoras');
     if (lista) {
         lista.querySelectorAll('[data-impressora]').forEach(btn => {
@@ -502,7 +507,8 @@ function imprInatividadeSuspensa() {
     if ((state.tela === 'exp_ajudante' || state.tela === 'rec_ajudante') && state.ajudanteCorrecao) return true;
     return (state.tela === 'exp_impressao' || state.tela === 'rec_impressao')
         && (imprState.tela === 'sem_papel' || imprState.tela === 'erro'
-            || imprState.tela === 'indeterminado' || imprState.tela === 'erro_finalizar');
+            || imprState.tela === 'indeterminado' || imprState.tela === 'erro_finalizar'
+            || imprState.tela === 'selecionar_impressora');
 }
 
 function imprRenderCorpo() {

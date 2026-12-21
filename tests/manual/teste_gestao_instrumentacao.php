@@ -481,9 +481,9 @@ try {
     $r502 = inCaso('iniciar_502', ['id_totem' => $idTotem, 'placa' => 'ZZZ9Z99']);
     $idNovo = (int) gtEscalar($pdo, 'SELECT MAX(id_atendimento) FROM tb_atendimento');
     $corpo502 = trim((string) preg_replace('/\s*HTTP_CODE:\d{3}\s*$/', '', $r502['saida']));
-    afirmar('iniciar: consulta de OC falha => 502 com a mensagem generica (resposta mantida)', $r502['http'] === 502 && str_contains($corpo502, 'Nao foi possivel consultar as ordens de coleta agora') && $idNovo > $maxAntes);
+    afirmar('iniciar: consulta de OC falha => 502 com a mensagem generica (resposta mantida); nenhum atendimento orfao criado', $r502['http'] === 502 && str_contains($corpo502, 'Nao foi possivel consultar as ordens de coleta agora') && $idNovo === $maxAntes);
     $l = inLinha($pdo, 'oc_consulta_falhou', 'classe=RuntimeException;http=502');
-    afirmar('oc_consulta_falhou: EXPEDICAO, ERRO, id_atendimento criado e id_totem do totem autenticado', $l !== null && $l['origem'] === 'EXPEDICAO' && $l['nivel'] === 'ERRO' && (int) $l['id_atendimento'] === $idNovo && (int) $l['id_totem'] === $idTotem);
+    afirmar('oc_consulta_falhou: EXPEDICAO, ERRO, sem id_atendimento (consulta antes de criar o atendimento) e id_totem do totem autenticado', $l !== null && $l['origem'] === 'EXPEDICAO' && $l['nivel'] === 'ERRO' && $l['id_atendimento'] === null && (int) $l['id_totem'] === $idTotem);
     $lb = inLinha($pdo, 'banco_coletas_indisponivel', 'classe=PDOException');
     afirmar('banco_coletas_indisponivel (conexao recusada): origem API (sem tipo), ERRO, so a classe da excecao', $lb !== null && $lb['origem'] === 'API' && $lb['nivel'] === 'ERRO' && $lb['id_atendimento'] === null && $lb['id_totem'] === null);
     afirmar('banco_coletas_indisponivel: error_log passou a ser o texto fixo', str_contains($r502['log'], 'ConexaoGestaoColetas: falha na conexao com o banco de ordens de coleta') && !str_contains($r502['log'], 'Unknown database') && !str_contains($r502['log'], 'inexistente_qa_zzz'));

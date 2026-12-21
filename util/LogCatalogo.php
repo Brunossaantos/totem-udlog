@@ -72,7 +72,7 @@ final class LogCatalogo
 
     public const ENCERRADO_POR = [
         'motorista', 'inatividade', 'guiche_crlv', 'abandono_24h',
-        'talent_sem_registro', 'excesso_notas', 'voltar_inicio', 'nao_informado',
+        'talent_sem_registro', 'excesso_notas', 'voltar_inicio', 'reconciliado_iniciar', 'nao_informado',
     ];
 
     public const JOBS = [

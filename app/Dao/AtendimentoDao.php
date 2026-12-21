@@ -952,6 +952,47 @@ class AtendimentoDao
         return 'ja_encerrado';
     }
 
+    private const CONDICAO_ORFAO_EM_PLACA = "
+        id_totem = :id_totem
+        AND status = 'em_andamento'
+        AND etapa_atual = 'placa'
+        AND talent_checkin_status = 'NAO_ENVIADO'
+        AND cnh_status_processamento = 'PENDENTE'
+        AND crlv_status_processamento = 'PENDENTE'
+        AND crlv_reboque_status_processamento = 'PENDENTE'
+        AND criado_em < DATE_SUB(NOW(), INTERVAL :min_segundos SECOND)
+        AND id_atendimento != :id_atual
+        AND NOT EXISTS (SELECT 1 FROM tb_atendimento_nota n WHERE n.id_atendimento = tb_atendimento.id_atendimento)";
+
+    public function listarOrfaosEmPlaca(int $idTotem, int $idAtual, int $minSegundos, int $limite): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT id_atendimento, id_totem, tipo, etapa_atual FROM tb_atendimento WHERE ' . self::CONDICAO_ORFAO_EM_PLACA
+            . ' ORDER BY id_atendimento LIMIT :limite'
+        );
+        $stmt->bindValue('id_totem', $idTotem, \PDO::PARAM_INT);
+        $stmt->bindValue('min_segundos', $minSegundos, \PDO::PARAM_INT);
+        $stmt->bindValue('id_atual', $idAtual, \PDO::PARAM_INT);
+        $stmt->bindValue('limite', $limite, \PDO::PARAM_INT);
+        $stmt->execute();
+
+        return $stmt->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    public function cancelarOrfaoEmPlaca(int $id, int $idTotem, int $idAtual, int $minSegundos): bool
+    {
+        $stmt = $this->pdo->prepare(
+            "UPDATE tb_atendimento SET status = 'cancelado' WHERE id_atendimento = :id AND " . self::CONDICAO_ORFAO_EM_PLACA
+        );
+        $stmt->bindValue('id', $id, \PDO::PARAM_INT);
+        $stmt->bindValue('id_totem', $idTotem, \PDO::PARAM_INT);
+        $stmt->bindValue('min_segundos', $minSegundos, \PDO::PARAM_INT);
+        $stmt->bindValue('id_atual', $idAtual, \PDO::PARAM_INT);
+        $stmt->execute();
+
+        return $stmt->rowCount() > 0;
+    }
+
     public function bloquear(int $id): bool
     {
         $stmt = $this->pdo->prepare('UPDATE tb_atendimento SET status = "bloqueado", etapa_atual = "balcao_portaria" WHERE id_atendimento = :id AND status != "concluido"');

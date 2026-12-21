@@ -81,22 +81,36 @@ class AtendimentoController
             Resposta::erro('Nao foi possivel processar o atendimento agora', 500);
         }
 
-        $idAtendimento = $this->consumirAceiteECriarAtendimento($idTotem, $tipo, $placa, $tokenAceite);
-
-        $pasta = UploadHelper::montarPasta($placa);
-        $this->atendimentoRn->definirPasta($idAtendimento, $pasta);
-
+        $ordens = [];
         if ($tipo === 'expedicao') {
+            if (!$this->lgpdRn->aceiteUtilizavel($tokenAceite, $idTotem)) {
+                Resposta::erro('Aceite de privacidade invalido ou expirado', 409);
+            }
+
             try {
                 $ordens = $this->atendimentoRn->consultarOrdensAbertas($placa);
             } catch (\Throwable $e) {
-                LogSistema::registrar('oc_consulta_falhou', ['id_atendimento' => $idAtendimento, 'id_totem' => $idTotem, 'excecao' => $e, 'http' => 502]);
+                LogSistema::registrar('oc_consulta_falhou', ['id_totem' => $idTotem, 'excecao' => $e, 'http' => 502]);
                 Resposta::erro('Nao foi possivel consultar as ordens de coleta agora', 502);
             }
 
             if (count($ordens) === 0) {
                 Resposta::erro('Nenhuma ordem de coleta em aberto para essa placa');
             }
+        }
+
+        $idAtendimento = $this->consumirAceiteECriarAtendimento($idTotem, $tipo, $placa, $tokenAceite);
+
+        try {
+            $this->atendimentoRn->reconciliarOrfaosEmPlaca($idTotem, $idAtendimento);
+        } catch (\Throwable $e) {
+            error_log('AtendimentoController::iniciar: reconciliacao de orfaos falhou (id_totem=' . $idTotem . ')');
+        }
+
+        $pasta = UploadHelper::montarPasta($placa);
+        $this->atendimentoRn->definirPasta($idAtendimento, $pasta);
+
+        if ($tipo === 'expedicao') {
             if (count($ordens) === 1) {
                 $this->atendimentoRn->selecionarOrdem($idAtendimento, $ordens[0]);
                 Resposta::sucesso(['id_atendimento' => $idAtendimento, 'proxima_tela' => 'dados_encontrados', 'dados' => self::ordemParaResposta($ordens[0])]);

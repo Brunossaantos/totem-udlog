@@ -69,7 +69,7 @@ Banco externo de OCs (06), vio.api.br (05), Talent (07), serviço local de impre
 
 ## Cancelamento
 
-Botão "Cancelar atendimento" em toda tela exceto `home`/`lgpd`; inatividade 180 s + aviso 30 s; ver [09](09-cancelamento-e-abandono.md).
+Botão "Cancelar atendimento" em toda tela exceto `home`/`lgpd`; inatividade 180 s + aviso 30 s (na tela da placa e na tela final de impressão: 15 s no total); "Consultar" ignora o segundo toque enquanto a consulta/`iniciar` está em andamento (um `iniciar` só); ver [09](09-cancelamento-e-abandono.md).
 
 ## Falhas e alternativas
 

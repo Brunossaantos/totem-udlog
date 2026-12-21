@@ -25,6 +25,28 @@ class AceiteLgpdDao
         return (int) $this->pdo->lastInsertId();
     }
 
+    public function existeUtilizavel(string $tokenHash, int $idTotem, string $versaoTermoAtual, string $hashTermoAtual): bool
+    {
+        $stmt = $this->pdo->prepare('
+            SELECT 1 FROM tb_lgpd_aceite
+            WHERE token_hash = :token_hash
+              AND id_totem = :id_totem
+              AND status = "PENDENTE_USO"
+              AND expira_em > NOW()
+              AND versao_termo = :versao_termo
+              AND hash_termo = :hash_termo
+            LIMIT 1
+        ');
+        $stmt->execute([
+            'token_hash'   => $tokenHash,
+            'id_totem'     => $idTotem,
+            'versao_termo' => $versaoTermoAtual,
+            'hash_termo'   => $hashTermoAtual,
+        ]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
     public function consumirPorHash(string $tokenHash, int $idTotem, string $versaoTermoAtual, string $hashTermoAtual): ?int
     {
         $stmt = $this->pdo->prepare('

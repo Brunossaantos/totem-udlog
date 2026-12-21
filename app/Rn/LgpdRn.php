@@ -35,6 +35,13 @@ class LgpdRn
         return is_string($tokenBruto) && preg_match(self::REGEX_TOKEN_HEX64, $tokenBruto) === 1;
     }
 
+    public function aceiteUtilizavel(string $tokenBruto, int $idTotem): bool
+    {
+        $tokenHash = hash('sha256', $tokenBruto);
+
+        return $this->aceiteLgpdDao->existeUtilizavel($tokenHash, $idTotem, TermoLgpd::versao(), TermoLgpd::hash());
+    }
+
     public function consumir(string $tokenBruto, int $idTotem): ?int
     {
         $tokenHash = hash('sha256', $tokenBruto);

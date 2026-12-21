@@ -581,7 +581,7 @@ async function exercitarSemPapel(page) {
         window.clearTimeout = id => { timers = timers.filter(t => t.id !== id); };
         const aguardar = () => new Promise(res => orig.st(res, 0));
         const avisoAberto = () => document.getElementById('modalInatividadeFundo').classList.contains('aberto');
-        const disparar = async () => { const t = timers.filter(x => x.ms === IDLE_MS || x.ms === 120000).pop(); if (t) { timers = timers.filter(x => x !== t); await t.fn(); } return !!t; };
+        const disparar = async () => { const t = timers.filter(x => x.ms === IDLE_MS || x.ms === IDLE_CURTO_MS || x.ms === 120000).pop(); if (t) { timers = timers.filter(x => x !== t); await t.fn(); } return !!t; };
         const info = () => {
             const el = document.getElementById('imprConteudo'); const b = [...el.querySelectorAll('button')];
             return { titulo: (el.querySelector('.impr-alerta-titulo') || {}).textContent, texto: (el.querySelector('.impr-alerta-texto') || {}).textContent,
@@ -614,7 +614,7 @@ async function exercitarSemPapel(page) {
         await aguardar();
         r.sucesso = { tela: imprState.tela, acoes: acoes.slice(), envios: envios.slice() };
         reiniciarIdle(); await disparar();
-        r.normal = { aviso: avisoAberto(), abandono: timers.some(t => t.ms === IDLE_ABANDONO_MS) };
+        r.normal = { aviso: avisoAberto(), abandono: timers.some(t => t.ms === IDLE_ABANDONO_MS || t.ms === IDLE_CURTO_ABANDONO_MS) };
         fecharAvisoInatividade(); timers = [];
         // aviso aberto antes (durante "imprimindo") e fechado ao entrar em sem_papel; HTTP 200 tambem vale
         imprState.tela = 'imprimindo'; reiniciarIdle(); await disparar();

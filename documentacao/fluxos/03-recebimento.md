@@ -66,7 +66,7 @@ Igual à Expedição: senha (`nrRegAcesso`) e etiquetas; `status=concluido`. Se 
 
 ## Cancelamento
 
-Ver [09](09-cancelamento-e-abandono.md). Cancelar ou abandonar move as fotos das notas para quarentena.
+Ver [09](09-cancelamento-e-abandono.md). Cancelar ou abandonar move as fotos das notas para quarentena. Se o `salvar-etapa` `digitalizacao_notas` (botão Avançar) falha depois do `iniciar`, o front cancela o atendimento recém-criado e volta ao termo (o aceite já foi consumido). A tela da placa tem inatividade de 15 s. `[CÓDIGO]`
 
 ## Falhas e alternativas
 

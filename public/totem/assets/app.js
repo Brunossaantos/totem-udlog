@@ -393,18 +393,66 @@ let idleTimerAbandono = null;
 let idleEstado = 'inativo';
 const IDLE_MS = 180000;
 const IDLE_ABANDONO_MS = 30000;
+const IDLE_CURTO_MS = 10000;
+const IDLE_CURTO_ABANDONO_MS = 5000;
+const IDLE_ACEITE_MS = IDLE_CURTO_MS + IDLE_CURTO_ABANDONO_MS;
 const INATIVIDADE_TETO_SUSPENSAO_MS = 120000;
 let suspensaoInicioMs = 0;
+let placaEmConsulta = 0;
+let epocaTotem = 0;
+
+function idleCurtoAtivo() {
+    if (state.tela === 'exp_placa' || state.tela === 'rec_placa_qtd') return true;
+    return typeof imprTelaFinalConcluida === 'function' && imprTelaFinalConcluida();
+}
+
+function limitesIdle() {
+    return idleCurtoAtivo()
+        ? { principal: IDLE_CURTO_MS, abandono: IDLE_CURTO_ABANDONO_MS }
+        : { principal: IDLE_MS, abandono: IDLE_ABANDONO_MS };
+}
+
+async function comPlacaEmConsulta(fn) {
+    const epoca = epocaTotem;
+    placaEmConsulta++;
+    try {
+        return await fn();
+    } finally {
+        if (epoca === epocaTotem) {
+            placaEmConsulta--;
+            notificarFimDeTrabalhoNotas();
+        }
+    }
+}
+
+function descartarAceiteLgpdPorInatividade() {
+    idleTimerPrincipal = null;
+    state.lgpdTokenAceite = null;
+    state.lgpdAceito = false;
+    if (state.tela === 'home') {
+        ir('lgpd');
+        return;
+    }
+    if (state.tela !== 'lgpd') return;
+    const checkbox = document.getElementById('lgpdCheckbox');
+    const btnContinuar = document.getElementById('lgpdBtnContinuar');
+    if (checkbox) checkbox.checked = false;
+    if (btnContinuar) {
+        btnContinuar.disabled = true;
+        btnContinuar.setAttribute('aria-disabled', 'true');
+    }
+}
 
 function reiniciarIdle() {
     clearTimeout(idleTimerPrincipal);
     suspensaoInicioMs = 0;
     if (state.tela === 'home' || state.tela === 'lgpd') {
         idleEstado = 'inativo';
+        idleTimerPrincipal = setTimeout(descartarAceiteLgpdPorInatividade, IDLE_ACEITE_MS);
         return;
     }
     idleEstado = 'normal';
-    idleTimerPrincipal = setTimeout(mostrarInatividade, IDLE_MS);
+    idleTimerPrincipal = setTimeout(mostrarInatividade, limitesIdle().principal);
 }
 
 let atendimentoGeracao = 0;
@@ -413,7 +461,8 @@ function trabalhoAtivoNotas() {
     return !!state.capturaNotaEmAndamento
         || ocrProcessando
         || ocrFila.length > 0
-        || identificacoesEmVoo > 0;
+        || identificacoesEmVoo > 0
+        || placaEmConsulta > 0;
 }
 
 function notificarFimDeTrabalhoNotas() {
@@ -429,7 +478,7 @@ function mostrarInatividade() {
     if (typeof imprInatividadeSuspensa === 'function' && imprInatividadeSuspensa()) {
         suspensaoInicioMs = 0;
         clearTimeout(idleTimerPrincipal);
-        idleTimerPrincipal = setTimeout(mostrarInatividade, IDLE_MS);
+        idleTimerPrincipal = setTimeout(mostrarInatividade, limitesIdle().principal);
         return;
     }
     if (trabalhoAtivoNotas()) {
@@ -454,7 +503,7 @@ function mostrarInatividade() {
         idleTimerAbandono = null;
         fecharAvisoInatividade();
         cancelarESair('inatividade');
-    }, IDLE_ABANDONO_MS);
+    }, limitesIdle().abandono);
 }
 
 function continuarAposAvisoInatividade() {
@@ -468,10 +517,10 @@ function fecharAvisoInatividade() {
     idleTimerAbandono = null;
 }
 
-['click', 'touchstart', 'keydown'].forEach(evento => document.addEventListener(evento, () => {
+['click', 'touchstart', 'pointerdown', 'touchmove', 'keydown'].forEach(evento => document.addEventListener(evento, () => {
     if (idleEstado === 'aviso') return;
     reiniciarIdle();
-}));
+}, { passive: true }));
 
 function limparCaixaModal(id) {
     const caixa = document.getElementById(id);
@@ -503,37 +552,86 @@ function confirmarCancelar() {
 
 const CHAVE_ATENDIMENTO_ABERTO = 'totem_atendimento_aberto';
 const CANCELAR_VOLTAR_TIMEOUT_MS = 5000;
+const TIMEOUT_INICIAR_MS = 25000;
+const TIMEOUT_CATALOGO_MS = 12000;
+const MAX_IDS_ATENDIMENTO_ABERTO = 10;
+const REGEX_ID_ATENDIMENTO = /^[1-9]\d{0,17}$/;
+const cancelamentosEmCurso = new Map();
 
-function guardarIdAtendimentoAberto(id) {
+function lerIdsAtendimentoAberto() {
+    const ids = [];
     try {
-        const texto = String(id);
-        if (/^[1-9]\d{0,17}$/.test(texto)) sessionStorage.setItem(CHAVE_ATENDIMENTO_ABERTO, texto);
+        const bruto = sessionStorage.getItem(CHAVE_ATENDIMENTO_ABERTO);
+        if (bruto === null) return ids;
+        let itens = null;
+        if (REGEX_ID_ATENDIMENTO.test(bruto)) itens = [bruto];
+        else {
+            try {
+                const lido = JSON.parse(bruto);
+                if (Array.isArray(lido)) itens = lido;
+            } catch (e) { itens = null; }
+        }
+        if (itens === null) {
+            sessionStorage.removeItem(CHAVE_ATENDIMENTO_ABERTO);
+            return ids;
+        }
+        itens.forEach((item) => {
+            if (typeof item !== 'number' && typeof item !== 'string') return;
+            const texto = String(item);
+            if (!REGEX_ID_ATENDIMENTO.test(texto)) return;
+            const n = Number(texto);
+            if (ids.indexOf(n) === -1) ids.push(n);
+        });
+    } catch (e) { }
+    return ids.slice(-MAX_IDS_ATENDIMENTO_ABERTO);
+}
+
+function gravarIdsAtendimentoAberto(ids) {
+    try {
+        if (ids.length === 0) sessionStorage.removeItem(CHAVE_ATENDIMENTO_ABERTO);
+        else if (ids.length === 1) sessionStorage.setItem(CHAVE_ATENDIMENTO_ABERTO, String(ids[0]));
+        else sessionStorage.setItem(CHAVE_ATENDIMENTO_ABERTO, JSON.stringify(ids));
     } catch (e) { }
 }
 
-function lerIdAtendimentoAberto() {
-    try {
-        const texto = sessionStorage.getItem(CHAVE_ATENDIMENTO_ABERTO);
-        if (texto === null) return null;
-        if (/^[1-9]\d{0,17}$/.test(texto)) return Number(texto);
-        sessionStorage.removeItem(CHAVE_ATENDIMENTO_ABERTO);
-    } catch (e) { }
-    return null;
+function guardarIdAtendimentoAberto(id) {
+    const texto = String(id);
+    if (!REGEX_ID_ATENDIMENTO.test(texto)) return;
+    const n = Number(texto);
+    const ids = lerIdsAtendimentoAberto().filter((x) => x !== n);
+    ids.push(n);
+    gravarIdsAtendimentoAberto(ids.slice(-MAX_IDS_ATENDIMENTO_ABERTO));
 }
 
 function limparIdAtendimentoAberto(id) {
-    try {
-        if (sessionStorage.getItem(CHAVE_ATENDIMENTO_ABERTO) === String(id)) sessionStorage.removeItem(CHAVE_ATENDIMENTO_ABERTO);
-    } catch (e) { }
+    const n = Number(String(id));
+    const ids = lerIdsAtendimentoAberto();
+    const restantes = ids.filter((x) => x !== n);
+    if (restantes.length !== ids.length) gravarIdsAtendimentoAberto(restantes);
 }
 
-async function cancelarEmSegundoPlano(id) {
-    try {
-        await api('atendimento.php', 'cancelar', { id_atendimento: id, origem: 'voltar_inicio' }, { timeoutMs: CANCELAR_VOLTAR_TIMEOUT_MS });
-        limparIdAtendimentoAberto(id);
-    } catch (e) {
-        if (e && (e.status === 404 || e.status === 409)) limparIdAtendimentoAberto(id);
-    }
+function cancelarEmSegundoPlano(id, origem) {
+    if (cancelamentosEmCurso.has(id)) return cancelamentosEmCurso.get(id);
+    const origemEnvio = (origem === 'inatividade' || origem === 'guiche_crlv' || origem === 'motorista') ? origem : 'voltar_inicio';
+    const promessa = (async () => {
+        try {
+            await api('atendimento.php', 'cancelar', { id_atendimento: id, origem: origemEnvio }, { timeoutMs: CANCELAR_VOLTAR_TIMEOUT_MS });
+            limparIdAtendimentoAberto(id);
+        } catch (e) {
+            if (e && (e.status === 404 || e.status === 409)) limparIdAtendimentoAberto(id);
+        } finally {
+            cancelamentosEmCurso.delete(id);
+        }
+    })();
+    cancelamentosEmCurso.set(id, promessa);
+    return promessa;
+}
+
+function cancelarAtendimentosPendentes() {
+    lerIdsAtendimentoAberto().forEach((id) => {
+        if (id === state.idAtendimento) return;
+        cancelarEmSegundoPlano(id);
+    });
 }
 
 function cancelarAoVoltarInicio() {
@@ -545,22 +643,24 @@ function cancelarAoVoltarInicio() {
         limparIdAtendimentoAberto(id);
         return;
     }
+    guardarIdAtendimentoAberto(id);
     cancelarEmSegundoPlano(id);
 }
 
 async function cancelarESair(origem) {
-    if (state.idAtendimento && !(typeof imprGuicheAtivo === 'function' && imprGuicheAtivo())) {
-        const idCancelado = state.idAtendimento;
-        const origemCancelamento = (origem === 'inatividade' || origem === 'guiche_crlv') ? origem : 'motorista';
-        try {
-            await api('atendimento.php', 'cancelar', { id_atendimento: idCancelado, origem: origemCancelamento });
-            limparIdAtendimentoAberto(idCancelado);
-        } catch (e) {
-            if (e && (e.status === 404 || e.status === 409)) limparIdAtendimentoAberto(idCancelado);
+    const id = state.idAtendimento;
+    let emCurso = null;
+    if (id && !(typeof imprGuicheAtivo === 'function' && imprGuicheAtivo())) {
+        if (typeof imprAtendimentoConcluido === 'function' && imprAtendimentoConcluido()) {
+            limparIdAtendimentoAberto(id);
+        } else {
+            guardarIdAtendimentoAberto(id);
+            emCurso = cancelarEmSegundoPlano(id, origem === 'inatividade' || origem === 'guiche_crlv' ? origem : 'motorista');
         }
-        if (state.idAtendimento === idCancelado) state.idAtendimento = null;
+        state.idAtendimento = null;
     }
     novoAtendimento();
+    if (emCurso) await emCurso;
 }
 
 function ir(tela) {
@@ -684,6 +784,14 @@ function novoAtendimento() {
     pollGeracao++;
     if (typeof imprResetarEtiquetas === 'function') imprResetarEtiquetas();
     atendimentoGeracao++;
+    epocaTotem++;
+    placaEmConsulta = 0;
+    identificacoesEmVoo = 0;
+    ocrProcessando = false;
+    iniciandoRecebimento = false;
+    ajudanteSalvando = false;
+    consultandoPlacaExp = false;
+    iniciandoPlacaExp = false;
     suspensaoInicioMs = 0;
     Object.assign(state, {
         tela: 'lgpd', lgpdAceito: false, lgpdTokenAceite: null,
@@ -702,6 +810,7 @@ function novoAtendimento() {
     limparFaixaExclusaoNota();
     medirLimpar();
     ir('lgpd');
+    cancelarAtendimentosPendentes();
 }
 
 let focoAnteriorModalLgpd = null;
@@ -795,6 +904,12 @@ async function aceitarLgpd() {
 }
 
 function voltarParaLgpdPorAceiteExpirado(mensagem) {
+    const idAberto = state.idAtendimento;
+    if (idAberto) {
+        state.idAtendimento = null;
+        guardarIdAtendimentoAberto(idAberto);
+        cancelarEmSegundoPlano(idAberto);
+    }
     state.lgpdTokenAceite = null;
     state.lgpdAceito = false;
     ir('lgpd');
@@ -819,25 +934,37 @@ function telaPlacaExpedicao() {
         <input class="campo-texto kb-input" id="inputPlaca" autocomplete="off" ${ATTR_PLACA}>
         <button class="btn-primario" style="max-width:320px;margin:0 auto" onclick="consultarPlacaExpedicao()">Consultar</button>`;
 }
+let consultandoPlacaExp = false;
+let iniciandoPlacaExp = false;
 async function consultarPlacaExpedicao() {
-    const placa = document.getElementById('inputPlaca').value.trim();
+    if (consultandoPlacaExp || iniciandoPlacaExp) return;
+    const campo = document.getElementById('inputPlaca');
+    const placa = campo ? campo.value.trim() : '';
     if (!placa) return mostrarErroTela('Digite a placa');
     if (placa.length !== 7) return mostrarErroTela('A placa deve ter 7 caracteres');
-    state.placa = placa;
-    let resp = null;
+    const epoca = epocaTotem;
+    consultandoPlacaExp = true;
     try {
-        resp = await api('atendimento.php', 'tipos-veiculo', {});
-    } catch (e) {
-        return mostrarErroTela('Não foi possível continuar agora. Tente novamente.');
-    }
-    guardarCatalogoTipos(resp);
-    if (resp && resp.ativo && Array.isArray(resp.tipos) && resp.tipos.length > 0) {
+        state.placa = placa;
+        let resp = null;
+        try {
+            resp = await comPlacaEmConsulta(() => api('atendimento.php', 'tipos-veiculo', {}, { timeoutMs: TIMEOUT_CATALOGO_MS }));
+        } catch (e) {
+            if (epoca !== epocaTotem) return;
+            return mostrarErroTela('Não foi possível continuar agora. Tente novamente.');
+        }
+        if (epoca !== epocaTotem) return;
+        guardarCatalogoTipos(resp);
+        if (resp && resp.ativo && Array.isArray(resp.tipos) && resp.tipos.length > 0) {
+            state.exp.possuiCarreta = '';
+            abrirModalPossuiCarreta('exp', () => executarConsultaPlacaExpedicao(placa));
+            return;
+        }
         state.exp.possuiCarreta = '';
-        abrirModalPossuiCarreta('exp', () => executarConsultaPlacaExpedicao(placa));
-        return;
+        await executarConsultaPlacaExpedicao(placa);
+    } finally {
+        if (epoca === epocaTotem) consultandoPlacaExp = false;
     }
-    state.exp.possuiCarreta = '';
-    await executarConsultaPlacaExpedicao(placa);
 }
 
 let possuiCarretaCtx = null;
@@ -1024,8 +1151,27 @@ async function avancarEtapaDocumentosComTipo(prefixo, doc, telaManualCnh, telaMa
 }
 
 async function executarConsultaPlacaExpedicao(placa) {
+    if (iniciandoPlacaExp) return;
+    const epoca = epocaTotem;
+    iniciandoPlacaExp = true;
     try {
-        const dados = await api('atendimento.php', 'iniciar', { tipo: 'expedicao', placa, token_aceite: state.lgpdTokenAceite });
+        await comPlacaEmConsulta(() => executarConsultaPlacaExpedicaoInterno(placa));
+    } finally {
+        if (epoca === epocaTotem) iniciandoPlacaExp = false;
+    }
+}
+function mensagemFalhaRede(e) {
+    if (e && (e.name === 'AbortError' || e instanceof TypeError)) return 'Não foi possível continuar agora. Tente novamente.';
+    return (e && e.message) || 'Não foi possível continuar agora. Tente novamente.';
+}
+async function executarConsultaPlacaExpedicaoInterno(placa) {
+    const geracao = atendimentoGeracao;
+    try {
+        const dados = await api('atendimento.php', 'iniciar', { tipo: 'expedicao', placa, token_aceite: state.lgpdTokenAceite }, { timeoutMs: TIMEOUT_INICIAR_MS });
+        if (geracao !== atendimentoGeracao) {
+            descartarAtendimentoTardio(dados);
+            return;
+        }
         state.lgpdTokenAceite = null;
         state.idAtendimento = dados.id_atendimento;
         guardarIdAtendimentoAberto(dados.id_atendimento);
@@ -1037,9 +1183,16 @@ async function executarConsultaPlacaExpedicao(placa) {
             ir('exp_dados');
         }
     } catch (e) {
+        if (geracao !== atendimentoGeracao) return;
         if (e.status === 409) { voltarParaLgpdPorAceiteExpirado(e.message); return; }
-        mostrarErroTela(e.message);
+        mostrarErroTela(mensagemFalhaRede(e));
     }
+}
+function descartarAtendimentoTardio(dados) {
+    const id = dados && dados.id_atendimento;
+    if (!REGEX_ID_ATENDIMENTO.test(String(id))) return;
+    guardarIdAtendimentoAberto(id);
+    cancelarEmSegundoPlano(Number(id));
 }
 
 function formatarDataOrdemDdMmAa(v) {
@@ -1071,11 +1224,16 @@ function ligarCartoesOrdem() {
     });
 }
 async function escolherOrdem(ordem) {
+    const geracao = atendimentoGeracao;
     try {
-        const dados = await api('atendimento.php', 'selecionar-ordem', { id_atendimento: state.idAtendimento, ordem });
+        const dados = await api('atendimento.php', 'selecionar-ordem', { id_atendimento: state.idAtendimento, ordem }, { timeoutMs: TIMEOUT_INICIAR_MS });
+        if (geracao !== atendimentoGeracao) return;
         state.dados = dados.dados;
         ir('exp_dados');
-    } catch (e) { mostrarErroTela(e.message); }
+    } catch (e) {
+        if (geracao !== atendimentoGeracao) return;
+        mostrarErroTela(mensagemFalhaRede(e));
+    }
 }
 
 const ATTR_NOME_MOTORISTA = `maxlength="60" oninput="aplicarFiltroEntrada(this, 'nomeMotorista')"`;
@@ -2197,8 +2355,10 @@ function destinoDocumentoPendente(doc, telaManual) {
 }
 
 async function tentarAvancarEtapaDocumentos(telaManualCnh, telaManualCrlv, semFallbackManual) {
+    const geracao = atendimentoGeracao;
     try {
         const avanco = await api('atendimento.php', 'avancar-etapa-documentos', { id_atendimento: state.idAtendimento }, { timeoutMs: 30000 });
+        if (geracao !== atendimentoGeracao) return false;
         const destino = resolverTelaDocumentos(avanco.proxima_tela);
         if (!destino) {
             mostrarErroTela('Não foi possível avançar agora.');
@@ -2216,6 +2376,7 @@ async function tentarAvancarEtapaDocumentos(telaManualCnh, telaManualCrlv, semFa
         ir(destino);
         return true;
     } catch (e) {
+        if (geracao !== atendimentoGeracao) return false;
         if (semFallbackManual) {
             mostrarErroTela(e.message || 'Não foi possível avançar agora.');
             return false;
@@ -2227,6 +2388,7 @@ async function tentarAvancarEtapaDocumentos(telaManualCnh, telaManualCrlv, semFa
             consultarStatusProcessamento(state.idAtendimento, 'crlv'),
             exigeReboque ? consultarStatusProcessamento(state.idAtendimento, 'crlv_reboque') : Promise.resolve({ pode_avancar: true }),
         ]);
+        if (geracao !== atendimentoGeracao) return false;
         if (!cnh.pode_avancar) { destinoDocumentoPendente('cnh', telaManualCnh); return false; }
         if (!crlv.pode_avancar) { destinoDocumentoPendente('crlv', telaManualCrlv); return false; }
         if (!reboque.pode_avancar) { destinoDocumentoPendente('crlv_reboque', prefixoDoc + '_crlv_reboque_manual'); return false; }
@@ -2596,21 +2758,25 @@ function mostrarErroAjudante(msg) {
 async function salvarAjudanteEAvancar(nome, cpf) {
     if (ajudanteSalvando) return;
     ajudanteSalvando = true;
+    const epoca = epocaTotem;
+    const geracao = atendimentoGeracao;
     const correcao = !!state.ajudanteCorrecao;
     try {
-        await api('atendimento.php', 'salvar-etapa', { id_atendimento: state.idAtendimento, etapa: 'ajudante', dados: { nome, cpf } });
+        await api('atendimento.php', 'salvar-etapa', { id_atendimento: state.idAtendimento, etapa: 'ajudante', dados: { nome, cpf } }, { timeoutMs: TIMEOUT_INICIAR_MS });
+        if (geracao !== atendimentoGeracao || !state.tipo) return;
         state.ajudante = { nome: nome || '', cpf: cpf || '' };
         state.ajudanteCorrecao = false;
         ir(state.tipo === 'expedicao' ? 'exp_impressao' : 'rec_impressao');
     } catch (e) {
-        if (!correcao) { mostrarErroTela(e.message); return; }
-        mostrarErroAjudante(e.message);
+        if (geracao !== atendimentoGeracao) return;
+        if (!correcao) { mostrarErroTela(mensagemFalhaRede(e)); return; }
+        mostrarErroAjudante(mensagemFalhaRede(e));
         if (e.status === 409) {
             document.getElementById('ajudantePergunta').style.display = 'none';
             document.getElementById('ajudanteCampos').style.display = 'none';
             document.getElementById('ajudanteBtnNovo').style.display = '';
         }
-    } finally { ajudanteSalvando = false; }
+    } finally { if (epoca === epocaTotem) ajudanteSalvando = false; }
 }
 function voltarDaCorrecaoAjudante() {
     state.ajudanteCorrecao = false;
@@ -2632,14 +2798,17 @@ async function iniciarRecebimento() {
     if (!placa) return mostrarErroTela('Digite a placa');
     if (placa.length !== 7) return mostrarErroTela('A placa deve ter 7 caracteres');
     iniciandoRecebimento = true;
+    const epoca = epocaTotem;
     try {
         state.placa = placa;
         let resp = null;
         try {
-            resp = await api('atendimento.php', 'tipos-veiculo', {});
+            resp = await comPlacaEmConsulta(() => api('atendimento.php', 'tipos-veiculo', {}, { timeoutMs: TIMEOUT_CATALOGO_MS }));
         } catch (e) {
+            if (epoca !== epocaTotem) return;
             return mostrarErroTela('Não foi possível continuar agora. Tente novamente.');
         }
+        if (epoca !== epocaTotem) return;
         guardarCatalogoTipos(resp);
         if (resp && resp.ativo && Array.isArray(resp.tipos) && resp.tipos.length > 0) {
             state.rec.possuiCarreta = '';
@@ -2649,19 +2818,37 @@ async function iniciarRecebimento() {
         state.rec.possuiCarreta = '';
         await executarInicioRecebimento(placa);
     } finally {
-        iniciandoRecebimento = false;
+        if (epoca === epocaTotem) iniciandoRecebimento = false;
     }
 }
 async function executarInicioRecebimento(placa) {
-    let dados;
+    if (iniciandoPlacaExp) return;
+    const epoca = epocaTotem;
+    iniciandoPlacaExp = true;
     try {
-        dados = await api('atendimento.php', 'iniciar', { tipo: 'recebimento', placa, token_aceite: state.lgpdTokenAceite });
+        await comPlacaEmConsulta(() => executarInicioRecebimentoInterno(placa));
+    } finally {
+        if (epoca === epocaTotem) iniciandoPlacaExp = false;
+    }
+}
+async function executarInicioRecebimentoInterno(placa) {
+    let dados;
+    const geracaoIniciar = atendimentoGeracao;
+    try {
+        dados = await api('atendimento.php', 'iniciar', { tipo: 'recebimento', placa, token_aceite: state.lgpdTokenAceite }, { timeoutMs: TIMEOUT_INICIAR_MS });
+        if (geracaoIniciar !== atendimentoGeracao) {
+            descartarAtendimentoTardio(dados);
+            return;
+        }
         state.lgpdTokenAceite = null;
     } catch (e) {
+        if (geracaoIniciar !== atendimentoGeracao) return;
         if (e.status === 409) { voltarParaLgpdPorAceiteExpirado(e.message); return; }
-        mostrarErroTela(e.message);
+        mostrarErroTela(mensagemFalhaRede(e));
         return;
     }
+    const idRecebido = dados.id_atendimento;
+    let geracaoNotas = geracaoIniciar;
     try {
         state.idAtendimento = dados.id_atendimento;
         guardarIdAtendimentoAberto(dados.id_atendimento);
@@ -2672,6 +2859,7 @@ async function executarInicioRecebimento(placa) {
         state.finalizandoDigitalizacao = false;
         state.excluindoNota = false;
         atendimentoGeracao++;
+        geracaoNotas = atendimentoGeracao;
         suspensaoInicioMs = 0;
         ocrFila = [];
         numeroModalAberta = false;
@@ -2680,9 +2868,16 @@ async function executarInicioRecebimento(placa) {
         resetarControleNotasServidor();
         limparFaixaExclusaoNota();
         medirLimpar();
-        await api('atendimento.php', 'salvar-etapa', { id_atendimento: state.idAtendimento, etapa: 'digitalizacao_notas' });
+        await api('atendimento.php', 'salvar-etapa', { id_atendimento: state.idAtendimento, etapa: 'digitalizacao_notas' }, { timeoutMs: TIMEOUT_INICIAR_MS });
+        if (geracaoNotas !== atendimentoGeracao) return;
         ir('rec_digitaliza');
-    } catch (e) { mostrarErroTela(e.message); }
+    } catch (e) {
+        if (geracaoNotas !== atendimentoGeracao) return;
+        state.idAtendimento = idRecebido;
+        guardarIdAtendimentoAberto(idRecebido);
+        novoAtendimento();
+        mostrarErroTela('Não foi possível iniciar o atendimento. Confirme o aviso de privacidade e tente novamente.');
+    }
 }
 let crlvVencidoAcao = null;
 function ehMotivoExercicioCrlv(m) { return m === 'crlv_vencido' || m === 'crlv_exercicio_futuro'; }
@@ -3903,6 +4098,7 @@ async function processarProximaOcrDaFila() {
     const proxima = ocrFila.shift();
     if (!proxima) return;
     ocrProcessando = true;
+    const epocaOcr = epocaTotem;
     let numeroSugerido = null;
     let cnpjsCandidatos = [];
     let razaoSocialCandidata = null;
@@ -3942,7 +4138,7 @@ async function processarProximaOcrDaFila() {
             razaoSocialCandidata = null;
         }
     } finally {
-        ocrProcessando = false;
+        if (epocaOcr === epocaTotem) ocrProcessando = false;
         try {
             concluirOcrDaNota(proxima, numeroSugerido, cnpjsCandidatos, razaoSocialCandidata);
         } finally {
@@ -4385,6 +4581,7 @@ let identificacoesEmVoo = 0;
 async function identificarClienteNota(uid, cnpjsCandidatos, razaoSocialCandidata, idAtendimentoCapturado, geracaoCapturada, medirSeq) {
     const alvo = { idAtendimento: idAtendimentoCapturado, geracao: geracaoCapturada };
     const backoffMs = [1000, 2000];
+    const epocaIdent = epocaTotem;
     identificacoesEmVoo++;
     marca('ocr_ini_cli', medirSeq);
     try {
@@ -4411,8 +4608,10 @@ async function identificarClienteNota(uid, cnpjsCandidatos, razaoSocialCandidata
         }
     } finally {
         marca('ocr_fim_cli', medirSeq);
-        identificacoesEmVoo--;
-        notificarFimDeTrabalhoNotas();
+        if (epocaIdent === epocaTotem) {
+            identificacoesEmVoo--;
+            notificarFimDeTrabalhoNotas();
+        }
     }
 }
 
@@ -4999,9 +5198,11 @@ function iniciarApp() {
     document.getElementById('tela').addEventListener('input', e => {
         if (e.target.classList && e.target.classList.contains('conf-valor')) ajustarAlturaTextarea(e.target);
     });
+    document.getElementById('modalInatividadeFundo').addEventListener('click', () => {
+        if (idleEstado === 'aviso') continuarAposAvisoInatividade();
+    });
     ir('lgpd');
-    const idPendente = lerIdAtendimentoAberto();
-    if (idPendente) cancelarEmSegundoPlano(idPendente);
+    cancelarAtendimentosPendentes();
 }
 
 iniciarApp();
