@@ -299,7 +299,7 @@ try {
         $caps = carTalentCapturas($mock);
         $payload = $caps[count($caps) - 1] ?? [];
         $doctos = $payload['doctos'] ?? [];
-        $anexos = $payload['anexos'] ?? [];
+        $anexos = $payload['anexosGZip'] ?? [];
         $row = carRow($amb, $id);
         echo "    [evidencia] n={$n} concluir={$rc['status']} finalizar={$rf['status']} doctos=" . count($doctos) . ' anexos=' . count($anexos) . " talent={$row['talent_checkin_status']}\n";
         carAfirmar("{$n} nota(s): concluir-digitalizacao 200", $rc['status'] === 200);
@@ -308,10 +308,10 @@ try {
         $esperadosAnexos = [];
         for ($i = 1; $i <= $n; $i++) {
             $esperadosDoctos[] = ['tipo' => 'NOTA_FISCAL', 'nrDocto' => (string) (9000 + $i)];
-            $esperadosAnexos[] = sprintf('Nota Fiscal %02d', $i);
+            $esperadosAnexos[] = sprintf('Nota Fiscal %02d.pdf', $i);
         }
         carAfirmar("{$n} nota(s): doctos[] = {$n} NOTA_FISCAL com os numeros na ordem 1..{$n}", $doctos === $esperadosDoctos);
-        carAfirmar("{$n} nota(s): anexos = {$n} PDFs com descricao 'Nota Fiscal NN' (sem teto)", array_column($anexos, 'descricao') === $esperadosAnexos);
+        carAfirmar("{$n} nota(s): anexosGZip = {$n} PDFs com nome 'Nota Fiscal NN.pdf' (sem teto; sem a chave 'anexos')", array_column($anexos, 'nome') === $esperadosAnexos && !array_key_exists('anexos', $payload));
     }
 
     // ===============================================================

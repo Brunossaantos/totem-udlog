@@ -125,7 +125,7 @@ $payload = $m->invoke($tr, $atendimento, $notas, $empresa);
 $t1 = hrtime(true);
 $json = json_encode($payload, JSON_UNESCAPED_UNICODE);
 $t2 = hrtime(true);
-echo json_encode(['peak' => memory_get_peak_usage(), 'peak_antes' => $pico0, 'peak_real' => memory_get_peak_usage(true), 'montar_s' => ($t1 - $t0) / 1e9, 'json_s' => ($t2 - $t1) / 1e9, 'json_bytes' => strlen($json), 'anexos' => count($payload['anexos']), 'doctos' => count($payload['doctos'])]);
+echo json_encode(['peak' => memory_get_peak_usage(), 'peak_antes' => $pico0, 'peak_real' => memory_get_peak_usage(true), 'montar_s' => ($t1 - $t0) / 1e9, 'json_s' => ($t2 - $t1) / 1e9, 'json_bytes' => strlen($json), 'anexos' => count($payload['anexosGZip']), 'doctos' => count($payload['doctos'])]);
 FILHO);
 
     $resumo = [];

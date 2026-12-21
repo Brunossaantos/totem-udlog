@@ -36,7 +36,7 @@ Exemplo fictício (Expedição, com ajudante):
   "motorista": { "cpf": "12345678909", "nome": "MOTORISTA EXEMPLO DA SILVA" },
   "ajudantes": [ { "cpf": "98765432100", "nome": "AJUDANTE EXEMPLO" } ],
   "doctos": [ { "tipo": "ORDEM_COLETA", "nrDocto": "OC-0001" } ],
-  "anexos": [ { "anexoBase64": "JVBERi0xLjQK...", "descricao": "Ordem de Coleta" } ]
+  "anexosGZip": [ { "nome": "Ordem de Coleta.pdf", "valueBase64": "H4sIAAAAAAAAA..." } ]
 }
 ```
 
@@ -51,11 +51,11 @@ Exemplo fictício (Expedição, com ajudante):
 | `exigePesagem`, `temPernoite` | Só com `TALENT_ENVIAR_PESAGEM_PERNOITE` diferente de `false`. `exigePesagem` = `tb_cliente.exige_pesagem` (fallback `true`); `temPernoite` = `tb_cliente.tem_pernoite` por CNPJ (cliente inexistente, ambíguo ou consulta indisponível = `false`), sempre booleano |
 | `ajudantes` | só se `possui_ajudante` e nome não vazio; `[{cpf, nome}]` (CPF do ajudante: 11 dígitos, sem validação de DV, decisão do usuário) |
 | `doctos` | Expedição: um `{"tipo":"ORDEM_COLETA","nrDocto":<ordem>}`; Recebimento: um `{"tipo":"NOTA_FISCAL","nrDocto":<número>}` por nota (nota sem número = falha de montagem) |
-| `anexos[]` | `{anexoBase64, descricao}`: um PDF por nota (`Nota Fiscal 01`, `02`...; gerado da foto JPEG) e, só na Expedição, o PDF da OC (`Ordem de Coleta`) |
+| `anexosGZip[]` | `{nome, valueBase64}`: um PDF por nota (`nome` = `Nota Fiscal 01.pdf`, `Nota Fiscal 02.pdf`...; gerado da foto JPEG) e, só na Expedição, o PDF da OC (`nome` = `Ordem de Coleta.pdf`). `valueBase64` = base64 do **PDF compactado em gzip** (começa com `H4sI`). Sem nenhum anexo a chave continua presente com `[]`. A chave `anexos` (`{anexoBase64, descricao}`) **não é mais enviada** |
 
-- **Anexos em base64 puro**, sem prefixo `data:...;base64,`. O manual deixa o prefixo como pendência; o formato puro funcionou no Talent (registro de teste 38018, leitura de QR ok). **[A]** **[P]** (manual)
+- **Formato dos anexos (desde 2026-12-21):** `anexosGZip[{nome, valueBase64}]`, informado pelo Talent como o esperado pelo `Portaria/Checkin`; substitui `anexos[{anexoBase64, descricao}]`. O base64 é puro (sem prefixo `data:...;base64,`) e codifica o PDF já em gzip. **Não validado em homologação (inexistente)**: o Talent real ainda não confirmou a aceitação do novo formato. **[P]**
 - Anexo da OC (`AnexoOrdemColetaLeitor::buscar`, por CNPJ e número): **qualquer falha segue sem anexo** e só grava uma linha de log (`anexo_ordem_coleta_omitido id_atendimento=<n> motivo=<codigo>`); o check-in nunca falha por isso. Origem do PDF: [n8n-anexo-ordem-coleta.md](n8n-anexo-ordem-coleta.md). Nota cuja foto não existe em disco é pulada. **[C]**
-- `montarAnexosGzip` existe em `TalentRn` e **nunca é chamado** (o formato ativo é `anexos`). **[C]**
+- `TalentRn::montarAnexos` gera o PDF em bytes, comprime (`gzencode`) e codifica direto, descartando os intermediários entre as notas (sem decodificar o base64 que acabou de gerar). Falha de compressão ou nome inválido = `RuntimeException` de código curto, tratada como as demais falhas de montagem (`ERRO_REPROCESSAVEL`, `erro_montagem_payload`); base64 inválido vindo do leitor da OC = OC omitida com log `motivo=anexo_base64_invalido`. **[C]**
 - O manual lista campos opcionais (`paletes`, `obs`, `cnpjTransportadora` etc.) que o projeto **não envia**. **[C]**
 
 ## Timeouts

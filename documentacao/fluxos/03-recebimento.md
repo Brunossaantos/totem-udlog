@@ -46,7 +46,7 @@ flowchart TD
 - `concluir-digitalizacao` define a próxima etapa: `rec_cnh` se o cliente foi identificado (grava o cliente do atendimento), senão `cliente`. `[CÓDIGO]`
 - `salvar-etapa` `cliente`: exige etapa `cliente`, valida o CNPJ e o cadastro ATIVO em `tb_cliente`; grava nome e CNPJ do **banco** e avança para `rec_cnh`. Texto livre envia CNPJ nulo e é recusado (400 "Cliente invalido ou nao cadastrado"). `[CÓDIGO]`
 - Sequência de documentos: `rec_cnh` -> `rec_crlv` -> `rec_aguarde_documentos` -> `rec_confirmacao`. A confirmação do Recebimento exige `cliente_nome`. `[CÓDIGO]`
-- `finalizar`: exige todas as notas com `numero_nota` (422 `NOTAS_SEM_NUMERO`); o Talent recebe um documento `NOTA_FISCAL` por nota e o PDF de cada nota como anexo. `[CÓDIGO]`
+- `finalizar`: exige todas as notas com `numero_nota` (422 `NOTAS_SEM_NUMERO`); o Talent recebe um documento `NOTA_FISCAL` por nota e o PDF de cada nota como anexo (`anexosGZip`: `nome` "Nota Fiscal NN.pdf", `valueBase64` = PDF em gzip + base64). `[CÓDIGO]`
 
 ## Endpoints envolvidos
 
@@ -70,7 +70,7 @@ Ver [09](09-cancelamento-e-abandono.md). Cancelar ou abandonar move as fotos das
 
 ## Falhas e alternativas
 
-- Muitas notas: não há mais bloqueio por quantidade. O volume grande de notas aumenta o tamanho do payload do Talent (cada nota vira um PDF em base64; ~3x o tamanho das fotos em memória no `finalizar`) e o tempo do envio (timeout total de 30 s no `TalentClient`); ver `tests/manual/medicao_recebimento_payload_notas.php`. `[CÓDIGO]` `[PENDENTE DE CONFIRMAÇÃO]`
+- Muitas notas: não há mais bloqueio por quantidade. O volume grande de notas aumenta o tamanho do payload do Talent (cada nota vira um PDF em gzip + base64; ~3x o tamanho das fotos em memória no `finalizar`) e o tempo do envio (timeout total de 30 s no `TalentClient`); ver `tests/manual/medicao_recebimento_payload_notas.php`. `[CÓDIGO]` `[PENDENTE DE CONFIRMAÇÃO]`
 - Cliente não identificado: `rec_cliente`. Cliente inativo não identifica. `[CÓDIGO]`
 - Falhas de documento, Talent e impressão: fluxos 05, 07 e 08.
 

@@ -669,26 +669,24 @@ try {
     receber($rnGrava, $cnpjCli, 'OC-TALENT-1', rnPdf('talent', 3000));
     $a = $novoAtendimento('expedicao', 'QAA1111', 'OC-TALENT-1');
     $res = $talent->processarCheckin($a, $empresa, []);
-    $anexos = $clientCap->ultimo['anexos'] ?? [];
+    $anexos = $clientCap->ultimo['anexosGZip'] ?? [];
     $ultimo = end($anexos);
-    afirmar('talent: Expedicao com anexo => ENVIADO e anexo "Ordem de Coleta" em base64 puro', $res['status'] === 'ENVIADO' && is_array($ultimo) && $ultimo['descricao'] === 'Ordem de Coleta' && base64_decode($ultimo['anexoBase64'], true) === rnPdf('talent', 3000) && !str_contains($ultimo['anexoBase64'], 'data:'));
-    afirmar('talent: anexos so tem as chaves anexoBase64/descricao e doctos[] ORDEM_COLETA inalterado', array_keys($ultimo) === ['anexoBase64', 'descricao'] && $clientCap->ultimo['doctos'] === [['tipo' => 'ORDEM_COLETA', 'nrDocto' => 'OC-TALENT-1']] && !array_key_exists('anexosGZip', $clientCap->ultimo));
-    $gz = $talent->montarAnexosGzip($a, []);
-    afirmar('talent: montarAnexosGzip herda o anexo da OC', count($gz) === 1 && isset($gz[0]['nome'], $gz[0]['valueBase64']) && gzdecode((string) base64_decode($gz[0]['valueBase64'], true)) === rnPdf('talent', 3000));
+    afirmar('talent: Expedicao com anexo => ENVIADO e anexo "Ordem de Coleta.pdf" em gzip + base64 puro', $res['status'] === 'ENVIADO' && is_array($ultimo) && $ultimo['nome'] === 'Ordem de Coleta.pdf' && gzdecode((string) base64_decode($ultimo['valueBase64'], true)) === rnPdf('talent', 3000) && !str_contains($ultimo['valueBase64'], 'data:'));
+    afirmar('talent: anexosGZip so tem as chaves nome/valueBase64, doctos[] ORDEM_COLETA inalterado e SEM a chave anexos', array_keys($ultimo) === ['nome', 'valueBase64'] && $clientCap->ultimo['doctos'] === [['tipo' => 'ORDEM_COLETA', 'nrDocto' => 'OC-TALENT-1']] && !array_key_exists('anexos', $clientCap->ultimo) && count($anexos) === 1 && str_starts_with($ultimo['valueBase64'], 'H4sI'));
 
     // cliente_cnpj com mascara no atendimento (so digitos sao usados) e numero em caixa diferente (collation ci)
     $a2 = $novoAtendimento('expedicao', 'QAA1112', 'oc-talent-1');
     $pdo->prepare("UPDATE tb_atendimento SET cliente_cnpj='11.222.333/0001-81' WHERE id_atendimento=:i")->execute(['i' => $a2['id_atendimento']]);
     $a2 = $atDao->buscarPorId((int) $a2['id_atendimento']);
     $res = $talent->processarCheckin($a2, $empresa, []);
-    afirmar('talent: cnpj mascarado e numero em outra caixa casam o anexo (digitos + collation)', $res['status'] === 'ENVIADO' && count($clientCap->ultimo['anexos']) === 1);
+    afirmar('talent: cnpj mascarado e numero em outra caixa casam o anexo (digitos + collation)', $res['status'] === 'ENVIADO' && count($clientCap->ultimo['anexosGZip']) === 1);
 
     // SEM anexo registrado: caso normal, sem log
     $logAntes = (string) @file_get_contents($logArquivo);
     $a3 = $novoAtendimento('expedicao', 'QAA1113', 'OC-SEM-ANEXO');
     $res = $talent->processarCheckin($a3, $empresa, []);
     $logDepois = (string) file_get_contents($logArquivo);
-    afirmar('talent: sem anexo registrado => ENVIADO, anexos vazio e SEM log', $res['status'] === 'ENVIADO' && $clientCap->ultimo['anexos'] === [] && substr($logDepois, strlen($logAntes)) === '');
+    afirmar('talent: sem anexo registrado => ENVIADO, anexos vazio e SEM log', $res['status'] === 'ENVIADO' && $clientCap->ultimo['anexosGZip'] === [] && substr($logDepois, strlen($logAntes)) === '');
 
     // falhas => segue sem anexo, UMA linha de log, nunca ERRO_REPROCESSAVEL
     $falhasCasos = [];
@@ -718,7 +716,7 @@ try {
         $res = $talent->processarCheckin($at, $empresa, []);
         $novoLog = substr((string) file_get_contents($logArquivo), strlen($logAntes));
         $linhasLog = array_values(array_filter(explode("\n", trim($novoLog))));
-        afirmar("talent: falha ($motivo) => ENVIADO sem anexo (nunca ERRO_REPROCESSAVEL)", $res['status'] === 'ENVIADO' && $clientCap->ultimo['anexos'] === [] && $res['erro_categoria'] === null);
+        afirmar("talent: falha ($motivo) => ENVIADO sem anexo (nunca ERRO_REPROCESSAVEL)", $res['status'] === 'ENVIADO' && $clientCap->ultimo['anexosGZip'] === [] && $res['erro_categoria'] === null);
         afirmar("talent: falha ($motivo) => UMA linha de log com so id_atendimento e motivo fixo", count($linhasLog) === 1 && preg_match('/TalentRn: anexo_ordem_coleta_omitido id_atendimento=' . (int) $at['id_atendimento'] . ' motivo=' . $motivo . '$/', $linhasLog[0]) === 1 && !str_contains($novoLog, $oc) && !str_contains($novoLog, $cnpjCli));
         afirmar("talent: falha ($motivo) nao deixa o atendimento em ERRO_REPROCESSAVEL", $atDao->buscarPorId((int) $at['id_atendimento'])['talent_checkin_status'] === 'ENVIADO');
     }
@@ -729,7 +727,7 @@ try {
     $at = $novoAtendimento('expedicao', 'QAOFF11', 'OC-BANCO-OFF');
     $res = $talentOff->processarCheckin($at, $empresa, []);
     $novoLog = substr((string) file_get_contents($logArquivo), strlen($logAntes));
-    afirmar('talent: banco externo indisponivel => ENVIADO sem anexo, 1 linha de log (banco_indisponivel), sem getMessage', $res['status'] === 'ENVIADO' && $clientCap->ultimo['anexos'] === [] && substr_count($novoLog, "\n") === 1 && str_contains($novoLog, 'motivo=banco_indisponivel') && !str_contains($novoLog, 'conectar'));
+    afirmar('talent: banco externo indisponivel => ENVIADO sem anexo, 1 linha de log (banco_indisponivel), sem getMessage', $res['status'] === 'ENVIADO' && $clientCap->ultimo['anexosGZip'] === [] && substr_count($novoLog, "\n") === 1 && str_contains($novoLog, 'motivo=banco_indisponivel') && !str_contains($novoLog, 'conectar'));
     // leitor que lanca / devolve lixo
     $leitorBoom = new class($dao, $stReal) extends AnexoOrdemColetaLeitor {
         public function buscar(string $cnpj, string $numero): array
@@ -742,7 +740,7 @@ try {
     $at = $novoAtendimento('expedicao', 'QABOOM1', 'OC-BOOM');
     $res = $talentBoom->processarCheckin($at, $empresa, []);
     $novoLog = substr((string) file_get_contents($logArquivo), strlen($logAntes));
-    afirmar('talent: leitor que lanca excecao => segue sem anexo, log so com get_class/codigo fixo', $res['status'] === 'ENVIADO' && $clientCap->ultimo['anexos'] === [] && str_contains($novoLog, 'motivo=leitor_excecao') && !str_contains($novoLog, 'SEGREDO') && !str_contains($novoLog, 'SQLSTATE'));
+    afirmar('talent: leitor que lanca excecao => segue sem anexo, log so com get_class/codigo fixo', $res['status'] === 'ENVIADO' && $clientCap->ultimo['anexosGZip'] === [] && str_contains($novoLog, 'motivo=leitor_excecao') && !str_contains($novoLog, 'SEGREDO') && !str_contains($novoLog, 'SQLSTATE'));
 
     // Recebimento inalterado: leitor nunca consultado; payload sem anexo de OC
     $chamadasAntes = $leitor->chamadas;
@@ -753,13 +751,13 @@ try {
     $rec = $atDao->buscarPorId((int) $rec['id_atendimento']);
     $notas = $notaDao->listarPorAtendimento((int) $rec['id_atendimento']);
     $res = $talent->processarCheckin($rec, $empresa, $notas);
-    $descricoes = array_column($clientCap->ultimo['anexos'], 'descricao');
-    afirmar('talent: Recebimento NAO consulta o leitor e nao leva anexo de OC (mesmo com ordem_coleta preenchida)', $res['status'] === 'ENVIADO' && $leitor->chamadas === $chamadasAntes && !in_array('Ordem de Coleta', $descricoes, true) && $clientCap->ultimo['doctos'][0]['tipo'] === 'NOTA_FISCAL');
+    $descricoes = array_column($clientCap->ultimo['anexosGZip'], 'nome');
+    afirmar('talent: Recebimento NAO consulta o leitor e nao leva anexo de OC (mesmo com ordem_coleta preenchida)', $res['status'] === 'ENVIADO' && $leitor->chamadas === $chamadasAntes && !in_array('Ordem de Coleta.pdf', $descricoes, true) && $clientCap->ultimo['doctos'][0]['tipo'] === 'NOTA_FISCAL');
     // sem leitor injetado (padrao): comportamento anterior
     $talentSem = new TalentRn($clientCap, $atDao, $storage);
     $at = $novoAtendimento('expedicao', 'QASEM11', 'OC-TALENT-1');
     $talentSem->processarCheckin($at, $empresa, []);
-    afirmar('talent: sem leitor (5o parametro omitido) => nenhum anexo de OC (comportamento anterior)', $clientCap->ultimo['anexos'] === []);
+    afirmar('talent: sem leitor (5o parametro omitido) => nenhum anexo de OC (comportamento anterior)', $clientCap->ultimo['anexosGZip'] === []);
     // padrao(): nao abre conexao no construtor (DAO sem PDO; so cria objetos)
     $padrao = AnexoOrdemColetaLeitor::padrao();
     afirmar('AnexoOrdemColetaLeitor::padrao() instancia sem conectar', $padrao instanceof AnexoOrdemColetaLeitor);

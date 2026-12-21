@@ -160,7 +160,7 @@ $anexos = $reflexaoAnexos->invoke($talentRn, $atendimentoAtual, $notas);
 
 // CNH + CRLV + 2 notas presentes no disco (nota_02 pulada) = 4 anexos
 afirmar('montarAnexos: total de anexos = CNH + CRLV + 2 notas presentes (nota ausente no disco e pulada)', count($anexos) === 4);
-afirmar('montarAnexos: descricoes na ordem CNH, CRLV, Nota 01, Nota 03', array_column($anexos, 'descricao') === ['CNH', 'CRLV', 'Nota Fiscal 01', 'Nota Fiscal 03']);
+afirmar('montarAnexos: descricoes na ordem CNH, CRLV, Nota 01, Nota 03', array_column($anexos, 'nome') === ['CNH.pdf', 'CRLV.pdf', 'Nota Fiscal 01.pdf', 'Nota Fiscal 03.pdf']);
 
 // Remove o CRLV do disco — deve bloquear (excecao), nunca "seguir sem CRLV"
 unlink($pastaAtendimento . '/crlv.jpg');

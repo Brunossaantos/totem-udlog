@@ -116,10 +116,10 @@ final class QrOnlyFluxoMock
     }
 }
 
-/** @param list<array{descricao:string, anexoBase64:string}> $anexosNotas */
+/** @param list<array{nome:string, valueBase64:string}> $anexosNotas */
 function qrOnlyMontarPayloadTalent(array $doctos, array $anexosNotas): array
 {
-    return ['doctos' => $doctos, 'anexos' => $anexosNotas];
+    return ['doctos' => $doctos, 'anexosGZip' => $anexosNotas];
 }
 
 $jpegSintetico = "\xFF\xD8" . str_repeat('QR-ONLY-SINTETICO', 8) . "\xFF\xD9";
@@ -164,11 +164,11 @@ qrAfirmar('Troca/cancelamento de atendimento reinicia contador CNH', $fluxo->qrA
 
 $talent = qrOnlyMontarPayloadTalent(
     [['tipo' => 'NOTA_FISCAL', 'nrDocto' => 'NF-SINTETICA-1']],
-    [['descricao' => 'NOTA_FISCAL', 'anexoBase64' => 'fixture-sintetica']]
+    [['nome' => 'NOTA_FISCAL.pdf', 'valueBase64' => 'fixture-sintetica']]
 );
 qrAfirmar('Talent preserva doctos[]', count($talent['doctos']) === 1 && $talent['doctos'][0]['tipo'] === 'NOTA_FISCAL');
-qrAfirmar('Talent preserva anexos de notas', count($talent['anexos']) === 1 && $talent['anexos'][0]['descricao'] === 'NOTA_FISCAL');
-$descricoes = array_column($talent['anexos'], 'descricao');
+qrAfirmar('Talent preserva anexos de notas', count($talent['anexosGZip']) === 1 && $talent['anexosGZip'][0]['nome'] === 'NOTA_FISCAL.pdf');
+$descricoes = array_map(static fn (string $n): string => substr($n, 0, -4), array_column($talent['anexosGZip'], 'nome'));
 qrAfirmar('Talent nao envia anexo CNH', !in_array('CNH', $descricoes, true));
 qrAfirmar('Talent nao envia anexo CRLV', !in_array('CRLV', $descricoes, true));
 

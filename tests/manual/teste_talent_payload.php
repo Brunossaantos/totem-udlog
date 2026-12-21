@@ -117,10 +117,10 @@ afirmar('Expedicao: temPernoite presente como booleano false (sem consulta injet
 foreach (['reboque', 'cnpjTransportadora', 'nomeTransportadora', 'paletes', 'nrContainer', 'lacreContainer', 'delivery', 'obs'] as $campoOpcional) {
     afirmar("Expedicao: campo opcional sem fonte '{$campoOpcional}' AUSENTE do payload", !array_key_exists($campoOpcional, $payloadExp));
 }
-afirmar("Expedicao: 'anexos' presente com CNH+CRLV (2 itens, sem notas) — formato ATIVO (nao anexosGZip)", count($payloadExp['anexos']) === 2 && !array_key_exists('anexosGZip', $payloadExp));
-afirmar('Expedicao: anexoBase64 e string nao vazia (PDF real gerado)', is_string($payloadExp['anexos'][0]['anexoBase64']) && strlen($payloadExp['anexos'][0]['anexoBase64']) > 100);
-afirmar('Expedicao: descricao do 1o anexo e "CNH"', $payloadExp['anexos'][0]['descricao'] === 'CNH');
-afirmar('Expedicao: descricao do 2o anexo e "CRLV"', $payloadExp['anexos'][1]['descricao'] === 'CRLV');
+afirmar("Expedicao: 'anexosGZip' presente com CNH+CRLV (2 itens, sem notas) — formato ATIVO e UNICO (sem a chave 'anexos')", count($payloadExp['anexosGZip']) === 2 && !array_key_exists('anexos', $payloadExp));
+afirmar('Expedicao: valueBase64 e string nao vazia (PDF real gerado, em gzip)', is_string($payloadExp['anexosGZip'][0]['valueBase64']) && strlen($payloadExp['anexosGZip'][0]['valueBase64']) > 100);
+afirmar('Expedicao: nome do 1o anexo e "CNH.pdf"', $payloadExp['anexosGZip'][0]['nome'] === 'CNH.pdf');
+afirmar('Expedicao: nome do 2o anexo e "CRLV.pdf"', $payloadExp['anexosGZip'][1]['nome'] === 'CRLV.pdf');
 // Nenhum campo do payload serializado pode ser null/string vazia (checagem ampla)
 $jsonExp = json_encode($payloadExp);
 afirmar('Expedicao: JSON serializado nao contem valor "null" (nenhum campo opcional viaja como null)', !str_contains($jsonExp, ':null'));

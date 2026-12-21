@@ -300,7 +300,7 @@ try {
         carAfirmar('finalizar com tipos escolhidos -> 200 (senha do mock) e 1 requisicao ao Talent local', $r['status'] === 200 && count($cap) === 1);
         carAfirmar('corpo: veiculo {placa,uf,rntc,tipo=Cavalo Mecânico (modal; nao CAMINHAO),anoLicenciamento=2025}', ($cap[0]['veiculo'] ?? null) === ['placa' => 'FIN1A23', 'uf' => 'SP', 'rntc' => '12345678', 'tipo' => 'Cavalo Mecânico', 'anoLicenciamento' => 2025]);
         carAfirmar('corpo: reboque {placa,uf,rntc,tipo=Fechada/Baú,anoLicenciamento=ano-1 (do CRLV do reboque)}', ($cap[0]['reboque'] ?? null) === ['placa' => 'REB1A23', 'uf' => 'MG', 'rntc' => '87654321', 'tipo' => 'Fechada/Baú', 'anoLicenciamento' => $ano - 1]);
-        file_put_contents($amb['tmp'] . DIRECTORY_SEPARATOR . 'payload_exemplo.json', json_encode(array_diff_key($cap[0] ?? [], ['anexos' => 1, '_caminho' => 1]), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+        file_put_contents($amb['tmp'] . DIRECTORY_SEPARATOR . 'payload_exemplo.json', json_encode(array_diff_key($cap[0] ?? [], ['anexosGZip' => 1, '_caminho' => 1]), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
         fwrite(STDOUT, "\n--- payload de exemplo (dados ficticios; anexos omitidos) ---\n" . (string) file_get_contents($amb['tmp'] . DIRECTORY_SEPARATOR . 'payload_exemplo.json') . "\n---\n");
 
         $fy = talentCriarAtendimentoPronto($pdo, $dao, $amb['totem'], 'expedicao', 'FIN2B34', $cnpjCli, 'SP', true, '12345678', 'CAMINHAO', 'OC-FIN-2');

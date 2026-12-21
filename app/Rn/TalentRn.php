@@ -11,7 +11,7 @@ class TalentRn
 {
     private const TIMEOUT_INDETERMINADO_SEGUNDOS = 60;
 
-    private const FORMATO_ANEXO_ATIVO = 'anexos';
+    private const CHAVE_ANEXOS = 'anexosGZip';
     private const TIPO_TALENT_MAX = 30;
     public const TRANSPORTADORA_MAX = 50;
 
@@ -87,7 +87,7 @@ class TalentRn
     {
         $payload = $this->montarPayloadSemAnexos($atendimento, $notas, $empresa);
 
-        $payload[self::FORMATO_ANEXO_ATIVO] = $this->montarAnexos($atendimento, $notas);
+        $payload[self::CHAVE_ANEXOS] = $this->montarAnexos($atendimento, $notas);
 
         return $payload;
     }
@@ -279,14 +279,15 @@ class TalentRn
         $pasta = rtrim($this->caminhoBase, '/') . '/' . $atendimento['pasta_documentos'];
         $anexos = [];
 
-
         foreach ($notas as $nota) {
             $arquivoNota = $pasta . '/' . $nota['arquivo'];
             if (!is_file($arquivoNota)) {
                 continue;
             }
             $descricao = sprintf('Nota Fiscal %02d', (int) $nota['ordem']);
-            $anexos[] = $this->anexarPdf([$arquivoNota], $descricao);
+            $pdfBytes = AnexoPdfHelper::gerarPdfDeImagens([$arquivoNota]);
+            $anexos[] = $this->anexoGzip($descricao, $pdfBytes);
+            unset($pdfBytes);
         }
 
         $anexoOrdemColeta = $this->montarAnexoOrdemColeta($atendimento);
@@ -312,7 +313,21 @@ class TalentRn
 
             $base64 = $resultado['base64'] ?? null;
             if (is_string($base64) && $base64 !== '') {
-                return ['anexoBase64' => $base64, 'descricao' => 'Ordem de Coleta'];
+                $pdfBytes = base64_decode($base64, true);
+                unset($base64, $resultado);
+                if ($pdfBytes === false || $pdfBytes === '') {
+                    $motivoLog = 'anexo_base64_invalido';
+                } else {
+                    try {
+                        return $this->anexoGzip('Ordem de Coleta', $pdfBytes);
+                    } catch (\RuntimeException $e) {
+                        $motivoLog = 'anexo_gzip_falhou';
+                    }
+                }
+                unset($pdfBytes);
+                error_log(sprintf('TalentRn: anexo_ordem_coleta_omitido id_atendimento=%d motivo=%s', $idAtendimento, $motivoLog));
+
+                return null;
             }
 
             $motivo = $resultado['motivo'] ?? null;
@@ -329,40 +344,21 @@ class TalentRn
         return null;
     }
 
-    private function anexarPdf(array $caminhosJpeg, string $descricao): array
+    private function anexoGzip(string $descricao, string $pdfBytes): array
     {
-        $pdfBytes = AnexoPdfHelper::gerarPdfDeImagens($caminhosJpeg);
-
-        return [
-            'anexoBase64' => base64_encode($pdfBytes),
-            'descricao' => $descricao,
-        ];
-    }
-
-    public function montarAnexosGzip(array $atendimento, array $notas): array
-    {
-        $anexosPadrao = $this->montarAnexos($atendimento, $notas);
-
-        $anexosGzip = [];
-        foreach ($anexosPadrao as $anexo) {
-            $pdfBytes = base64_decode($anexo['anexoBase64'], true);
-            if ($pdfBytes === false) {
-                throw new \RuntimeException('anexo_gzip_decodificacao_invalida');
-            }
-
-            $comprimido = gzencode($pdfBytes);
-            if ($comprimido === false) {
-                throw new \RuntimeException('anexo_gzip_compressao_falhou');
-            }
-
-            $nomeArquivo = preg_replace('/[^A-Za-z0-9_]+/', '_', $anexo['descricao']) . '.pdf.gz';
-
-            $anexosGzip[] = [
-                'nome' => $nomeArquivo,
-                'valueBase64' => base64_encode($comprimido),
-            ];
+        $nome = trim((string) preg_replace('/[\x00-\x1F\x7F\/\\\\]+/', ' ', $descricao));
+        if ($nome === '') {
+            throw new \RuntimeException('anexo_nome_invalido');
         }
 
-        return $anexosGzip;
+        $comprimido = gzencode($pdfBytes);
+        if ($comprimido === false) {
+            throw new \RuntimeException('anexo_gzip_compressao_falhou');
+        }
+
+        $valueBase64 = base64_encode($comprimido);
+        unset($comprimido);
+
+        return ['nome' => $nome . '.pdf', 'valueBase64' => $valueBase64];
     }
 }

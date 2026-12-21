@@ -11,9 +11,9 @@ if (is_string($arquivo) && $arquivo !== '') {
     $d = json_decode($corpo, true);
     // remove os anexos (base64 grandes) da captura; o resto do payload fica integral
     if (is_array($d)) {
-        foreach (['anexos', 'anexosGZip'] as $k) {
+        foreach (['anexosGZip'] as $k) {
             if (isset($d[$k]) && is_array($d[$k])) {
-                $d[$k] = array_map(static fn ($a) => is_array($a) ? ['descricao' => $a['descricao'] ?? null] : null, $d[$k]);
+                $d[$k] = array_map(static fn ($a) => is_array($a) ? ['nome' => $a['nome'] ?? null, 'prefixo_base64' => substr((string) ($a['valueBase64'] ?? ''), 0, 4)] : null, $d[$k]);
             }
         }
         $d['_caminho'] = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);

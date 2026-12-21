@@ -227,7 +227,7 @@ try {
     $at = $atualizar($reb);
     $definirEnv(['VEICULO_CARRETA_ATIVO' => null, 'TALENT_ENVIAR_PESAGEM_PERNOITE' => 'false']);
     $p = $montar($rn, $at);
-    carAfirmar('flag ausente + pesagem desligada: chaves = fluxo antigo (cnpjArmazem, cnpjDepositante, tipoEmbDesemb, veiculo, motorista, doctos, anexos)', array_keys($p) === ['cnpjArmazem', 'cnpjDepositante', 'tipoEmbDesemb', 'veiculo', 'motorista', 'doctos', 'anexos']);
+    carAfirmar('flag ausente + pesagem desligada: chaves = fluxo antigo (cnpjArmazem, cnpjDepositante, tipoEmbDesemb, veiculo, motorista, doctos, anexosGZip)', array_keys($p) === ['cnpjArmazem', 'cnpjDepositante', 'tipoEmbDesemb', 'veiculo', 'motorista', 'doctos', 'anexosGZip']);
     $definirEnv(['TALENT_ENVIAR_PESAGEM_PERNOITE' => 'true']);
     $p = $montar($rn, $at);
     carAfirmar('flag ausente + pesagem ligada: so exigePesagem/temPernoite sao acrescidos (sem reboque)', !array_key_exists('reboque', $p) && array_key_exists('exigePesagem', $p));

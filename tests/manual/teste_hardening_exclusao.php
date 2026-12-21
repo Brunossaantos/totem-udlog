@@ -542,7 +542,7 @@ try {
     $mAnexos = new ReflectionMethod(TalentRn::class, 'montarAnexos');
     $mAnexos->setAccessible(true);
     $anexos = $mAnexos->invoke($talentRn, $atendimentoLinha, $notasLinha);
-    $descricoes = array_column($anexos, 'descricao');
+    $descricoes = array_map(static fn (string $n): string => substr($n, 0, -4), array_column($anexos, 'nome'));
     hdAfirmar('E17: anexos = CNH + CRLV + Nota Fiscal 01/03/05 (a excluida e o .del NAO entram)', $descricoes === ['CNH', 'CRLV', 'Nota Fiscal 01', 'Nota Fiscal 03', 'Nota Fiscal 05']);
     hdAfirmar('E17: nenhuma requisicao ao mock durante montagem de doctos/anexos', hdContarRequisicoesMock($mock) === 0);
 

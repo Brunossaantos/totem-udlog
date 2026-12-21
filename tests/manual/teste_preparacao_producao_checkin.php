@@ -139,11 +139,12 @@ echo 'tipoEmbDesemb: ' . $payload['tipoEmbDesemb'] . "\n";
 echo 'cnpjArmazem: ' . $payload['cnpjArmazem'] . " (deve == cnpj da empresa vinculada ao totem)\n";
 echo 'cnpjDepositante: ' . $payload['cnpjDepositante'] . "\n";
 echo 'veiculo.placa (mascarada): ' . mascararPlaca($payload['veiculo']['placa']) . '  uf: ' . $payload['veiculo']['uf'] . "\n";
-echo 'Qtde de anexos: ' . count($payload['anexos']) . "\n";
-foreach ($payload['anexos'] as $i => $anexo) {
-    $bytesPdf = base64_decode($anexo['anexoBase64'], true);
+echo 'Qtde de anexos (anexosGZip): ' . count($payload['anexosGZip']) . "\n";
+foreach ($payload['anexosGZip'] as $i => $anexo) {
+    $gz = base64_decode($anexo['valueBase64'], true);
+    $bytesPdf = $gz === false ? false : @gzdecode($gz);
     $assinaturaOk = $bytesPdf !== false && str_starts_with($bytesPdf, '%PDF-');
-    echo "  Anexo #{$i}: descricao=\"{$anexo['descricao']}\" tamanho_base64=" . strlen($anexo['anexoBase64']) . " bytes_pdf=" . ($bytesPdf === false ? 'N/A' : strlen($bytesPdf)) . " assinatura_%PDF-=" . ($assinaturaOk ? 'sim' : 'nao') . "\n";
+    echo "  Anexo #{$i}: nome=\"{$anexo['nome']}\" tamanho_base64=" . strlen($anexo['valueBase64']) . " bytes_pdf=" . ($bytesPdf === false ? 'N/A' : strlen($bytesPdf)) . " assinatura_%PDF-=" . ($assinaturaOk ? 'sim' : 'nao') . "\n";
 }
 echo "\n";
 

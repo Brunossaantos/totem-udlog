@@ -286,7 +286,7 @@ try {
     $talentClient = new QaQrTalentFalso();
     (new TalentRn($talentClient, $dao, 'qa-nao-existe'))->processarCheckin($dao->buscarPorId($talentId), ['cnpj'=>'11222333000181'], []);
     $payload = $talentClient->payloads[0] ?? [];
-    qaAfirmar('Talent falso preserva doctos[] e remove anexos CNH/CRLV', isset($payload['doctos'], $payload['anexos']) && count($payload['anexos']) === 0);
+    qaAfirmar('Talent falso preserva doctos[] e remove anexos CNH/CRLV', isset($payload['doctos'], $payload['anexosGZip']) && count($payload['anexosGZip']) === 0);
     qaAfirmar('zero cache, PDF, temporario e storage QR-only', (int) $pdo->query('SELECT COUNT(*) FROM tb_vio_api_cache_cnh')->fetchColumn() === 0 && (int) $pdo->query('SELECT COUNT(*) FROM tb_vio_api_cache_crlv')->fetchColumn() === 0 && !is_dir(dirname(__DIR__, 2) . '/storage/qa_qr_exclusivo'));
     // ---- Prova negativa de logs: log PHP capturado, respostas HTTP e tabelas do banco QA ----
     $b64 = substr($jpeg, strlen('data:image/jpeg;base64,'));
