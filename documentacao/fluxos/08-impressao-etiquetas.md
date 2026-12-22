@@ -6,7 +6,7 @@ Legenda de confiança: ver [README](README.md#legenda-de-confiança).
 
 ## Objetivo
 
-Depois do check-in, gerar a etiqueta do motorista (e a do ajudante, se houver) como PDF no backend e imprimi-la pelo serviço local de impressão do mini PC, mostrando o "Número de acesso" ao motorista na tela (a etiqueta impressa não traz o número). `[CÓDIGO]`
+Depois do check-in, gerar a etiqueta do motorista (e a do ajudante, se houver) como PDF no backend e imprimi-la pelo serviço local de impressão do mini PC, mostrando a placa do veículo ao motorista na tela final (nem a tela nem a etiqueta impressa exibem o número de acesso). `[CÓDIGO]`
 
 ## Atores
 
@@ -22,7 +22,7 @@ Check-in `ENVIADO` ([07](07-checkin-talent.md)). `gerar-etiqueta` só responde c
 2. O front busca a configuração do serviço local (`impressao.php?acao=configuracao-servico-local`); falha => 503 `impressao_config_falhou`.
 3. Impressora: usa a salva em `localStorage` (`totem_impressora_nome`); se não houver, lista `/impressoras` do serviço e pede a escolha ("selecionar impressora").
 4. Para cada etiqueta: `gerar-etiqueta` no backend e POST `/imprimir` no serviço local. Ordem: motorista; se `tem_etiqueta_ajudante`, imprime a do ajudante em seguida. A tela de concluído só aparece após as duas. "Tentar novamente" reimprime só a pendente.
-5. Tela final: "Número de acesso" (a senha `nrRegAcesso`) e o nome do motorista, com "Imprimir novamente" e "Novo atendimento". `[CÓDIGO]`
+5. Tela final: a placa do veículo (sem o número de acesso `nrRegAcesso`, que só é guardado) e o nome do motorista, com "Imprimir novamente" e "Novo atendimento". `[CÓDIGO]`
 
 Subtelas de `impressao.js`: enviando, erro de finalização, **guichê da portaria**, selecionar impressora, preparando, imprimindo, concluído, erro, indeterminado, sem papel. `[CÓDIGO]`
 
@@ -45,7 +45,7 @@ flowchart TD
     E --> F[POST /imprimir no servico local]
     F -->|200| G{tem etiqueta do ajudante?}
     G -->|sim| E2[gerar-etiqueta ajudante] --> F
-    G -->|nao| Z[concluido: numero de acesso]
+    G -->|nao| Z[concluido: placa na tela]
     F -->|409 sem_papel| SP[tela sem papel: tentar novamente]
     F -->|504 ou indeterminado| IN[tela indeterminado]
     F -->|outro erro| ER[tela erro]
@@ -83,7 +83,7 @@ Serviço local Node e impressora. Detecção de papel validada só para EPSON TM
 
 ## Conclusão
 
-Etiqueta(s) impressa(s) e tela com o número de acesso; "Novo atendimento" zera o estado e volta a `lgpd` (depois do `finalizar` com sucesso não chama `cancelar`; em `erro_finalizar` chama `cancelar` com origem `voltar_inicio`, em segundo plano; ver [09](09-cancelamento-e-abandono.md)). Se o Talent não devolver número de registro, não há etiqueta: o motorista vê a tela do guichê da portaria e "Voltar ao início".
+Etiqueta(s) impressa(s) e tela com a placa; "Novo atendimento" zera o estado e volta a `lgpd` (depois do `finalizar` com sucesso não chama `cancelar`; em `erro_finalizar` chama `cancelar` com origem `voltar_inicio`, em segundo plano; ver [09](09-cancelamento-e-abandono.md)). Se o Talent não devolver número de registro, não há etiqueta: o motorista vê a tela do guichê da portaria e "Voltar ao início".
 
 ## Cancelamento
 

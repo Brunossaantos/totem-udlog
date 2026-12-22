@@ -25,7 +25,7 @@ Convenções: nenhum valor real (credencial, token, chave, caminho de máquina) 
 
 ## 1. Objetivo e atendimento do motorista
 
-O motorista chega ao totem (Chrome em modo quiosque, monitor touch em retrato), aceita o Aviso de Privacidade, escolhe Expedição ou Recebimento, informa a placa e segue por etapas até receber a senha ("Número de acesso") e a etiqueta impressa. Depois, aguarda ser chamado.
+O motorista chega ao totem (Chrome em modo quiosque, monitor touch em retrato), aceita o Aviso de Privacidade, escolhe Expedição ou Recebimento, informa a placa e segue por etapas até ver a placa na tela final e receber a etiqueta impressa. Depois, aguarda ser chamado.
 
 Resumo da jornada (detalhe nos [fluxos](documentacao/fluxos/README.md)):
 

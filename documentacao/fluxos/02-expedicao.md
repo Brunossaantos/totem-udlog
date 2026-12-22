@@ -65,7 +65,7 @@ Banco externo de OCs (06), vio.api.br (05), Talent (07), serviço local de impre
 
 ## Conclusão
 
-`status=concluido`, `etapa=impressao`, `talent_senha` = `nrRegAcesso` do Talent; o motorista vê o "Número de acesso", recebe as etiquetas e aguarda ser chamado. Se o Talent não devolver o número de registro (2xx sem `nrRegAcesso`), não há conclusão: o atendimento é cancelado e o motorista vai ao guichê da portaria ([07](07-checkin-talent.md)). `[CÓDIGO]`
+`status=concluido`, `etapa=impressao`, `talent_senha` = `nrRegAcesso` do Talent; o motorista vê a placa na tela final (o número de acesso não é exibido), recebe as etiquetas e aguarda ser chamado. Se o Talent não devolver o número de registro (2xx sem `nrRegAcesso`), não há conclusão: o atendimento é cancelado e o motorista vai ao guichê da portaria ([07](07-checkin-talent.md)). `[CÓDIGO]`
 
 ## Cancelamento
 

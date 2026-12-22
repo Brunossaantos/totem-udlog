@@ -32,7 +32,7 @@ const imprState = {
     mensagemIndeterminado: '',
     mensagemApi: '', // motivo (texto puro, nao confiavel) devolvido pela Talent no erro do finalizar
     mensagemValidacao: '',
-    resultadoFinalizar: null, // { nrRegAcesso, motoristaNome }
+    resultadoFinalizar: null, // { nrRegAcesso (nao exibido), placa, motoristaNome }
     etiqueta: null,
     retornoSemProcessar: false, // true ao voltar da correcao do ajudante: reexibe erro_finalizar sem chamar finalizar
     etiquetaPendente: 'motorista', // motorista | ajudante: qual etiqueta ainda precisa ser impressa
@@ -137,11 +137,13 @@ async function processarImpressao() {
 
 async function imprFinalizar() {
     const idFinalizado = state.idAtendimento;
+    const placaFinalizada = String(state.placa || (state.dados && state.dados.placa) || '').trim();
     try {
         const dados = await api('atendimento.php', 'finalizar', { id_atendimento: idFinalizado });
         imprState.concluidoId = idFinalizado;
         imprState.resultadoFinalizar = {
             nrRegAcesso: dados.senha ?? null,
+            placa: placaFinalizada,
             motoristaNome: dados.motorista_nome ?? (state.dados && state.dados.motorista_nome) ?? null,
         };
         limparIdAtendimentoAberto(idFinalizado);
@@ -611,9 +613,10 @@ function imprTelaSelecionarImpressora() {
 
 function imprTelaConcluido() {
     const r = imprState.resultadoFinalizar || {};
-    // NUNCA CPF/CNH nesta tela — so numero de acesso + nome do motorista.
-    const blocoAcesso = r.nrRegAcesso
-        ? `<div class="senha-caixa"><div class="rotulo">Número de acesso</div><div class="valor">${escapeHtml(r.nrRegAcesso)}</div></div>`
+    // NUNCA CPF/CNH nesta tela — so a placa + nome do motorista. O numero de acesso
+    // (nrRegAcesso) fica guardado, mas nao e mais exibido.
+    const blocoAcesso = r.placa
+        ? `<div class="senha-caixa"><div class="rotulo">Placa</div><div class="valor">${escapeHtml(r.placa)}</div></div>`
         : `<div class="subtitulo">Check-in registrado com sucesso.</div>`;
     const nomeMotorista = r.motoristaNome
         ? `<div class="subtitulo">Motorista: ${escapeHtml(r.motoristaNome)}</div>`

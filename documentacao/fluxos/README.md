@@ -38,7 +38,7 @@ Gestão (painel web da UDLOG, fora do quiosque):
 
 ## Visão geral do atendimento do motorista
 
-O motorista chega ao totem (Chromium em modo quiosque, tela retrato), aceita o Aviso de Privacidade, escolhe Expedição ou Recebimento, informa a placa e segue por etapas até receber a senha ("Número de acesso") e a(s) etiqueta(s) impressa(s). Depois, aguarda ser chamado. `[CÓDIGO]`
+O motorista chega ao totem (Chromium em modo quiosque, tela retrato), aceita o Aviso de Privacidade, escolhe Expedição ou Recebimento, informa a placa e segue por etapas até ver a placa na tela final e receber a(s) etiqueta(s) impressa(s). Depois, aguarda ser chamado. `[CÓDIGO]`
 
 ```mermaid
 flowchart TD
@@ -55,7 +55,7 @@ flowchart TD
     D --> C[confirmacao e ajudante]
     C --> F[finalizar: check-in Talent]
     F --> I[impressao das etiquetas]
-    I --> Z[numero de acesso; Novo atendimento]
+    I --> Z[placa na tela final; Novo atendimento]
 ```
 
 Resumo por fluxo:
