@@ -61,3 +61,6 @@ epson/
 
 # Pacotes/copias de atualizacao locais (codigo duplicado e dumps de banco) - nunca versionar.
 atualizacao/
+
+# Manuais de uso da portaria (PDFs gerados/distribuidos a parte) - nunca versionar.
+documentacao/Manual/
