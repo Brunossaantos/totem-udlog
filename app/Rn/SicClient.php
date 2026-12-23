@@ -10,10 +10,33 @@ class SicClient
     public const CONNECT_TIMEOUT_SEGUNDOS = 2;
     public const TIMEOUT_SEGUNDOS = 4;
 
+    /** Ultima chamada HTTP deste objeto (so para o log da Gestao); null se nao houve resposta completa. */
+    private ?array $ultimaChamada = null;
+
     public function __construct(
         private string $url = '',
         private string $token = ''
     ) {}
+
+    /**
+     * Captura somente-leitura da ultima chamada de enviar() (nao altera o retorno de enviar()):
+     * ['http' => ?int, 'corpo' => ?string cortado em 64 KB + 1]. Existe para o log de Web Service da Gestao
+     * (tb_integracao_log). O token NUNCA faz parte dela. null = nenhuma resposta HTTP completa.
+     *
+     * @return array{http:?int,corpo:?string}|null
+     */
+    public function ultimaChamada(): ?array
+    {
+        return $this->ultimaChamada;
+    }
+
+    /** Caminho (sem host, sem query) da URL configurada; e o "endpoint" mostrado no log. */
+    public function endpoint(): string
+    {
+        $caminho = parse_url($this->url, PHP_URL_PATH);
+
+        return is_string($caminho) && $caminho !== '' ? $caminho : '/';
+    }
 
     public static function doAmbiente(): self
     {
@@ -50,6 +73,7 @@ class SicClient
      */
     public function enviar(array $payload): array
     {
+        $this->ultimaChamada = null;
         if (!$this->configurado()) {
             return self::falha(null, 'config_ausente', null);
         }
@@ -93,6 +117,11 @@ class SicClient
 
             return self::falha(null, $categoria, null);
         }
+
+        $this->ultimaChamada = [
+            'http' => $http >= 100 && $http <= 599 ? $http : null,
+            'corpo' => \Util\IntegracaoLogMensagem::limitarCaptura($resposta),
+        ];
 
         $dados = json_decode($resposta, true);
         unset($resposta);

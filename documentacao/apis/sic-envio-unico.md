@@ -54,7 +54,7 @@ Obrigatórios: `tipoEmbDesemb`, `veiculo.placa` (7 letras/números), `cnpjDeposi
 
 - Sucesso = HTTP 200 **e** `sucesso===true`: `sic_status='ENVIADO'`, `sic_http_status=200`, `sic_id_fac`, `sic_ja_existia`.
 - Qualquer outro resultado = `sic_status='ERRO'`: `sic_http_status` (se houve resposta) e `sic_codigo` = código do SIC (lista fixa: `CORPO_VAZIO`, `JSON_INVALIDO`, `TIPO_INVALIDO`, `PLACA_INVALIDA`, `CNPJ_INVALIDO`, `MOTORISTA_INVALIDO`, `NAO_AUTORIZADO`, `PRE_ENTRADA_NAO_ENCONTRADA`, `PRE_ENTRADA_AMBIGUA`, `UPDATE_NAO_APLICADO`, `CLIENTE_NAO_CADASTRADO`, `METODO`, `BANCO_INDISPONIVEL`, `ERRO_INTERNO`, `NAO_CONFIGURADO`) ou, se ausente/desconhecido, a categoria interna (`timeout`, `erro_conexao`, `erro_indeterminado`, `resposta_ilegivel`, `erro_validacao`, `erro_autenticacao`, `nao_encontrado`, `conflito`, `regra_negocio`, `erro_servidor`, `erro_http`, `excecao`).
-- O corpo bruto e o texto `erro` do SIC **não** são guardados nem logados. O log `sic_falha` (`tb_log_sistema`, nível ERRO) leva só `id_atendimento`, `id_totem`, `tipo`, `http`, `categoria_erro_sic` e `codigo_sic` (enums/inteiros).
+- O corpo bruto e o texto `erro` do SIC **não** são guardados em `tb_atendimento` nem em `tb_log_sistema`. Desde 2026-12-23, por decisão do usuário, a mensagem enviada e a retornada ficam **só** em `tb_integracao_log` (tela Web Service da Gestão, só `admin`, sem retenção; o token nunca é gravado; ver fluxo 17). O log `sic_falha` (`tb_log_sistema`, nível ERRO) leva só `id_atendimento`, `id_totem`, `tipo`, `http`, `categoria_erro_sic` e `codigo_sic` (enums/inteiros).
 - A resposta do `finalizar` ao totem não carrega nenhum dado do SIC.
 
 ## Homologação e limites **[A]** **[P]**

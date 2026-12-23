@@ -511,7 +511,196 @@
         });
     }
 
+    // ===== Web Service (2026-12-23): modal "Mensagens da chamada" =====
+    // O link "Visualizar" ja aponta para a pagina de detalhe (funciona sem JavaScript). Com JavaScript, o clique
+    // abre este <dialog> e busca o mesmo registro em JSON (Accept: application/json). Todo texto vindo do servidor
+    // entra por textContent (nunca innerHTML): o JSON enviado/retornado contem dados pessoais e texto de terceiros.
+    var modalChamada = null;
+    var pedidoChamada = 0;
+    var abortarChamada = null;
+
+    function montarModalChamada() {
+        var d = document.createElement('dialog');
+        d.className = 'gestao-dialogo gestao-dialogo--chamada';
+        d.id = 'gestao-chamada';
+        d.setAttribute('aria-labelledby', 'gestao-chamada-titulo');
+
+        var cab = criar('div', 'gestao-chamada__cab');
+        var titulo = criar('h2', 'gestao-chamada__titulo', 'Mensagens da chamada');
+        titulo.id = 'gestao-chamada-titulo';
+        var fecharCab = criar('button', 'gestao-botao gestao-botao--secundario gestao-botao--pequeno');
+        fecharCab.type = 'button';
+        fecharCab.id = 'gestao-chamada-fechar-topo';
+        fecharCab.setAttribute('aria-label', 'Fechar mensagens da chamada');
+        fecharCab.appendChild(icone('fechar'));
+        fecharCab.appendChild(criar('span', '', 'Fechar'));
+        cab.appendChild(titulo);
+        cab.appendChild(fecharCab);
+
+        var corpo = criar('div', 'gestao-chamada__corpo');
+        corpo.id = 'gestao-chamada-corpo';
+        corpo.tabIndex = -1;
+
+        var rodape = criar('div', 'gestao-chamada__rodape');
+        var fechar = criar('button', 'gestao-botao gestao-botao--primario', 'Fechar');
+        fechar.type = 'button';
+        fechar.id = 'gestao-chamada-fechar';
+        rodape.appendChild(fechar);
+
+        d.appendChild(cab);
+        d.appendChild(corpo);
+        d.appendChild(rodape);
+        document.body.appendChild(d);
+
+        var obj = { el: d, corpo: corpo, fechar: fechar, fecharCab: fecharCab, origem: null };
+        function fecharModal() { d.close(); }
+        fechar.addEventListener('click', fecharModal);
+        fecharCab.addEventListener('click', fecharModal);
+        d.addEventListener('click', function (e) { if (e.target === d) { d.close(); } });
+        d.addEventListener('close', function () {
+            pedidoChamada++;
+            if (abortarChamada) { try { abortarChamada.abort(); } catch (e) { } abortarChamada = null; }
+            if (obj.origem && document.contains(obj.origem)) { obj.origem.focus(); }
+            obj.origem = null;
+        });
+        modalChamada = obj;
+        return obj;
+    }
+
+    function chipStatus(slug, rotulo) {
+        var nomes = { sucesso: 'ok', erro: 'erro', indeterminado: 'alerta' };
+        var seguro = nomes[slug] ? slug : 'indeterminado';
+        var chip = criar('span', 'gestao-ws-status gestao-ws-status--' + seguro);
+        chip.appendChild(icone(nomes[seguro]));
+        chip.appendChild(criar('span', '', rotulo));
+        return chip;
+    }
+
+    function linhaChamada(dl, rotulo, conteudo) {
+        dl.appendChild(criar('dt', '', rotulo));
+        var dd = document.createElement('dd');
+        if (typeof conteudo === 'string') { dd.textContent = conteudo; } else { dd.appendChild(conteudo); }
+        dl.appendChild(dd);
+    }
+
+    function blocoJson(corpo, rotulo, id, texto, aviso, vazio) {
+        var h = criar('h3', 'gestao-chamada__sub', rotulo);
+        h.id = id + '-titulo';
+        corpo.appendChild(h);
+        if (aviso) {
+            var av = criar('p', 'gestao-ws-aviso');
+            av.appendChild(icone('alerta'));
+            av.appendChild(criar('span', '', aviso));
+            corpo.appendChild(av);
+        }
+        if (texto === null) {
+            var sem = criar('p', 'gestao-ws-sem-resposta', vazio);
+            sem.id = id + '-vazia';
+            corpo.appendChild(sem);
+            return;
+        }
+        var pre = criar('pre', 'gestao-json', texto);
+        pre.id = id;
+        pre.tabIndex = 0;
+        pre.setAttribute('aria-labelledby', h.id);
+        corpo.appendChild(pre);
+    }
+
+    function mostrarChamada(m, dados) {
+        var c = m.corpo;
+        c.textContent = '';
+        var dl = criar('dl', 'gestao-dados');
+        dl.id = 'chamada-contexto';
+        var servico = criar('span');
+        servico.appendChild(document.createTextNode(String(dados.servico || '') + ' '));
+        servico.appendChild(criar('code', 'gestao-ws-codigo', String(dados.endpoint || '')));
+        linhaChamada(dl, 'Serviço', servico);
+        linhaChamada(dl, 'Início', String(dados.inicio || ''));
+        linhaChamada(dl, 'Fim', String(dados.fim || '') + ' (duração ' + String(dados.duracao || '') + ')');
+        var situacao = criar('span');
+        situacao.appendChild(chipStatus(String(dados.situacao_slug || ''), String(dados.situacao || '')));
+        var extra = [];
+        if (dados.http !== null && dados.http !== undefined) { extra.push('HTTP ' + String(dados.http)); }
+        if (dados.motivo) { extra.push(String(dados.motivo)); }
+        if (extra.length > 0) { situacao.appendChild(criar('span', 'gestao-celula-sec', extra.join(' - '))); }
+        linhaChamada(dl, 'Situação', situacao);
+        linhaChamada(dl, 'CNPJ de acesso', dados.cnpj ? String(dados.cnpj) : '—');
+        linhaChamada(dl, 'Nr. docto integração', dados.docto ? String(dados.docto) : 'Não informado');
+        linhaChamada(dl, 'Item', String(dados.item));
+        if (dados.id_atendimento !== null && dados.id_atendimento !== undefined) {
+            linhaChamada(dl, 'Atendimento', String(dados.id_atendimento));
+        }
+        c.appendChild(dl);
+
+        var nota = criar('p', 'gestao-ws-aviso');
+        nota.appendChild(icone('info'));
+        nota.appendChild(criar('span', '', 'Conteúdo completo, com dados pessoais e sem máscara. Dos anexos aparecem só o nome e o tamanho em KB.'));
+        c.appendChild(nota);
+
+        blocoJson(c, 'Mensagem enviada', 'chamada-enviada', String(dados.enviada || ''), dados.enviada_truncada ? 'Mensagem cortada no limite de armazenamento.' : '', '');
+        blocoJson(c, 'Mensagem retornada', 'chamada-retornada', dados.retornada === null || dados.retornada === undefined ? null : String(dados.retornada),
+            dados.retornada_truncada ? 'Resposta cortada em 64 KB.' : '',
+            'Sem resposta' + (dados.motivo ? ' (' + String(dados.motivo) + ')' : '') + '.');
+    }
+
+    function mostrarErroChamada(m, texto, href) {
+        var c = m.corpo;
+        c.textContent = '';
+        var p = criar('p', 'gestao-chamada__estado', texto);
+        p.id = 'chamada-modal-erro';
+        p.setAttribute('role', 'alert');
+        c.appendChild(p);
+        var a = criar('a', 'gestao-link', 'Abrir a chamada em uma página');
+        a.href = href;
+        c.appendChild(a);
+    }
+
+    function abrirChamada(link) {
+        var m = modalChamada || montarModalChamada();
+        var href = link.getAttribute('href') || '';
+        var meu = ++pedidoChamada;
+        if (abortarChamada) { try { abortarChamada.abort(); } catch (e) { } }
+        abortarChamada = typeof AbortController === 'function' ? new AbortController() : null;
+        m.origem = link;
+        m.corpo.textContent = '';
+        var carregando = criar('p', 'gestao-chamada__estado', 'Carregando as mensagens...');
+        carregando.id = 'chamada-modal-carregando';
+        carregando.setAttribute('role', 'status');
+        m.corpo.appendChild(carregando);
+        if (!m.el.open) { m.el.showModal(); }
+        m.fechar.focus();
+
+        var opcoes = { credentials: 'same-origin', cache: 'no-store', headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } };
+        if (abortarChamada) { opcoes.signal = abortarChamada.signal; }
+        window.fetch(href, opcoes).then(function (resposta) {
+            return resposta.json().then(function (json) { return { ok: resposta.ok, json: json }; }, function () { return { ok: false, json: null }; });
+        }).then(function (r) {
+            if (meu !== pedidoChamada || !m.el.open) { return; }
+            if (r.ok && r.json && r.json.sucesso === true && r.json.dados) {
+                mostrarChamada(m, r.json.dados);
+            } else {
+                mostrarErroChamada(m, r.json && r.json.erro ? String(r.json.erro) : 'Não foi possível carregar as mensagens agora.', href);
+            }
+        }, function () {
+            if (meu !== pedidoChamada || !m.el.open) { return; }
+            mostrarErroChamada(m, 'Não foi possível carregar as mensagens agora.', href);
+        });
+    }
+
+    function iniciarChamadas() {
+        var teste = document.createElement('dialog');
+        if (typeof teste.showModal !== 'function' || typeof window.fetch !== 'function') { return; }
+        document.addEventListener('click', function (e) {
+            if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) { return; }
+            var alvo = e.target instanceof Element ? e.target.closest('a[data-chamada-id]') : null;
+            if (!alvo) { return; }
+            e.preventDefault();
+            abrirChamada(alvo);
+        });
+    }
+
     function iniciar() {
+        iniciarChamadas();
         iniciarSidebar();
         iniciarMostrarSenha();
         iniciarRequisitos();

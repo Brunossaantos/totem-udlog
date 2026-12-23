@@ -104,3 +104,7 @@ Registradas sem correção:
 - `STORAGE_PATH` gravável no cPanel e SAPI/FPM da Hostgator: não confirmados. `[AMBIENTE-TERCEIRO]`
 - Testes: `[TESTE: teste_gestao_logs]` (uma falha só por fim de linha CRLF no Windows), `[TESTE: teste_gestao_qa_logs]`, `[TESTE: teste_gestao_qa_logs_tela]`, `[TESTE: teste_gestao_retencao]`, `[TESTE: teste_log_sistema]`, `[TESTE: teste_gestao_instrumentacao]`; não reexecutados.
 - Itens descartados pelo usuário e inexistentes: painel, status das integrações, saúde dos crons (tela que mostraria a execução dos crons), fotos de notas do Recebimento, F5.
+
+## Log de Web Service (fora de logs e auditoria)
+
+O log das chamadas ao Talent e ao SIC (`tb_integracao_log`, tela Web Service) é separado de `tb_log_sistema` e de `tb_gestao_auditoria`: guarda as mensagens completas, com dados pessoais sem máscara, sem retenção, só `admin`. A regra "logs sem dado pessoal" deste fluxo continua valendo para `tb_log_sistema`. Ver fluxo 17. O catálogo fechado `AuditoriaDao::ACOES` não registra a consulta de mensagens de chamada (pendente de decisão).

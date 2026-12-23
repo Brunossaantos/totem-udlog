@@ -863,3 +863,206 @@ th[aria-sort="descending"] .gestao-ordenar::after { content: "\25BC"; content: "
     .gestao-abas__item { flex-basis: 100%; }
     .gestao-paginacao .gestao-botao { min-width: 0; }
 }
+
+/* ===== Relatorio de atendimentos (2026-12-23). View: app/Views/gestao/relatorio.php. Somente cores da paleta UDLOG
+   (os tons de zebra/hover sao a cor de acao #0179AD com transparencia). Tabela propria, sem biblioteca. ===== */
+
+.gestao-painel-relatorio { width: 100%; display: flex; flex-direction: column; gap: 16px; }
+#relatorio-erro-carga { width: 100%; }
+
+/* cartoes-resumo (Total, Recebimentos, Expedicoes) */
+.gestao-resumo { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; width: 100%; }
+.gestao-resumo__cartao {
+    display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 14px 20px;
+    border: 2px solid var(--borda); border-left-width: 8px; border-radius: 8px; background: var(--branco);
+}
+.gestao-resumo__cartao--total { border-left-color: var(--terc); }
+.gestao-resumo__cartao--recebimento { border-left-color: var(--azul); }
+.gestao-resumo__cartao--expedicao { border-left-color: var(--texto); }
+.gestao-resumo__rotulo { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; }
+.gestao-resumo__rotulo .gestao-icone { width: 20px; height: 20px; }
+.gestao-resumo__cartao--recebimento .gestao-resumo__rotulo .gestao-icone { color: var(--azul); }
+.gestao-resumo__valor { font-size: 32px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.gestao-resumo__cartao--recebimento .gestao-resumo__valor { color: var(--azul); }
+
+.gestao-relatorio__ajuda { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; color: var(--texto); }
+.gestao-relatorio__ajuda .gestao-icone { width: 18px; height: 18px; margin-top: 2px; color: var(--terc); }
+.gestao-relatorio__barra { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
+.gestao-relatorio__exportar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+
+@media (min-width: 1100px) {
+    .gestao-filtros .gestao-campo:has(#filtro-cliente) { flex-basis: 280px; max-width: 380px; }
+    .gestao-filtros .gestao-campo:has(#filtro-tipo) { max-width: 180px; }
+    .gestao-filtros .gestao-campo:has(#filtro-por-pagina) { flex-basis: 140px; max-width: 160px; }
+}
+
+/* tabela: 4 colunas; zebra e hover sutis; cabecalho fixo no desktop (a rolagem vertical e a da pagina) */
+.gestao-tabela--relatorio { table-layout: fixed; min-width: 640px; }
+.gestao-tabela--relatorio th { padding: 0 12px; height: 52px; border-bottom: 0; box-shadow: inset 0 -3px 0 var(--texto); background: var(--branco); }
+.gestao-tabela--relatorio td { padding: 8px 12px; height: 56px; }
+.gestao-tabela--relatorio th.col-rel-quando { width: 176px; }
+.gestao-tabela--relatorio th.col-rel-placa { width: 152px; }
+.gestao-tabela--relatorio th.col-rel-tipo { width: 176px; }
+.gestao-tabela--relatorio td.col-rel-quando { white-space: nowrap; font-weight: 500; font-variant-numeric: tabular-nums; }
+.gestao-tabela--relatorio td.col-rel-cliente { overflow-wrap: anywhere; }
+.gestao-tabela--relatorio tbody tr:nth-child(even) { background: rgba(1, 121, 173, .05); }
+.gestao-tabela--relatorio tbody tr:hover { background: rgba(1, 121, 173, .1); }
+@media (min-width: 1100px) {
+    .gestao-tabela-wrap--relatorio { overflow: clip; }
+    .gestao-tabela--relatorio thead th { position: sticky; top: 0; z-index: 2; }
+}
+
+.gestao-placa {
+    display: inline-block; padding: 2px 10px;
+    border: 2px solid var(--texto); border-radius: 6px; background: var(--branco);
+    font-family: Consolas, "Courier New", monospace; font-size: 16px; font-weight: 700; letter-spacing: .08em; white-space: nowrap;
+}
+.gestao-selo {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px;
+    border: 2px solid transparent; border-radius: 999px;
+    font-size: 13px; font-weight: 700; line-height: 1.2; white-space: nowrap;
+}
+.gestao-selo .gestao-icone { width: 16px; height: 16px; }
+.gestao-selo--recebimento { background: var(--azul); border-color: var(--azul); color: var(--branco); }
+.gestao-selo--expedicao { background: var(--texto); border-color: var(--texto); color: var(--branco); }
+
+/* tablet e celular: cada linha vira um cartao; o cabecalho vira "Ordenar por:" com os links de ordenacao */
+@media (max-width: 1099px) {
+    .gestao-tabela-wrap .gestao-tabela--relatorio thead {
+        position: static; width: auto; height: auto; margin: 0 0 12px; overflow: visible; clip: auto; white-space: normal;
+    }
+    .gestao-tabela--relatorio thead tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+    .gestao-tabela--relatorio thead tr::before { content: "Ordenar por:"; font-size: 14px; font-weight: 600; }
+    .gestao-tabela--relatorio thead th { display: block; position: static; height: auto; padding: 0; border: 0; box-shadow: none; }
+    .gestao-tabela-wrap .gestao-tabela--relatorio tbody tr:nth-child(n) { background: var(--branco); }
+    .gestao-tabela--relatorio thead th { width: auto !important; }
+    .col-rel-quando::before { content: "Data/hora"; }
+    .col-rel-placa::before { content: "Placa"; }
+    .col-rel-cliente::before { content: "Cliente"; }
+    .col-rel-tipo::before { content: "Tipo"; }
+    .gestao-tabela-wrap .gestao-tabela tbody td.col-rel-cliente { grid-column: 1 / -1; }
+}
+@media (max-width: 767px) {
+    .gestao-relatorio__exportar { width: 100%; }
+    .gestao-relatorio__exportar .gestao-botao { flex: 1 1 100%; }
+}
+@media (max-width: 599px) {
+    .gestao-resumo { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .gestao-resumo__cartao { padding: 12px 14px; }
+    .gestao-resumo__cartao--total { grid-column: 1 / -1; }
+    .gestao-resumo__valor { font-size: 28px; }
+}
+#relatorio-filtros .gestao-atalhos,
+#relatorio-filtros .gestao-barra-acoes { margin-top: 0; align-self: flex-end; }
+@media (max-width: 720px) {
+    #relatorio-filtros .gestao-atalhos,
+    #relatorio-filtros .gestao-barra-acoes { align-self: stretch; }
+}
+
+/* ===== Web Service / Log de acesso (2026-12-23). Views: app/Views/gestao/webservice.php e webservice-chamada.php.
+   Somente cores da paleta UDLOG: sucesso = azul de acao #0179AD, erro = grafite #3A3A3A preenchido, indeterminado =
+   contorno tracejado (a diferenca tambem vem do icone e do texto, nunca so da cor). Sem verde/vermelho (fora da paleta). ===== */
+
+.gestao-painel-webservice { width: 100%; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.gestao-tabela-wrap--webservice { position: relative; min-width: 0; max-width: 100%; } /* de 1100 a ~1290 px a tabela rola POR DENTRO da regiao (a pagina nunca rola na horizontal); position: relative contem o texto .gestao-sr (absoluto) de cada linha */
+#webservice-erro-carga, #webservice-tabela-ausente { width: 100%; }
+
+@media (min-width: 1100px) {
+    .gestao-filtros .gestao-campo:has(#filtro-servico) { flex-basis: 150px; max-width: 170px; }
+    .gestao-filtros .gestao-campo:has(#filtro-status) { flex-basis: 170px; max-width: 190px; }
+    .gestao-filtros .gestao-campo:has(#filtro-docto) { flex-basis: 220px; max-width: 280px; }
+    .gestao-filtros .gestao-campo:has(#filtro-cnpj) { flex-basis: 200px; max-width: 240px; }
+    .gestao-filtros .gestao-campo:has(#filtro-atendimento) { flex-basis: 150px; max-width: 170px; }
+}
+#webservice-filtros .gestao-atalhos,
+#webservice-filtros .gestao-barra-acoes { margin-top: 0; align-self: flex-end; }
+@media (max-width: 720px) {
+    #webservice-filtros .gestao-atalhos,
+    #webservice-filtros .gestao-barra-acoes { align-self: stretch; }
+}
+
+.gestao-tabela--webservice { table-layout: fixed; min-width: 956px; }
+.gestao-tabela--webservice th { padding: 0 8px; height: 52px; white-space: normal; border-bottom: 0; box-shadow: inset 0 -3px 0 var(--texto); background: var(--branco); }
+.gestao-tabela--webservice td { padding: 8px; height: 60px; vertical-align: middle; overflow-wrap: anywhere; }
+.gestao-tabela--webservice th.col-ws-inicio, .gestao-tabela--webservice th.col-ws-fim { width: 96px; }
+.gestao-tabela--webservice th.col-ws-servico { width: 80px; }
+.gestao-tabela--webservice th.col-ws-endpoint { width: 128px; }
+.gestao-tabela--webservice th.col-ws-item { width: 48px; }
+.gestao-tabela--webservice th.col-ws-cnpj { width: 146px; }
+.gestao-tabela--webservice th.col-ws-status { width: 156px; }
+.gestao-tabela--webservice th.col-ws-acao { width: 104px; }
+.gestao-tabela--webservice td.col-ws-inicio, .gestao-tabela--webservice td.col-ws-fim { font-variant-numeric: tabular-nums; }
+.gestao-tabela--webservice td.col-ws-cnpj, .gestao-tabela--webservice td.col-ws-item { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gestao-tabela--webservice td.col-ws-acao { text-align: left; }
+.gestao-tabela--webservice tbody tr:nth-child(even) { background: rgba(1, 121, 173, .05); }
+.gestao-tabela--webservice tbody tr:hover { background: rgba(1, 121, 173, .1); }
+.gestao-ws-data, .gestao-ws-hora { display: block; }
+.gestao-ws-duracao { font-size: 13px; }
+.gestao-ws-http { font-size: 13px; margin-top: 2px; }
+.gestao-ws-codigo { font-family: Consolas, "Courier New", monospace; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+
+.gestao-selo--ws-talent { background: var(--azul); border-color: var(--azul); color: var(--branco); }
+.gestao-selo--ws-sic { background: var(--texto); border-color: var(--texto); color: var(--branco); }
+
+.gestao-ws-status { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 2px solid transparent; border-radius: 999px; font-size: 13px; font-weight: 700; line-height: 1.2; white-space: nowrap; }
+.gestao-ws-status .gestao-icone { width: 16px; height: 16px; }
+.gestao-ws-status--sucesso { background: var(--branco); border-color: var(--azul); color: var(--azul); }
+.gestao-ws-status--erro { background: var(--texto); border-color: var(--texto); color: var(--branco); }
+.gestao-ws-status--indeterminado { background: var(--branco); border: 2px dashed var(--texto); color: var(--texto); font-style: italic; }
+
+/* mensagens da chamada: bloco de JSON (pagina de detalhe e modal) */
+.gestao-json {
+    margin: 0; width: 100%; max-height: 50vh; overflow: auto; padding: 12px 14px;
+    border: 2px solid var(--borda); border-radius: 6px; background: var(--branco); color: var(--texto);
+    font-family: Consolas, "Courier New", monospace; font-size: 13px; line-height: 1.5;
+    white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2;
+}
+.gestao-ws-aviso { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; font-weight: 700; }
+.gestao-ws-sem-resposta { font-style: italic; font-weight: 600; }
+.gestao-cartao--chamada { max-width: 1100px; }
+.gestao-cartao--chamada .gestao-nota-permanente { max-width: none; align-self: stretch; }
+.gestao-cartao--chamada .gestao-cartao__subtitulo { padding-top: 16px; }
+
+.gestao-dialogo--chamada { width: min(960px, calc(100vw - 32px)); max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: hidden; }
+.gestao-dialogo--chamada[open] { display: flex; flex-direction: column; }
+.gestao-chamada__cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; border-bottom: 2px solid var(--borda); }
+.gestao-chamada__titulo { font-size: 20px; font-weight: 700; }
+.gestao-chamada__corpo { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; }
+.gestao-chamada__corpo .gestao-dados { gap: 8px 20px; }
+.gestao-chamada__corpo > * { flex-shrink: 0; } /* os blocos JSON mantem a altura (max-height) e o corpo do modal e quem rola */
+.gestao-chamada__corpo .gestao-json { max-height: 36vh; }
+.gestao-chamada__sub { font-size: 17px; font-weight: 700; padding-top: 6px; }
+.gestao-chamada__rodape { display: flex; justify-content: flex-end; padding: 12px 20px; border-top: 2px solid var(--borda); }
+.gestao-chamada__estado { font-weight: 600; }
+
+@media (max-width: 1099px) {
+    .gestao-tabela-wrap .gestao-tabela--webservice thead {
+        position: static; width: auto; height: auto; margin: 0 0 12px; overflow: visible; clip: auto; white-space: normal;
+    }
+    .gestao-tabela--webservice thead tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+    .gestao-tabela--webservice thead tr::before { content: "Ordenar por:"; font-size: 14px; font-weight: 600; }
+    .gestao-tabela--webservice thead th { display: none; }
+    .gestao-tabela--webservice thead th[aria-sort] { display: block; position: static; width: auto !important; height: auto; padding: 0; border: 0; box-shadow: none; }
+    .gestao-tabela-wrap .gestao-tabela--webservice tbody tr:nth-child(n) { background: var(--branco); }
+    .gestao-tabela--webservice td { height: auto; padding: 0; }
+    .col-ws-inicio::before { content: "Início"; }
+    .col-ws-fim::before { content: "Fim"; }
+    .col-ws-servico::before { content: "Web Service"; }
+    .col-ws-endpoint::before { content: "Endpoint"; }
+    .col-ws-docto::before { content: "Nr. docto integração"; }
+    .col-ws-item::before { content: "Item"; }
+    .col-ws-cnpj::before { content: "CNPJ acesso"; }
+    .col-ws-status::before { content: "Status"; }
+    .gestao-tabela-wrap .gestao-tabela tbody td.col-ws-docto { grid-column: 1 / -1; }
+    .gestao-ws-data, .gestao-ws-hora { display: inline; }
+    .gestao-tabela--webservice td.col-ws-acao { text-align: left; }
+}
+@media (max-width: 767px) {
+    .gestao-dialogo--chamada { max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); }
+    .gestao-chamada__cab { padding: 12px 14px; }
+    .gestao-chamada__titulo { font-size: 18px; }
+    .gestao-chamada__corpo { padding: 12px 14px; }
+    .gestao-chamada__rodape { padding: 10px 14px; }
+    .gestao-chamada__rodape .gestao-botao { width: 100%; }
+    .gestao-chamada__corpo .gestao-json { max-height: 40vh; }
+}

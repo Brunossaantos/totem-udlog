@@ -247,15 +247,18 @@ CREATE TABLE tb_atendimento (
     -- Idempotencia de 5 estados do envio ao Talent (Portaria/Checkin) — ver
     -- App\Dao\AtendimentoDao::iniciarEnvioTalent/gravarResultadoEnvioTalent/
     -- marcarEnvioTalentObsoletoComoIndeterminado e
-    -- sql/migrations/009_talent_checkin_uf_idempotencia.sql. NUNCA guarda
-    -- corpo bruto de resposta do Talent (decisao explicita de seguranca).
+    -- sql/migrations/009_talent_checkin_uf_idempotencia.sql. Estas colunas NAO guardam
+    -- corpo de resposta do Talent: o JSON enviado e o retornado ficam so em tb_integracao_log
+    -- (decisao do usuario de 2026-12-23, so admin, sem retencao).
     talent_checkin_status ENUM('NAO_ENVIADO','ENVIANDO','ENVIADO','ERRO_REPROCESSAVEL','ENVIO_INDETERMINADO') NOT NULL DEFAULT 'NAO_ENVIADO',
     talent_tentativa_id VARCHAR(32) NULL,
     talent_status_iniciado_em DATETIME NULL,
 
     -- Envio UNICO ao SIC apos o Talent (sem reenvio). Ver sql/migrations/025_tb_atendimento_sic_transportadora.sql.
-    -- NUNCA guarda corpo bruto, payload, token nem dado pessoal.
-    sic_status        ENUM('NAO_ENVIADO','ENVIANDO','ENVIADO','ERRO','NAO_ENVIADO_PRE_REQUISITO') NOT NULL DEFAULT 'NAO_ENVIADO',
+    -- Estas colunas guardam so o resultado (status, http, codigo, id_fac), sem corpo nem payload.
+    -- O JSON enviado/retornado do SIC fica so em tb_integracao_log (decisao do usuario de 2026-12-23).
+    -- O token do SIC nunca e gravado em lugar nenhum.
+    sic_status       ENUM('NAO_ENVIADO','ENVIANDO','ENVIADO','ERRO','NAO_ENVIADO_PRE_REQUISITO') NOT NULL DEFAULT 'NAO_ENVIADO',
     sic_tentativa_em  DATETIME NULL,
     sic_http_status   SMALLINT NULL,
     sic_codigo        VARCHAR(40) NULL,
@@ -539,4 +542,38 @@ CREATE TABLE tb_log_sistema (
     KEY idx_log_sistema_totem (id_totem, ultima_ocorrencia),
     KEY idx_log_sistema_atendimento (id_atendimento),
     KEY idx_log_sistema_criado (criado_em)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Log de chamadas aos Web Services Talent e SIC (migration 026, 2026-12-23). DECISAO DO USUARIO: guarda o
+-- JSON ENVIADO e o corpo RETORNADO com TODOS os dados (CPF, CNH, nomes, sem mascara), SEM retencao e SEM
+-- limpeza (nunca apagar), visivel so para admin na Gestao (tela Web Service). Nunca grava o header de
+-- autenticacao nem o valueBase64 dos anexos (cada anexo vira nome + tamanhoKb). O corpo retornado e cortado
+-- em 64 KB (retornada_truncada). Sem FOREIGN KEY de proposito: o log e permanente e id_atendimento e so
+-- referencia logica (nao bloqueia a exclusao de atendimentos). Escrita por App\Dao\IntegracaoLogDao,
+-- que e tolerante a tabela ausente (falha do log nunca afeta o finalizar). Leitura: App\Dao\WebServiceLogDao.
+CREATE TABLE tb_integracao_log (
+    id_integracao_log   BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    servico             ENUM('talent','sic') NOT NULL,
+    endpoint            VARCHAR(120) NOT NULL,
+    id_atendimento      BIGINT UNSIGNED NULL,
+    nr_docto_integracao VARCHAR(60) NULL,
+    item                SMALLINT UNSIGNED NOT NULL DEFAULT 1,
+    cnpj_acesso         VARCHAR(14) NULL,
+    iniciado_em         DATETIME NOT NULL,
+    finalizado_em       DATETIME NOT NULL,
+    duracao_ms          INT UNSIGNED NOT NULL DEFAULT 0,
+    http_status         SMALLINT UNSIGNED NULL,
+    status              ENUM('sucesso','erro','indeterminado') NOT NULL,
+    erro_categoria      VARCHAR(40) NULL,
+    mensagem_enviada    MEDIUMTEXT NULL,
+    mensagem_retornada  MEDIUMTEXT NULL,
+    enviada_truncada    TINYINT(1) NOT NULL DEFAULT 0,
+    retornada_truncada  TINYINT(1) NOT NULL DEFAULT 0,
+    criado_em           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_integ_log_inicio (iniciado_em),
+    KEY idx_integ_log_servico (servico, iniciado_em),
+    KEY idx_integ_log_status (status, iniciado_em),
+    KEY idx_integ_log_atendimento (id_atendimento, servico, item),
+    KEY idx_integ_log_docto (nr_docto_integracao),
+    KEY idx_integ_log_cnpj (cnpj_acesso)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

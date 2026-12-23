@@ -368,6 +368,9 @@ Lacuna (ver seção 6): não há teste automatizado de rota HTTP, CORS ou 409 `s
 ### B-GES-02 Gestão: totens, logs, OCs, clientes/empresas e retenção
 - **Objetivo / risco:** percorrer as telas com usuário de cada perfil em ambiente de teste: criar/regerar URL de totem (token nunca exibido), consultar logs com filtros, abrir PDF de OC, CRUD de cliente/empresa, conferir a retenção. **Esperado:** RBAC respeitado; ações auditadas. **Tipo:** MANUAL. Automatizados: seção 2.9.
 
+### B-GES-03 Gestão: relatório de atendimentos
+- **Objetivo / risco:** abrir `/gestao/atendimentos.php` como `admin` e como `usuario`, aplicar filtros, ordenar, paginar e baixar o CSV; conferir que só aparecem atendimentos concluídos, sem CPF/CNH/motorista. **Esperado:** `usuario` recusado; CSV com BOM, `;` e mesmos filtros da tela. **Automático:** `teste_gestao_relatorio.php` (125) e `gestao_relatorio_layout.js` (222). **Tipo:** AUTOMÁTICO + MANUAL em navegador real. **Dependência:** banco `qa_` descartável.
+
 ### B-SEG-01 Verificações só possíveis em produção
 - **Objetivo / risco:** Argon2id disponível, cookie `Secure`, Cloudflare e `REMOTE_ADDR` correto, `no-store` do quiosque. **[HISTÓRICO]** listadas como verificáveis só em produção. **Tipo:** MANUAL. **Dependência:** Hostgator, Cloudflare.
 
@@ -433,3 +436,15 @@ Observações:
 | D13 | Divergência de impressão: o registro do projeto afirma validação física no mini PC de produção (2026-10-06); o README do serviço ainda diz que a validação e a ativação de `origensPermitidas` de produção estão pendentes. | Tratar B-IMP-01 como não confirmado até nova evidência. |
 | D14 | `front_r4_f8_f9.js`: 70 verificações OK e 7 falhas; `front_r4b_uid_409.js`: timeout intermitente. Relato de que **ambos já falhavam antes das mudanças recentes** (não reconferido ao escrever esta documentação). | A-CAN-05 e A-IDE-02 não devem ser lidos como aprovados; não é regressão atribuída às mudanças recentes. |
 | D15 | `teste_identificar_cliente.php` usa o banco de desenvolvimento e **não deve ser rodado sem cuidado** (ver D7). Não cobre a busca manual (essa é A-VAL-13, em banco QA). | A-VAL-07 segue como DEV. |
+
+## Web Service / log de acesso (2026-12-23)
+
+Fluxo 17. Tudo em banco `qa_` descartável, mocks locais do Talent e do SIC (`tests/manual/qa_ws_router_talent.php`, `qa_sic_router_sic.php`); nunca o Talent/SIC/VIO reais nem `udlog_totem`.
+
+| Suíte | Escopo | Resultado (DEV) |
+|---|---|---|
+| `tests/manual/teste_integracao_log_webservice.php` | gravação: sucesso, 400 ASP.NET, 500 HTML, resposta truncada e 2xx sem `nrRegAcesso` (indeterminado), reenvio (nova linha, item 2), SIC 200/`ja_existia`/404/500/ilegível/timeout/recusa, sem linha quando não há chamada, Talent com erro = zero linha de SIC (rota `finalizar` real), varredura de `valueBase64`/token/base64 longo, truncamento 64 KB e Latin-1, falha do log (PDO que lança, tabela ausente) sem efeito no envio, custo | 81 verificações, 0 falhas |
+| `tests/manual/teste_gestao_webservice.php` | só admin (anônimo/usuário recusados, também no JSON), colunas, filtros, ordenação, paginação, contador, SQLi (11 parâmetros x 10 cargas), XSS, detalhe HTML e JSON, tabela inexistente, erro de banco, estado vazio | 93 verificações, 0 falhas |
+| `tests/manual/gestao_webservice_layout.js` | 9 larguras de 360 a 1920 px, modal (abrir, ESC, fechar, fundo, foco, hostil, longo, sem resposta, erro), fallback sem JS, paleta, estado vazio, console/CSP | 196 ok, 0 falhas |
+
+Regressão comparada com o HEAD (cópia `git archive`): `teste_sic_envio_unico` 192/0, `teste_sic_consulta_ordem` 78/0, `teste_carreta_payload_talent` 106/0, `teste_finalizar_corrida_revalidacao` 92/0, `teste_gestao_unidade` 254/0, `teste_gestao_http` 168/0, `teste_gestao_ordens` 385/0, `teste_talent_client_parsing` 23/0, `teste_gestao_relatorio` 125/0 (só existe na árvore de trabalho). Resultados idênticos ao HEAD e **já falhando no HEAD**: `teste_talent_log_sanitizado` (12), `teste_talent_sem_registro` (120), `teste_talent_mensagem_api_finalizar` (29), `teste_talent_anexos_pdf` (4), `teste_talent_correcao_ajudante` (14), `teste_gestao_correcoes`, `teste_gestao_logs` e `teste_gestao_totens` (1 cada). Nenhuma asserção existente precisou ser ajustada.

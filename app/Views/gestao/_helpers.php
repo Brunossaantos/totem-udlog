@@ -48,6 +48,12 @@ if (!function_exists('gestaoSprite')) {
             'empresas' => '<rect x="4" y="2" width="16" height="20" rx="1"/><path d="M9 22v-4h6v4M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01"/>',
             'excluir' => '<path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6"/>',
             'desbloquear' => '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>',
+            // Relatorio de atendimentos (2026-12-23): selos Recebimento (seta entrando) e Expedicao (seta saindo) e botao de baixar CSV.
+            'recebimento' => '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 19h16"/>',
+            'expedicao' => '<path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 19h16"/>',
+            'baixar' => '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+            // Log de Web Service (2026-12-23): item de menu "Web Service" e estado vazio da tela (globo).
+            'webservice' => '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
         ];
         $saida = '<svg class="gestao-sprite" width="0" height="0" aria-hidden="true" focusable="false"><defs>';
         foreach ($icones as $id => $corpo) {

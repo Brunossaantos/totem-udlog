@@ -26,12 +26,13 @@ final class GestaoContexto
     public const MENU = [
         ['id' => 'painel', 'rotulo' => 'Painel', 'href' => '/gestao/painel.php', 'perfil' => 'admin', 'disponivel' => false],
         ['id' => 'totens', 'rotulo' => 'Totens', 'href' => '/gestao/totens.php', 'perfil' => 'admin', 'disponivel' => true],
-        ['id' => 'atendimentos', 'rotulo' => 'Atendimentos', 'href' => '/gestao/atendimentos.php', 'perfil' => 'admin', 'disponivel' => false],
+        ['id' => 'atendimentos', 'rotulo' => 'Relatório', 'href' => '/gestao/atendimentos.php', 'perfil' => 'admin', 'disponivel' => true],
         ['id' => 'ordens', 'rotulo' => 'Ordens de coleta', 'href' => '/gestao/ordens.php', 'perfil' => 'usuario', 'disponivel' => true],
         ['id' => 'clientes', 'rotulo' => 'Clientes', 'href' => '/gestao/clientes.php', 'perfil' => 'admin', 'disponivel' => true],
         ['id' => 'empresas', 'rotulo' => 'Empresas', 'href' => '/gestao/empresas.php', 'perfil' => 'admin', 'disponivel' => true],
         ['id' => 'anexos', 'rotulo' => 'Anexos órfãos', 'href' => '/gestao/anexos.php', 'perfil' => 'admin', 'disponivel' => false],
         ['id' => 'logs', 'rotulo' => 'Logs', 'href' => '/gestao/logs.php', 'perfil' => 'admin', 'disponivel' => true],
+        ['id' => 'webservice', 'rotulo' => 'Web Service', 'href' => '/gestao/webservice.php', 'perfil' => 'admin', 'disponivel' => true],
         ['id' => 'usuarios', 'rotulo' => 'Usuários', 'href' => '/gestao/usuarios.php', 'perfil' => 'admin', 'disponivel' => true],
         ['id' => 'conta', 'rotulo' => 'Minha conta', 'href' => '/gestao/conta.php', 'perfil' => 'usuario', 'disponivel' => true],
     ];

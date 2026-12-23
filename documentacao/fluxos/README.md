@@ -35,6 +35,8 @@ Gestão (painel web da UDLOG, fora do quiosque):
 13. [13 - Gestão: logs e auditoria](13-gestao-logs-auditoria.md)
 14. [14 - Gestão: ordens de coleta](14-gestao-ordens-coleta.md)
 15. [15 - Gestão: clientes e empresas](15-gestao-clientes-empresas.md)
+16. [16 - Gestão: relatório de atendimentos](16-gestao-relatorio.md)
+17. [17 - Gestão: Web Service / log de acesso (Talent e SIC)](17-gestao-webservice.md)
 
 ## Visão geral do atendimento do motorista
 

@@ -249,6 +249,56 @@ try {
     $pdo->exec('COMMIT');
     $mkAt(null, '11111111000111', 'em_andamento'); // ACME: atendimento em andamento (confirmacao de inativar/excluir)
 
+    // Relatorio de atendimentos (2026-12-23): atendimentos CONCLUIDOS de Recebimento e Expedicao em varios horarios, com dados
+    // pessoais preenchidos (nunca podem aparecer), cliente de 150 caracteres com palavra de 60 sem espaco, nome com acento, texto
+    // hostil, placa/cliente ausentes e um de 60 dias (fora do periodo padrao). atualizado_em de 2 dias atras mantem a lista de totens
+    // fora da janela de "atendimento recente"; a data do relatorio e talent_enviado_em. As baixas pendentes acima tambem criam
+    // atendimentos concluidos (sem placa/cliente, sem talent_enviado_em: aparecem pela data de atualizado_em).
+    $mkRel = static function (string $tipo, ?string $placa, ?string $cliente, string $quando) use ($pdo, $idAtend): void {
+        $pdo->prepare(
+            "INSERT INTO tb_atendimento (codigo_publico, id_totem, tipo, status, placa, cliente_nome, cliente_cnpj, transportadora_nome, motorista_nome, motorista_cpf, cnh_numero, ajudante_nome, ajudante_cpf, talent_senha, talent_enviado_em, atualizado_em)
+             VALUES (:c, :t, :tipo, 'concluido', :p, :cli, '11222333000181', 'TRANSPORTADORA SECRETA LTDA', 'MOTORISTA SECRETO DA SILVA', '12345678909', '99887766554', 'AJUDANTE SECRETO', '98765432100', 'SENHA777', $quando, NOW() - INTERVAL 2 DAY)"
+        )->execute(['c' => vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex(random_bytes(16)), 4)), 't' => $idAtend, 'tipo' => $tipo, 'p' => $placa, 'cli' => $cliente]);
+    };
+    $mkRel('recebimento', 'ABC1D23', 'ACME LOGISTICA SA', 'NOW() - INTERVAL 1 HOUR');
+    $mkRel('expedicao', 'XYZ9K88', 'BETA TRANSPORTES LTDA', 'NOW() - INTERVAL 3 HOUR');
+    $mkRel('recebimento', 'ACC1E55', 'AÇÚCAR UNIÃO SA', 'NOW() - INTERVAL 5 HOUR');
+    $mkRel('expedicao', 'HOS1T11', '<img src=x onerror=window.__xss=61>"><script>window.__xss=62</script>', 'NOW() - INTERVAL 7 HOUR');
+    $mkRel('recebimento', 'LON1G11', substr('LONGO ' . str_repeat('ABCDEFGHIJ', 6) . ' DISTRIBUIDORA DE PRODUTOS ALIMENTICIOS E BEBIDAS NACIONAIS E IMPORTADOS DO SUL DO BRASIL LTDA', 0, 150), 'NOW() - INTERVAL 9 HOUR');
+    $mkRel('expedicao', null, null, 'NOW() - INTERVAL 11 HOUR');
+    $mkRel('recebimento', 'OLD1D60', 'ANTIGO SESSENTA DIAS LTDA', 'NOW() - INTERVAL 60 DAY');
+    $pdo->exec('START TRANSACTION');
+    for ($i = 1; $i <= 60; $i++) {
+        $mkRel($i % 3 === 0 ? 'recebimento' : 'expedicao', sprintf('REL%04d', $i), sprintf('CLIENTE RELATORIO %02d LTDA', $i), 'NOW() - INTERVAL ' . ($i * 7 + 12) . ' HOUR');
+    }
+    $pdo->exec('COMMIT');
+
+    // Web Service / Log de acesso (2026-12-23): chamadas ao Talent e ao SIC com mensagens completas (dados pessoais fakes que SO o
+    // modal/detalhe mostram), JSON grande (rolagem interna), texto hostil, docto/endpoint longos, indeterminado sem resposta e uma
+    // chamada de 60 dias (fora do periodo padrao). 60 recentes + 4 especiais: paginacao de 25 com 3 paginas.
+    $insWs = $pdo->prepare(
+        'INSERT INTO tb_integracao_log (servico, endpoint, id_atendimento, nr_docto_integracao, item, cnpj_acesso, iniciado_em, finalizado_em, duracao_ms, http_status, status, erro_categoria, mensagem_enviada, mensagem_retornada, enviada_truncada, retornada_truncada)
+         VALUES (:s, :e, :a, :d, :i, :c, NOW() - INTERVAL :min MINUTE, NOW() - INTERVAL :min2 MINUTE + INTERVAL :dur SECOND, :dur_ms, :h, :st, :ec, :env, :ret, 0, 0)'
+    );
+    $msgEnv = static fn (string $doc, string $extra = ''): string => json_encode(['cnpjArmazem' => '14706199000182', 'motorista' => ['cpf' => '11144477735', 'nome' => 'MOTORISTA TESTE DA SILVA', 'nrCNH' => '12345678901'], 'ajudantes' => [['cpf' => '52998224725', 'nome' => 'AJUDANTE TESTE']], 'doctos' => [['tipo' => 'NOTA_FISCAL', 'nrDocto' => $doc]], 'obs' => $extra, 'anexosGZip' => [['nome' => 'Nota Fiscal 01.pdf', 'tamanhoKb' => 148.7], ['nome' => 'Ordem de Coleta.pdf', 'tamanhoKb' => 22.3]]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
+    $wsLinha = static function (string $servico, string $docto, int $min, int $dur, string $status, ?int $http, ?string $ret, ?string $env = null, ?string $endpoint = null, ?string $ec = null, int $item = 1) use ($insWs, $msgEnv): void {
+        $insWs->execute(['s' => $servico, 'e' => $endpoint ?? ($servico === 'sic' ? '/api_sic.php' : '/Portaria/Checkin'), 'a' => 7000 + $min, 'd' => $docto, 'i' => $item, 'c' => $servico === 'sic' ? '11222333000181' : '14706199000182', 'min' => $min, 'min2' => $min, 'dur' => $dur, 'dur_ms' => $dur * 1000, 'h' => $http, 'st' => $status, 'ec' => $ec, 'env' => $env ?? $msgEnv($docto), 'ret' => $ret]);
+    };
+    $wsLinha('talent', 'OC-2026-0001', 30, 8, 'sucesso', 200, '{"nrRegAcesso":"SENHA-QA-77","msg":null}');
+    $wsLinha('sic', 'OC-2026-0001', 29, 1, 'sucesso', 200, '{"sucesso":true,"dados":{"id_fac":"720999","ja_existia":false}}');
+    $wsLinha('talent', 'NF-889900', 90, 3, 'erro', 400, '{"type":"https://tools.ietf.org/html/rfc7231#section-6.5.1","title":"One or more validation errors occurred.","status":400,"errors":{"reboque.rntc":["reboque.rntc is required"]},"traceId":"00-abc-00"}', null, null, 'erro_validacao', 1);
+    $wsLinha('talent', 'NF-889900', 80, 9, 'sucesso', 200, '{"nrRegAcesso":"SENHA-QA-78","msg":null}', null, null, null, 2);
+    $wsLinha('talent', 'IND-100', 200, 100, 'indeterminado', null, null, null, null, 'timeout');
+    $wsLinha('talent', '<img src=x onerror=window.__xss=71>"><script>window.__xss=72</script>', 300, 4, 'erro', 500, '<html><body><script>window.__xss=73</script>500</body></html>', $msgEnv('HOS-1', '<img src=x onerror=window.__xss=74>'), null, 'erro_servidor');
+    $wsLinha('sic', 'OC-2026-0001', 400, 1, 'erro', 404, '{"sucesso":false,"erro":"PRE_ENTRADA_NAO_ENCONTRADA","mensagem":"Pre-entrada nao encontrada"}', null, null, 'nao_encontrado');
+    $wsLinha('talent', 'LONG-' . str_repeat('9', 54), 500, 5, 'sucesso', 200, '{"nrRegAcesso":"SENHA-QA-79","msg":null}', $msgEnv('LONG', str_repeat('Texto longo de observacao sem espaco algum ' . str_repeat('ABCDEFGHIJ', 8) . ' ', 400)));
+    $wsLinha('talent', 'OLD-60D', 60 * 24 * 60, 4, 'sucesso', 200, '{"nrRegAcesso":"SENHA-ANTIGA","msg":null}');
+    $pdo->exec('START TRANSACTION');
+    for ($i = 1; $i <= 60; $i++) {
+        $wsLinha($i % 4 === 0 ? 'sic' : 'talent', sprintf('NF-%06d', 100000 + $i), 600 + $i * 37, 2 + $i % 9, $i % 11 === 0 ? 'erro' : 'sucesso', $i % 11 === 0 ? 500 : 200, $i % 11 === 0 ? '{"erro":"falha simulada"}' : '{"nrRegAcesso":"SENHA-' . $i . '","msg":null}');
+    }
+    $pdo->exec('COMMIT');
+
     $env = array_merge(gtEnvPadrao(), ['GESTAO_PERMITIR_HTTP' => 'true', 'TOTEM_URL_BASE' => $urlBase]);
     putenv('QA_GESTAO_ENV_JSON=' . json_encode($env));
     $raiz = dirname(__DIR__, 2);
@@ -325,6 +375,11 @@ try {
             $ext->exec('DELETE FROM tb_ordem_coleta_arquivos');
             $ext->exec('DELETE FROM tb_ordens_coleta');
             echo "ORDENS-ESVAZIADAS\n";
+            fflush(STDOUT);
+        }
+        if (trim($linha) === 'esvaziar-webservice') { // estado vazio do log de Web Service (so o banco QA)
+            $pdo->exec('DELETE FROM tb_integracao_log');
+            echo "WEBSERVICE-ESVAZIADO\n";
             fflush(STDOUT);
         }
         if (trim($linha) === 'esvaziar') { // estado vazio da lista de totens (captura/teste)

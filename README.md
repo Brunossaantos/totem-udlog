@@ -59,6 +59,8 @@ Marcadas conforme os documentos de fluxo e as regras ([regras de negócio](docum
 | **Logs** do sistema (a auditoria só existe no banco; retenção de 90 dias) | `admin` | [13](documentacao/fluxos/13-gestao-logs-auditoria.md) |
 | **Ordens de coleta** (lista, ativar/inativar, baixas pendentes, PDF) | `usuario` e `admin` | [14](documentacao/fluxos/14-gestao-ordens-coleta.md) |
 | **Clientes e empresas** | `admin` | [15](documentacao/fluxos/15-gestao-clientes-empresas.md) |
+| **Relatório** de atendimentos concluídos (filtros, ordenação, exportar CSV) | `admin` | [16](documentacao/fluxos/16-gestao-relatorio.md) |
+| **Web Service**: log de acesso às chamadas ao Talent e ao SIC, com as mensagens enviada e retornada completas (inclui dados pessoais; sem exclusão) | `admin` | [17](documentacao/fluxos/17-gestao-webservice.md) |
 
 ## 3. Pendências relevantes
 
@@ -316,7 +318,9 @@ Somente situações que constam na documentação e no código.
   [12 Gestão: totens](documentacao/fluxos/12-gestao-totens.md),
   [13 Gestão: logs](documentacao/fluxos/13-gestao-logs-auditoria.md),
   [14 Gestão: ordens](documentacao/fluxos/14-gestao-ordens-coleta.md),
-  [15 Gestão: clientes e empresas](documentacao/fluxos/15-gestao-clientes-empresas.md).
+  [15 Gestão: clientes e empresas](documentacao/fluxos/15-gestao-clientes-empresas.md),
+  [16 Gestão: relatório](documentacao/fluxos/16-gestao-relatorio.md),
+  [17 Gestão: Web Service](documentacao/fluxos/17-gestao-webservice.md).
 - [`servico-impressao-local/README.md`](servico-impressao-local/README.md): instalação e operação do serviço de impressão.
 - [`CHANGELOG.md`](CHANGELOG.md): histórico por marcos.
 - [`.env.example`](.env.example): modelo de configuração.

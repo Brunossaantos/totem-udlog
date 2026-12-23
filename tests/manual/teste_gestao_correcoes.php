@@ -111,7 +111,7 @@ try {
     // =====================================================================
     afirmar('scanner: detecta formas sem acento (controle positivo)', achadosSemAcento('Voce nao pode alterar a pagina de usuarios') === ['voce', 'nao', 'pagina', 'usuarios']);
     afirmar('scanner: nao dispara em texto acentuado nem em logins/caminhos (controle negativo)', achadosSemAcento('Você não pode alterar a página de usuários. carla.usuario /gestao/usuarios.php $usuario') === []);
-    $menuEsperado = ['Painel', 'Totens', 'Atendimentos', 'Ordens de coleta', 'Clientes', 'Empresas', 'Anexos órfãos', 'Logs', 'Usuários', 'Minha conta'];
+    $menuEsperado = ['Painel', 'Totens', 'Relatório', 'Ordens de coleta', 'Clientes', 'Empresas', 'Anexos órfãos', 'Logs', 'Web Service', 'Usuários', 'Minha conta'];
     afirmar('menu: rotulos acentuados e na ordem do plano', array_column(GestaoContexto::MENU, 'rotulo') === $menuEsperado);
     $textosFixos = array_column(GestaoContexto::MENU, 'rotulo');
     foreach (GestaoContexto::MENSAGENS as $codigo => [$tipo, $texto]) {

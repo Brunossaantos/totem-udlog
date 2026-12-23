@@ -9,6 +9,7 @@ use App\Dao\AtendimentoDao;
 use App\Dao\AtendimentoNotaDao;
 use App\Dao\ClienteDao;
 use App\Dao\ClienteGestaoDao;
+use App\Dao\IntegracaoLogDao;
 use App\Dao\VioCacheDao;
 use App\Dao\TotemDao;
 use App\Dao\EmpresaDao;
@@ -44,9 +45,10 @@ $talentRn = new TalentRn(
     $_ENV['STORAGE_PATH'],
     AnexoOrdemColetaLeitor::padrao(),
     static fn (string $cnpj): ?bool => (new ClienteGestaoDao($pdo))->exigePesagemPorCnpj($cnpj),
-    static fn (string $cnpj): ?bool => (new ClienteGestaoDao($pdo))->temPernoitePorCnpj($cnpj)
+    static fn (string $cnpj): ?bool => (new ClienteGestaoDao($pdo))->temPernoitePorCnpj($cnpj),
+    new IntegracaoLogDao($pdo)
 );
-$sicRn = new SicRn(SicClient::doAmbiente(), new AtendimentoDao($pdo), $talentRn);
+$sicRn = new SicRn(SicClient::doAmbiente(), new AtendimentoDao($pdo), $talentRn, new IntegracaoLogDao($pdo));
 
 $documentoRn = new DocumentoRn(new VioCacheDao($pdo), new AtendimentoDao($pdo));
 

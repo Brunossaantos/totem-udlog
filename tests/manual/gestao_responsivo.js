@@ -145,6 +145,7 @@ async function entrar(page, base, senha) {
                 ['ordens-inativas', '/gestao/ordens.php?aba=inativas'],
                 ['ordens-baixas', '/gestao/ordens.php?aba=baixas'],
                 ['logs', '/gestao/logs.php'],
+                ['relatorio', '/gestao/atendimentos.php'],
                 ['usuarios', '/gestao/usuarios.php'],
                 ['usuario-form', '/gestao/usuario-form.php'],
                 ['conta', '/gestao/conta.php'],

@@ -176,9 +176,9 @@ Cada atendimento é uma máquina de estados. É a tabela central; as FKs de `tb_
 
 **Campos do CRLV** (prefixo `crlv_`): `ano` SMALLINT, `uf` VARCHAR(2), `rntc` VARCHAR(20), `tipo_veiculo` VARCHAR(60); os mesmos campos de origem, revisão, processamento, tentativa e VIO da CNH; `snapshot_placa`, `snapshot_exercicio`, `snapshot_uf`, `snapshot_rntc`, `snapshot_tipo_veiculo`. Não existe `crlv_modo_captura`.
 
-**Campos do Talent:** `talent_enviado_em` DATETIME; `talent_senha` VARCHAR(20) (recebe o `nrRegAcesso`); `talent_protocolo` VARCHAR(60); `talent_checkin_status` ENUM('NAO_ENVIADO','ENVIANDO','ENVIADO','ERRO_REPROCESSAVEL','ENVIO_INDETERMINADO') default `NAO_ENVIADO`; `talent_tentativa_id` VARCHAR(32); `talent_status_iniciado_em` DATETIME. O corpo de resposta do Talent não é guardado.
+**Campos do Talent:** `talent_enviado_em` DATETIME; `talent_senha` VARCHAR(20) (recebe o `nrRegAcesso`); `talent_protocolo` VARCHAR(60); `talent_checkin_status` ENUM('NAO_ENVIADO','ENVIANDO','ENVIADO','ERRO_REPROCESSAVEL','ENVIO_INDETERMINADO') default `NAO_ENVIADO`; `talent_tentativa_id` VARCHAR(32); `talent_status_iniciado_em` DATETIME. O corpo de resposta do Talent não é guardado nesta tabela (a mensagem completa fica em `tb_integracao_log`, descrita mais abaixo).
 
-**Campos do SIC** (envio único após o Talent; ver [apis/sic-envio-unico.md](apis/sic-envio-unico.md)): `sic_status` ENUM('NAO_ENVIADO','ENVIANDO','ENVIADO','ERRO','NAO_ENVIADO_PRE_REQUISITO') NOT NULL default `NAO_ENVIADO` (CAS `NAO_ENVIADO`->`ENVIANDO` só com `talent_checkin_status='ENVIADO'`); `sic_tentativa_em` DATETIME (gravado na reserva); `sic_http_status` SMALLINT NULL; `sic_codigo` VARCHAR(40) NULL (código do SIC ou categoria interna: `timeout`, `erro_conexao`, `sem_nrcnh`...); `sic_id_fac` VARCHAR(30) NULL; `sic_ja_existia` TINYINT(1) NULL. Nunca guardam corpo bruto, payload, token, nome, CPF ou CNH. `ENVIANDO` preso (processo morto) NUNCA é reenviado.
+**Campos do SIC** (envio único após o Talent; ver [apis/sic-envio-unico.md](apis/sic-envio-unico.md)): `sic_status` ENUM('NAO_ENVIADO','ENVIANDO','ENVIADO','ERRO','NAO_ENVIADO_PRE_REQUISITO') NOT NULL default `NAO_ENVIADO` (CAS `NAO_ENVIADO`->`ENVIANDO` só com `talent_checkin_status='ENVIADO'`); `sic_tentativa_em` DATETIME (gravado na reserva); `sic_http_status` SMALLINT NULL; `sic_codigo` VARCHAR(40) NULL (código do SIC ou categoria interna: `timeout`, `erro_conexao`, `sem_nrcnh`...); `sic_id_fac` VARCHAR(30) NULL; `sic_ja_existia` TINYINT(1) NULL. Estas colunas nunca guardam corpo bruto, payload, token, nome, CPF ou CNH (o JSON completo existe só em `tb_integracao_log`). `ENVIANDO` preso (processo morto) NUNCA é reenviado.
 
 - Índices: PK; UNIQUE `codigo_publico`; FK `id_totem`; `idx_placa`; `idx_status`; `idx_atendimento_aceite_lgpd`. Não há índice composto (pendência registrada).
 - Acesso: E/L `AtendimentoDao` (todas as transições); L também `ClienteGestaoDao`, `TotemGestaoDao`, `LogSistemaDao`, `OrdemColetaGestaoDao`, `OrdemColetaPendenteBaixaDao` (JOIN).
@@ -335,6 +335,12 @@ Log central, alimentado só por `Util\LogSistema` a partir do catálogo fechado 
 
 ---
 
+### tb_integracao_log (log de acesso aos Web Services, migration 026)
+
+Uma linha por chamada ao Talent (`/Portaria/Checkin`) ou ao SIC. Colunas: `id_integracao_log` BIGINT UNSIGNED PK; `servico` ENUM('talent','sic'); `endpoint` VARCHAR(120); `id_atendimento` BIGINT UNSIGNED NULL (sem FK, de propósito: log permanente); `nr_docto_integracao` VARCHAR(60) NULL; `item` SMALLINT UNSIGNED (tentativa por atendimento e serviço); `cnpj_acesso` VARCHAR(14) NULL; `iniciado_em`, `finalizado_em` DATETIME; `duracao_ms` INT UNSIGNED; `http_status` SMALLINT UNSIGNED NULL; `status` ENUM('sucesso','erro','indeterminado'); `erro_categoria` VARCHAR(40) NULL; `mensagem_enviada`, `mensagem_retornada` MEDIUMTEXT NULL; `enviada_truncada`, `retornada_truncada` TINYINT(1); `criado_em` DATETIME. Índices por início, (serviço, início), (status, início), (atendimento, serviço, item), docto e CNPJ.
+
+**Exceção deliberada à regra "não guardar dado pessoal":** `mensagem_enviada` e `mensagem_retornada` guardam CPF, CNH e nomes sem máscara (decisão do usuário, 2026-12-23). Só `admin` lê (tela Web Service). **Sem retenção**: nenhuma rotina apaga esta tabela. O `valueBase64` dos anexos e o token nunca são gravados. Crescimento medido com payload do mock: Talent ~0,6 a 0,8 KB por linha de mensagens (Recebimento com 5 notas ~0,8 KB, pois só há nome e KB dos anexos) mais retorno de dezenas de bytes; SIC ~0,4 KB; o corpo de um erro HTML do Talent pode chegar a 64 KB. Em produção o tamanho real depende do payload real. Sem FK com `tb_atendimento`.
+
 ## 3. Relacionamentos
 
 ```
@@ -358,6 +364,7 @@ Todos os crons são **somente CLI** (recusam outro SAPI), registram `cron_resumo
 
 | Objeto | Regra | Script | Agenda de produção |
 |---|---|---|---|
+| `tb_integracao_log` | **Sem retenção: nunca é apagada** (decisão do usuário, 2026-12-23) | nenhum | nenhuma |
 | `tb_rate_limit_ocr` | 24 h (preserva janela atual e anterior); lote 500, até 50 lotes | `cron/limpar-rate-limit-ocr.php` | toda hora cheia |
 | `tb_atendimento` em andamento | Abandono após 24 h de inatividade (maior entre `atualizado_em` e atividade das notas): vai a `cancelado`, só se Talent `NAO_ENVIADO` ou `ERRO_REPROCESSAVEL`; 500 por execução; fotos das notas vão para quarentena | `cron/abandonar-atendimentos.php` | 03:15 |
 | Fotos em quarentena (`.del`) | 24 h; 500 arquivos por execução | `cron/limpar-notas-quarentena.php` | 03:30 |

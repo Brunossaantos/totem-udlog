@@ -6,14 +6,32 @@ class TalentClient
 {
     private const TIMEOUT_SEGUNDOS = 100;
 
+    public const ENDPOINT_CHECKIN = '/Portaria/Checkin';
+
+    /** Ultima chamada HTTP deste objeto (so para o log da Gestao); null se nao houve resposta. */
+    private ?array $ultimaChamada = null;
+
     public function __construct(
         private string $baseUrl = '',
         private string $apiKey = ''
     ) {}
 
+    /**
+     * Captura somente-leitura da ultima chamada de checkin() (nao altera o retorno nem as excecoes de
+     * checkin()): ['http' => ?int, 'corpo' => ?string cortado em 64 KB + 1]. Existe para o log de Web Service
+     * da Gestao (tb_integracao_log). null = nenhuma resposta HTTP completa (timeout, conexao, corpo truncado).
+     *
+     * @return array{http:?int,corpo:?string}|null
+     */
+    public function ultimaChamada(): ?array
+    {
+        return $this->ultimaChamada;
+    }
+
     public function checkin(array $payload): array
     {
-        $ch = curl_init(rtrim($this->baseUrl, '/') . '/Portaria/Checkin');
+        $this->ultimaChamada = null;
+        $ch = curl_init(rtrim($this->baseUrl, '/') . self::ENDPOINT_CHECKIN);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_POST => true,
@@ -51,6 +69,11 @@ class TalentClient
         if ($resposta === false) {
             throw new TalentClientException('erro_conexao');
         }
+
+        $this->ultimaChamada = [
+            'http' => $codigoHttp >= 100 && $codigoHttp <= 599 ? (int) $codigoHttp : null,
+            'corpo' => \Util\IntegracaoLogMensagem::limitarCaptura((string) $resposta),
+        ];
 
         if ($codigoHttp >= 200 && $codigoHttp < 300) {
             $dados = json_decode($resposta, true);

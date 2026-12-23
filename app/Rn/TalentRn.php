@@ -3,6 +3,7 @@
 namespace App\Rn;
 
 use App\Dao\AtendimentoDao;
+use App\Dao\IntegracaoLogDao;
 use Util\AnexoPdfHelper;
 use Util\CnhNumero;
 use Util\ImagemReduzida;
@@ -22,7 +23,8 @@ class TalentRn
         private string $caminhoBase,
         private ?AnexoOrdemColetaLeitor $leitorAnexoOrdemColeta = null,
         private ?\Closure $consultaPesagem = null,
-        private ?\Closure $consultaPernoite = null
+        private ?\Closure $consultaPernoite = null,
+        private ?IntegracaoLogDao $integracaoLog = null
     ) {}
 
     public function processarCheckin(array $atendimento, array $empresa, array $notas, ?callable $revalidar = null): array
@@ -67,9 +69,11 @@ class TalentRn
             return ['status' => 'ERRO_REPROCESSAVEL', 'senha' => null, 'protocolo' => null, 'erro_categoria' => 'erro_montagem_payload'];
         }
 
+        $inicioHttp = microtime(true);
         try {
             $resultado = $this->talentClient->checkin($payload);
         } catch (TalentClientException $e) {
+            $this->registrarLogTalent($idAtendimento, $payload, $inicioHttp, $e->ehIndeterminado() || $e->categoria() === 'resposta_ilegivel' ? 'indeterminado' : 'erro', $e->categoria());
             if ($e->categoria() === 'resposta_ilegivel') {
                 $cancelou = $this->atendimentoDao->cancelarPorRespostaSemRegistroTalent($idAtendimento, $tentativaId);
                 return ['status' => $cancelou ? 'SEM_REGISTRO_CANCELADO' : 'SEM_REGISTRO_NAO_APLICADO', 'senha' => null, 'protocolo' => null, 'erro_categoria' => 'resposta_ilegivel'];
@@ -79,9 +83,40 @@ class TalentRn
             return ['status' => $statusFinal, 'senha' => null, 'protocolo' => null, 'erro_categoria' => $e->categoria(), 'mensagem_api' => $e->mensagemApi()];
         }
 
+        $this->registrarLogTalent($idAtendimento, $payload, $inicioHttp, 'sucesso', null);
         $this->atendimentoDao->gravarResultadoEnvioTalent($idAtendimento, $tentativaId, 'ENVIADO', $resultado['senha'], $resultado['protocolo']);
 
         return ['status' => 'ENVIADO', 'senha' => $resultado['senha'], 'protocolo' => $resultado['protocolo'], 'erro_categoria' => null];
+    }
+
+    /**
+     * Log de Web Service da Gestao (tb_integracao_log): 1 linha por tentativa, gravada logo apos o retorno
+     * do HTTP e ANTES de gravar o status do atendimento. Nunca lanca (IntegracaoLogDao::registrar engole
+     * qualquer falha, inclusive tabela ausente) e nao altera o fluxo, o payload, o timeout nem os status.
+     */
+    private function registrarLogTalent(int $idAtendimento, array $payload, float $inicioHttp, string $status, ?string $categoria): void
+    {
+        if ($this->integracaoLog === null) {
+            return;
+        }
+        try {
+            $fim = microtime(true);
+            $captura = $this->talentClient->ultimaChamada();
+            $this->integracaoLog->registrar(
+                'talent',
+                TalentClient::ENDPOINT_CHECKIN,
+                $idAtendimento,
+                $payload,
+                $inicioHttp,
+                $fim,
+                $status,
+                $captura['http'] ?? null,
+                $captura['corpo'] ?? null,
+                $categoria
+            );
+        } catch (\Throwable $e) {
+            error_log('TalentRn: log_integracao_falhou id_atendimento=' . $idAtendimento);
+        }
     }
 
     private function montarPayload(array $atendimento, array $notas, array $empresa): array

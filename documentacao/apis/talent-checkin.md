@@ -140,3 +140,7 @@ Talent fora do ar, lento ou com erro: o motorista vê a mensagem de falha e é o
 - Corpo de erro do Talent, prefixo base64 dos anexos, timeout recomendado e idempotência do lado do Talent além do 409: **[P]** (pendências do próprio `docs/manual_talent.md`).
 - Semântica de `nrDocto` para `NOTA_FISCAL` (número curto x chave de 44 dígitos): o manual a deixa como pendência. **[P]**
 - "Nr. Pager": **resolvida** (P65, 2026-10-06). O Talent desligou a exigência desse campo; o projeto não envia `pager`. **[A]**
+
+## Log de acesso (tb_integracao_log)
+
+Desde 2026-12-23 cada tentativa de `POST /Portaria/Checkin` gera uma linha em `tb_integracao_log` com o JSON enviado (anexos só com nome e KB; sem `valueBase64`; sem o header `Authorization`) e o corpo bruto retornado (até 64 KB), inclusive o 400 de validação do ASP.NET e o sucesso `{"nrRegAcesso","msg"}`. A mensagem contém CPF, CNH e nomes sem máscara (decisão do usuário), é visível só ao `admin` na tela Web Service e não é apagada. Fora dessa tabela, o corpo de resposta continua não sendo guardado. Ver `documentacao/fluxos/17-gestao-webservice.md`.
