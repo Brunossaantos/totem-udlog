@@ -41,6 +41,7 @@ Atendimento de Recebimento `em_andamento`, etapa `digitalizacao_notas` (definida
 - Gravação em `STORAGE_PATH/<pasta_documentos>/nota_NN.jpg` (fora do `public_html`) e inserção da linha em `tb_atendimento_nota`. Em erro ou rollback, a compensação apaga o arquivo. `[CÓDIGO]`
 - Não há teto de tamanho do corpo HTTP em `nota.php` antes do `json_decode` (diferente de `documento.php`); valem os limites do PHP/servidor e os 5 MiB do binário decodificado. `[CÓDIGO]`
 - Timeouts do front: 90 s no upload e 20 s no `listar`.
+- **A foto gravada é a original** (a que o totem enviou, sem recodificação no servidor). Só o anexo ao Talent é reduzido, depois, no `finalizar`: `TalentRn::montarAnexos` usa `Util\ImagemReduzida::reduzir` (GD) e embute no PDF "Nota Fiscal NN.pdf" um JPEG de no máximo ~300 KiB (maior lado 2000 px, piso 1600 px, q 80/70/60/50; nunca amplia; JPEG já pequeno vai sem recodificar; memória insuficiente ou falha de GD = vai a foto original; temporário em `storage/tmp` removido em `finally`). O OCR roda no navegador sobre a imagem em memória e não é afetado. `[CÓDIGO]` `[TESTE: teste_imagem_reduzida_anexo]`
 
 ### Reconciliação após falha de rede
 

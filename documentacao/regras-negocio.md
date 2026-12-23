@@ -90,7 +90,7 @@ Fluxo: [notas e OCR](fluxos/04-notas-e-ocr.md).
 |---|---|
 | Notas por atendimento | **sem limite de negócio** (a nota nova ocupa a primeira ordem livre, a partir de 1). Teto técnico: a coluna `ordem` é `TINYINT UNSIGNED`, então no máximo **255** (ordem 256 = 400 "Quantidade maxima de notas fiscais por atendimento atingida"; `ordem` informada fora de 1..255 = 400 "Ordem da nota invalida"; sem erro de SQL e sem gravar) |
 | Formato da foto | JPEG: assinatura `FFD8FF`, fim `FFD9`, decodificação completa pelo GD (falha = recusa) |
-| Tamanho | até **5 MiB** (`NOTA_IMAGEM_MAX_BYTES`) |
+| Tamanho | até **5 MiB** (`NOTA_IMAGEM_MAX_BYTES`); a foto fica guardada como foi enviada. Só o anexo ao Talent usa uma cópia reduzida feita no `finalizar` (alvo 300 KiB, maior lado 1600 a 2000 px; fluxo 04) |
 | Dimensões | até **5000 px** por lado e 13.000.000 px de área |
 | Número da nota | 1 a 9 dígitos, sem zeros à esquerda; único dentro do atendimento (409 `NUMERO_NOTA_DUPLICADO`) |
 
@@ -241,7 +241,7 @@ Fluxo: [check-in Talent](fluxos/07-checkin-talent.md).
 | Status | Significado | Saída |
 |---|---|---|
 | `NAO_ENVIADO` | ainda não enviado | CAS -> `ENVIANDO` |
-| `ENVIANDO` | envio em curso (tentativa com `talent_tentativa_id` novo) | resposta 2xx com `nrRegAcesso` utilizável -> `ENVIADO`; 2xx sem `nrRegAcesso` utilizável -> `ENVIO_INDETERMINADO` + atendimento `cancelado`; `timeout`/`erro_indeterminado` -> `ENVIO_INDETERMINADO`; demais falhas -> `ERRO_REPROCESSAVEL`; acima de **60 s** é tratado como `ENVIO_INDETERMINADO` |
+| `ENVIANDO` | envio em curso (tentativa com `talent_tentativa_id` novo) | resposta 2xx com `nrRegAcesso` utilizável -> `ENVIADO`; 2xx sem `nrRegAcesso` utilizável -> `ENVIO_INDETERMINADO` + atendimento `cancelado`; `timeout`/`erro_indeterminado` -> `ENVIO_INDETERMINADO`; demais falhas -> `ERRO_REPROCESSAVEL`; acima de **150 s** é tratado como `ENVIO_INDETERMINADO` |
 | `ENVIADO` | check-in feito; `status=concluido`, `etapa=impressao`, senha = `nrRegAcesso` | terminal; nova chamada devolve `JA_ENVIADO` (idempotente) |
 | `ERRO_REPROCESSAVEL` | recusa ou falha com certeza de que não foi processado | nova tentativa manual -> `ENVIANDO` |
 | `ENVIO_INDETERMINADO` | não se sabe se o Talent processou (timeout/falha de rede) ou o Talent respondeu 2xx sem número de registro | timeout/falha de rede: **sem saída no código**; 2xx sem número: atendimento `cancelado` e motorista ao guichê (7.3) |

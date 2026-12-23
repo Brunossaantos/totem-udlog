@@ -32,7 +32,7 @@ Depois da confirmação e da resposta sobre ajudante, a tela `*_impressao` mostr
 
 ```mermaid
 flowchart TD
-    A[finalizar] --> B{ENVIANDO ha mais de 60 s?}
+    A[finalizar] --> B{ENVIANDO ha mais de 150 s?}
     B -->|sim| I[ENVIO_INDETERMINADO]
     B -->|nao| C{status atual}
     C -->|ENVIADO| J[JA_ENVIADO: devolve a senha gravada]
@@ -42,7 +42,7 @@ flowchart TD
     D -->|perdeu| K
     D --> E[monta payload]
     E -->|falha| R[ERRO_REPROCESSAVEL]
-    E --> F[POST Portaria/Checkin, timeout 30 s]
+    E --> F[POST Portaria/Checkin, timeout 100 s]
     F -->|2xx com nrRegAcesso| OK[ENVIADO + senha, status=concluido, etapa=impressao]
     F -->|2xx sem nrRegAcesso utilizavel| G[ENVIO_INDETERMINADO + status=cancelado: 422 TALENT_SEM_REGISTRO, guiche da portaria]
     F -->|timeout ou indeterminado| I
@@ -51,7 +51,7 @@ flowchart TD
 
 - **CAS** `iniciarEnvioTalent` (`NAO_ENVIADO`/`ERRO_REPROCESSAVEL` -> `ENVIANDO`, com `talent_tentativa_id` novo). Sem `GET_LOCK`. `[CÓDIGO]`
 - **Payload:** `cnpjArmazem` (da empresa do totem, nunca do front), `cnpjDepositante` (cliente do atendimento, 14 dígitos), `tipoEmbDesemb` (Embarque na Expedição, Desembarque no Recebimento), `veiculo{placa,uf,rntc,tipo}`, `motorista{cpf,nome}`, `ajudantes[{cpf,nome}]` só se há ajudante, `doctos[]` (Expedição: `ORDEM_COLETA` com o número da OC; Recebimento: um `NOTA_FISCAL` por nota), `anexosGZip[{nome, valueBase64}]` (PDF de cada nota, `nome` "Nota Fiscal NN.pdf"; PDF "Ordem de Coleta.pdf" quando existir; `valueBase64` = PDF em gzip + base64 puro; a chave `anexos` não é mais enviada; ver [10](10-anexo-ordem-coleta-n8n.md); falha do anexo da OC segue sem anexo, só `error_log`). Não enviamos `pager`. A chave de acesso da nota é sempre nula (P26). `[CÓDIGO]`
-- **Cliente HTTP:** `POST {TALENT_API_URL}/Portaria/Checkin`, `Authorization: Bearer`, JSON UTF-8, timeout 30 s. `[CÓDIGO]` `[AMBIENTE-TERCEIRO]`
+- **Cliente HTTP:** `POST {TALENT_API_URL}/Portaria/Checkin`, `Authorization: Bearer`, JSON UTF-8, timeout total 100 s (sem `CURLOPT_CONNECTTIMEOUT`). `[CÓDIGO]` `[AMBIENTE-TERCEIRO]`
 - **Resultado:** 2xx com `nrRegAcesso` utilizável (texto com `trim() !== ''`) grava `ENVIADO` com `senha = nrRegAcesso`, `status=concluido`, `etapa=impressao`. **2xx sem `nrRegAcesso` utilizável** (ausente, nulo, não-texto, vazio ou só espaços, corpo não-JSON ou não-array, 204) lança `resposta_ilegivel`: o atendimento é **cancelado** (decisão do usuário em 2026-10-11; ver abaixo). `timeout`/`erro_indeterminado` => `ENVIO_INDETERMINADO`. Demais categorias (400, 401, 404, 409, 500, conexão, HTTP) => `ERRO_REPROCESSAVEL`. `[CÓDIGO]`
 - **2xx sem número de registro (`TALENT_SEM_REGISTRO`):** `TalentRn` chama `AtendimentoDao::cancelarPorRespostaSemRegistroTalent` (CAS por `talent_tentativa_id` + `ENVIANDO` + `status != 'concluido'`): grava `ENVIO_INDETERMINADO` e `status=cancelado` só se estava `em_andamento` (não sobrescreve `bloqueado`/`concluido`). O controller registra o log `talent_indeterminado` (`categoria_erro=resposta_ilegivel`) e o `error_log` `checkin_talent_sem_registro_cancelado`, move as fotos das notas para a quarentena e responde 422 `TALENT_SEM_REGISTRO` (`dados.acao=guiche_portaria`, `tentar_novamente=false`, sem senha). Na Expedição a OC **não** é baixada (segue ATIVA). A 2ª chamada de `finalizar` responde 400 `Atendimento nao esta em andamento`, sem novo POST. Se o CAS perder uma corrida (ajuste do ajudante em andamento por outro processo), o motorista recebe o mesmo 422, as fotos não são quarentenadas e o log é gravado. O Talent pode ter registrado o check-in sem devolver senha: a portaria localiza o caso pelo `tb_log_sistema`. `[CÓDIGO]`
 - **Resposta ao front:** `ENVIADO`/`JA_ENVIADO` => 200 com senha e protocolo nulo; `SEM_REGISTRO_CANCELADO` => **422** `TALENT_SEM_REGISTRO`; `EM_ANDAMENTO` => 409; `ENVIO_INDETERMINADO` e `INDETERMINADO_PENDENTE_MANUAL` => 500 "Não foi possível confirmar seu check-in, procure um atendente" (+ log `talent_indeterminado`); `ERRO_REPROCESSAVEL` => **HTTP 202 com `sucesso=false`**, texto fixo por categoria e, se o Talent mandou motivo, `dados.mensagem_api` sanitizado (300 caracteres, nunca logado nem persistido). Uma linha de log por chamada. `[CÓDIGO]`

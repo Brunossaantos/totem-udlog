@@ -5,11 +5,12 @@ namespace App\Rn;
 use App\Dao\AtendimentoDao;
 use Util\AnexoPdfHelper;
 use Util\CnhNumero;
+use Util\ImagemReduzida;
 use Util\TextoExterno;
 
 class TalentRn
 {
-    private const TIMEOUT_INDETERMINADO_SEGUNDOS = 60;
+    private const TIMEOUT_INDETERMINADO_SEGUNDOS = 150;
 
     private const CHAVE_ANEXOS = 'anexosGZip';
     private const TIPO_TALENT_MAX = 30;
@@ -281,7 +282,7 @@ class TalentRn
                 continue;
             }
             $descricao = sprintf('Nota Fiscal %02d', (int) $nota['ordem']);
-            $pdfBytes = AnexoPdfHelper::gerarPdfDeImagens([$arquivoNota]);
+            $pdfBytes = $this->gerarPdfDaNota($arquivoNota, (int) ($atendimento['id_atendimento'] ?? 0));
             $anexos[] = $this->anexoGzip($descricao, $pdfBytes);
             unset($pdfBytes);
         }
@@ -292,6 +293,38 @@ class TalentRn
         }
 
         return $anexos;
+    }
+
+    private function gerarPdfDaNota(string $arquivoNota, int $idAtendimento): string
+    {
+        $opcoes = ['id_atendimento' => $idAtendimento];
+        $reduzida = ImagemReduzida::reduzir($arquivoNota, $opcoes);
+        if ($reduzida === null) {
+            return AnexoPdfHelper::gerarPdfDeImagens([$arquivoNota]);
+        }
+
+        $pastaTmp = rtrim($this->caminhoBase, '/') . '/tmp';
+        $temporario = null;
+        try {
+            if (!is_dir($pastaTmp) && !@mkdir($pastaTmp, 0750, true) && !is_dir($pastaTmp)) {
+                throw new \RuntimeException('tmp_indisponivel');
+            }
+            $temporario = $pastaTmp . '/' . bin2hex(random_bytes(16)) . '.jpg';
+            if (@file_put_contents($temporario, $reduzida) === false) {
+                throw new \RuntimeException('tmp_gravacao_falhou');
+            }
+            unset($reduzida);
+
+            return AnexoPdfHelper::gerarPdfDeImagens([$temporario]);
+        } catch (\Throwable $e) {
+            error_log(sprintf('TalentRn: nota_reduzida_fallback_original id_atendimento=%d', $idAtendimento));
+
+            return AnexoPdfHelper::gerarPdfDeImagens([$arquivoNota]);
+        } finally {
+            if ($temporario !== null && is_file($temporario)) {
+                @unlink($temporario);
+            }
+        }
     }
 
     private function montarAnexoOrdemColeta(array $atendimento): ?array

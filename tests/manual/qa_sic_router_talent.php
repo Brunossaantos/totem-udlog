@@ -37,9 +37,9 @@ switch ($modo) {
         echo json_encode(['msg' => 'ok sem nrRegAcesso']);
         break;
     case 'lento':
-        sleep(33);
+        header('Content-Length: 500');
         http_response_code(200);
-        echo json_encode(['nrRegAcesso' => 'SENHA-LENTA']);
+        echo '{"nrRegAcesso":"SENHA-TRUNCADA"';
         break;
     default:
         http_response_code(200);

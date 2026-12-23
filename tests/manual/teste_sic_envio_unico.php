@@ -15,7 +15,7 @@
  *
  * SEGURANCA: banco qa_ descartavel; Talent e SIC = php -S local (127.0.0.1); token FALSO; o prepend
  * qa_carreta_prepend.php forca SIC local nos subprocessos. Nunca chama Talent/SIC reais nem toca
- * em udlog_totem. Uso: php tests/manual/teste_sic_envio_unico.php  (leva ~1 min: 2 timeouts reais, SIC ~4 s e Talent ~30 s)
+ * em udlog_totem. Uso: php tests/manual/teste_sic_envio_unico.php  (leva ~1 min: 2 timeouts reais do SIC, ~4 s cada; o Talent usa resposta truncada, sem esperar o limite de 100 s)
  */
 
 require_once __DIR__ . '/qa_carreta_infra.php';
@@ -200,6 +200,10 @@ try {
     carAfirmar('config: token com quebra de linha recusado (injecao de header)', !(new SicClient('https://sic.exemplo.invalid/x', "a\r\nX-Evil: 1"))->configurado());
     carAfirmar('config: URL vazia/invalida/com credenciais recusada', !(new SicClient('', 't'))->configurado() && !(new SicClient('ftp://x/y', 't'))->configurado() && !(new SicClient('https://u:p@sic.exemplo.invalid/x', 't'))->configurado());
     carAfirmar('timeouts curtos: connect 2 s, total 4 s', SicClient::CONNECT_TIMEOUT_SEGUNDOS === 2 && SicClient::TIMEOUT_SEGUNDOS === 4);
+    $limiteTalent = (new \ReflectionClassConstant(\App\Rn\TalentClient::class, 'TIMEOUT_SEGUNDOS'))->getValue();
+    $limiteReconcilia = (new \ReflectionClassConstant(\App\Rn\TalentRn::class, 'TIMEOUT_INDETERMINADO_SEGUNDOS'))->getValue();
+    carAfirmar('Talent: timeout total do check-in = 100 s', $limiteTalent === 100);
+    carAfirmar('Talent: reconciliacao de ENVIANDO preso (150 s) maior que o curl (100 s) com folga para montar o payload', $limiteReconcilia === 150 && $limiteReconcilia >= $limiteTalent + 30);
 
     carAfirmar('validade dd/mm/aaaa -> ISO', SicRn::validadeBrParaIso('05/01/2030') === '2030-01-05');
     foreach ([null, '', '31/02/2030', '2030-01-05', '5/1/2030', 20300105] as $ruim) {
@@ -497,7 +501,7 @@ try {
     $set($id, ['status' => 'em_andamento', 'etapa_atual' => 'exp_confirmacao']);
     $rf = $finalizar($id);
     $r = $row($id);
-    carAfirmar('Talent timeout (indeterminado): finalizar 500, ENVIO_INDETERMINADO, ZERO chamadas ao SIC', $rf['status'] === 500 && $r['talent_checkin_status'] === 'ENVIO_INDETERMINADO' && $n() === $antes && $r['sic_status'] === 'NAO_ENVIADO');
+    carAfirmar('Talent indeterminado (resposta truncada; o timeout de 100 s nao e esperado em teste): finalizar 500, ENVIO_INDETERMINADO, ZERO chamadas ao SIC',$rf['status'] === 500 && $r['talent_checkin_status'] === 'ENVIO_INDETERMINADO' && $n() === $antes && $r['sic_status'] === 'NAO_ENVIADO');
     $finalizar($id);
     carAfirmar('Talent indeterminado: repetir finalizar continua sem SIC', $n() === $antes);
     sicModo($tal, 'ok');

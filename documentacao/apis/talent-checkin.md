@@ -52,7 +52,7 @@ Exemplo fictício (Expedição, com ajudante):
 | `exigePesagem`, `temPernoite` | Só com `TALENT_ENVIAR_PESAGEM_PERNOITE` diferente de `false`. `exigePesagem` = `tb_cliente.exige_pesagem` (fallback `true`); `temPernoite` = `tb_cliente.tem_pernoite` por CNPJ (cliente inexistente, ambíguo ou consulta indisponível = `false`), sempre booleano |
 | `ajudantes` | só se `possui_ajudante` e nome não vazio; `[{cpf, nome}]` (CPF do ajudante: 11 dígitos, sem validação de DV, decisão do usuário) |
 | `doctos` | Expedição: um `{"tipo":"ORDEM_COLETA","nrDocto":<ordem>}`; Recebimento: um `{"tipo":"NOTA_FISCAL","nrDocto":<número>}` por nota (nota sem número = falha de montagem) |
-| `anexosGZip[]` | `{nome, valueBase64}`: um PDF por nota (`nome` = `Nota Fiscal 01.pdf`, `Nota Fiscal 02.pdf`...; gerado da foto JPEG) e, só na Expedição, o PDF da OC (`nome` = `Ordem de Coleta.pdf`). `valueBase64` = base64 do **PDF compactado em gzip** (começa com `H4sI`). Sem nenhum anexo a chave continua presente com `[]`. A chave `anexos` (`{anexoBase64, descricao}`) **não é mais enviada** |
+| `anexosGZip[]` | `{nome, valueBase64}`: um PDF por nota (`nome` = `Nota Fiscal 01.pdf`, `Nota Fiscal 02.pdf`...; gerado da foto JPEG da nota **reduzida no `finalizar`** por `Util\ImagemReduzida`: alvo de 300 KiB, maior lado de 1600 a 2000 px, JPEG q 80 a 50; JPEG já pequeno vai como está e, se a redução falhar ou faltar memória, vai a foto original; a foto em `storage/` não é alterada) e, só na Expedição, o PDF da OC (`nome` = `Ordem de Coleta.pdf`). `valueBase64` = base64 do **PDF compactado em gzip** (começa com `H4sI`). Sem nenhum anexo a chave continua presente com `[]`. A chave `anexos` (`{anexoBase64, descricao}`) **não é mais enviada** |
 
 - **Formato dos anexos (desde 2026-12-21):** `anexosGZip[{nome, valueBase64}]`, informado pelo Talent como o esperado pelo `Portaria/Checkin`; substitui `anexos[{anexoBase64, descricao}]`. O base64 é puro (sem prefixo `data:...;base64,`) e codifica o PDF já em gzip. **Não validado em homologação (inexistente)**: o Talent real ainda não confirmou a aceitação do novo formato. **[P]**
 - Anexo da OC (`AnexoOrdemColetaLeitor::buscar`, por CNPJ e número): **qualquer falha segue sem anexo** e só grava uma linha de log (`anexo_ordem_coleta_omitido id_atendimento=<n> motivo=<codigo>`); o check-in nunca falha por isso. Origem do PDF: [n8n-anexo-ordem-coleta.md](n8n-anexo-ordem-coleta.md). Nota cuja foto não existe em disco é pulada. **[C]**
@@ -61,9 +61,9 @@ Exemplo fictício (Expedição, com ajudante):
 
 ## Timeouts
 
-- Total da requisição: **30 s** (`CURLOPT_TIMEOUT`). **Não há `CURLOPT_CONNECTTIMEOUT`** separado e a verificação TLS é a padrão do curl. **[C]**
+- Total da requisição: **100 s** (era 30 s até 2026-12-23; atendimento com várias notas levou ~36 s entre o início do envio e a resposta) (`CURLOPT_TIMEOUT`). **Não há `CURLOPT_CONNECTTIMEOUT`** separado e a verificação TLS é a padrão do curl. **[C]**
 - O front **não define timeout** para a chamada `finalizar` (o limite efetivo é o do servidor/PHP). **[C]**
-- Um envio em `ENVIANDO` há mais de **60 s** é reclassificado como `ENVIO_INDETERMINADO` na próxima chamada de `finalizar`. **[C]**
+- Um envio em `ENVIANDO` há mais de **150 s** (`TalentRn::TIMEOUT_INDETERMINADO_SEGUNDOS`, maior que o curl de 100 s mais a montagem do payload) é reclassificado como `ENVIO_INDETERMINADO` na próxima chamada de `finalizar`. **[C]**
 
 ## Estados e idempotência (`tb_atendimento.talent_checkin_status`)
 

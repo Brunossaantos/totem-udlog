@@ -70,7 +70,8 @@ Ver [09](09-cancelamento-e-abandono.md). Cancelar ou abandonar move as fotos das
 
 ## Falhas e alternativas
 
-- Muitas notas: não há mais bloqueio por quantidade. O volume grande de notas aumenta o tamanho do payload do Talent (cada nota vira um PDF em gzip + base64; ~3x o tamanho das fotos em memória no `finalizar`) e o tempo do envio (timeout total de 30 s no `TalentClient`); ver `tests/manual/medicao_recebimento_payload_notas.php`. `[CÓDIGO]` `[PENDENTE DE CONFIRMAÇÃO]`
+- Foto da nota no Talent: a foto guardada no servidor continua a original; só o anexo enviado ao Talent é uma cópia reduzida, gerada no `finalizar` (alvo de 300 KiB, maior lado de 1600 a 2000 px; ver fluxo [04](04-notas-e-ocr.md)). CNH e CRLV não mudam. `[CÓDIGO]`
+- Muitas notas: não há mais bloqueio por quantidade. O volume grande de notas aumenta o tamanho do payload do Talent (cada nota vira um PDF em gzip + base64; ~3x o tamanho das fotos em memória no `finalizar`) e o tempo do envio (timeout total de 100 s no `TalentClient`); ver `tests/manual/medicao_recebimento_payload_notas.php`. `[CÓDIGO]` `[PENDENTE DE CONFIRMAÇÃO]`
 - Cliente não identificado: `rec_cliente`. Cliente inativo não identifica. `[CÓDIGO]`
 - Falhas de documento, Talent e impressão: fluxos 05, 07 e 08.
 

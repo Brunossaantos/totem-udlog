@@ -174,7 +174,7 @@ FILHO);
         $bytesMock = (int) trim((string) @file_get_contents($amb['tmp'] . DIRECTORY_SEPARATOR . 'mock_bytes.txt'));
         printf("    finalizar real (php-cgi, ini XAMPP, mock): HTTP %d em %.2fs, talent=%s, corpo recebido pelo mock=%.1f MB\n", $rf['status'], $dt, $row['talent_checkin_status'], $bytesMock / 1048576);
         $linha['finalizar'] = ['http' => $rf['status'], 's' => $dt, 'talent' => $row['talent_checkin_status']];
-        echo "    [info] o tempo do finalizar inclui o envio ao mock php -S (CLI, mono-thread, lento no Windows com corpo grande); nao e a latencia do Talent real. TalentClient tem timeout total de 30 s: corpo que nao termina de ser enviado em 30 s vira ENVIO_INDETERMINADO.\n";
+        echo "    [info] o tempo do finalizar inclui o envio ao mock php -S (CLI, mono-thread, lento no Windows com corpo grande); nao e a latencia do Talent real. TalentClient tem timeout total de 100 s: corpo que nao termina de ser enviado em 100 s vira ENVIO_INDETERMINADO.\n";
         $resumo[] = $linha;
     }
 

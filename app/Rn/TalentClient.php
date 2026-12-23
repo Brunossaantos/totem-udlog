@@ -4,7 +4,7 @@ namespace App\Rn;
 
 class TalentClient
 {
-    private const TIMEOUT_SEGUNDOS = 30;
+    private const TIMEOUT_SEGUNDOS = 100;
 
     public function __construct(
         private string $baseUrl = '',
