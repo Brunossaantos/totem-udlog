@@ -127,7 +127,7 @@ try {
     $r = $montar($rn, $atx);
     carAfirmar('placa minuscula/com hifen e UF minuscula com espacos normalizadas (REB1A23/MG)', $r['reboque']['placa'] === 'REB1A23' && $r['reboque']['uf'] === 'MG');
     $atx = array_replace($at, ['crlv_reboque_rntc' => '  ']);
-    carAfirmar('rntc em branco: chave rntc OMITIDA (sem string vazia)', !array_key_exists('rntc', $montar($rn, $atx)['reboque']));
+    carAfirmar('rntc em branco: reboque.rntc === 0 (inteiro, sem string vazia, nao omitido)', ($montar($rn, $atx)['reboque']['rntc'] ?? null) === 0);
     $atx = array_replace($at, ['crlv_reboque_ano' => 0]);
     carAfirmar('ano 0: anoLicenciamento OMITIDO', !array_key_exists('anoLicenciamento', $montar($rn, $atx)['reboque']));
     $atx = array_replace($at, ['crlv_reboque_ano' => null]);
@@ -281,9 +281,9 @@ try {
 
     $atx = array_replace($at, ['crlv_reboque_rntc' => null]);
     $pp = $montar($rn, $atx);
-    carAfirmar('rntc do reboque AUSENTE nao bloqueia: payload montado, reboque sem chave rntc e com tipo/ano', !array_key_exists('rntc', $pp['reboque']) && $pp['reboque']['tipo'] === 'Fechada/Baú' && array_keys($pp['reboque']) === ['placa', 'uf', 'tipo', 'anoLicenciamento']);
+    carAfirmar('rntc do reboque AUSENTE nao bloqueia: payload montado, reboque.rntc === 0 e com tipo/ano', ($pp['reboque']['rntc'] ?? null) === 0 && $pp['reboque']['tipo'] === 'Fechada/Baú' && array_keys($pp['reboque']) === ['placa', 'uf', 'rntc', 'tipo', 'anoLicenciamento']);
     $atx = array_replace($at, ['crlv_reboque_rntc' => '']);
-    carAfirmar('rntc do reboque vazio: omitido e nao bloqueia', !array_key_exists('rntc', $montar($rn, $atx)['reboque']));
+    carAfirmar('rntc do reboque vazio: enviado como 0 inteiro e nao bloqueia', ($montar($rn, $atx)['reboque']['rntc'] ?? null) === 0);
     carAfirmar('rntc do reboque presente: enviado', $montar($rn, $at)['reboque']['rntc'] === '87654321');
 
     $at0 = $atualizar(['exige_carreta' => 0, 'reboque_tipo_talent' => null, 'veiculo_tipo_talent' => 'Truck']);

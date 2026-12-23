@@ -307,7 +307,7 @@ try {
         $pdo->prepare("UPDATE tb_atendimento SET exige_carreta = 1, placa_reboque = 'REB2B34', crlv_reboque_uf = 'MG', crlv_reboque_origem_validacao = 'MANUAL', crlv_reboque_rntc = NULL, crlv_reboque_ano = :a, veiculo_tipo_talent = 'Cavalo Mecânico', reboque_tipo_talent = 'Rodotrem Porta Container 20' WHERE id_atendimento = :i")->execute(['a' => $ano, 'i' => $fy['id_atendimento']]);
         $r = carAt($amb, 'finalizar', ['id_atendimento' => $fy['id_atendimento']], $envFin);
         $cap = carTalentCapturas($mock);
-        carAfirmar('RNTRC do reboque ausente NAO bloqueia: 200 e reboque {placa,uf,tipo=Rodotrem Porta Container 20,anoLicenciamento} sem rntc', $r['status'] === 200 && count($cap) === 2 && ($cap[1]['reboque'] ?? null) === ['placa' => 'REB2B34', 'uf' => 'MG', 'tipo' => 'Rodotrem Porta Container 20', 'anoLicenciamento' => $ano]);
+        carAfirmar('RNTRC do reboque ausente NAO bloqueia: 200 e reboque {placa,uf,tipo=Rodotrem Porta Container 20,anoLicenciamento} com rntc 0 inteiro', $r['status'] === 200 && count($cap) === 2 && ($cap[1]['reboque'] ?? null) === ['placa' => 'REB2B34', 'uf' => 'MG', 'rntc' => 0, 'tipo' => 'Rodotrem Porta Container 20', 'anoLicenciamento' => $ano]);
 
         $fz = talentCriarAtendimentoPronto($pdo, $dao, $amb['totem'], 'expedicao', 'FIN3C45', $cnpjCli, 'SP', true, '12345678', 'CAMINHAO', 'OC-FIN-3');
         $r = carAt($amb, 'finalizar', ['id_atendimento' => $fz['id_atendimento']], $envFin + ['VEICULO_CARRETA_ATIVO' => 'false']);

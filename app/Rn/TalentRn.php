@@ -226,12 +226,8 @@ class TalentRn
             throw new \RuntimeException('reboque_invalido');
         }
 
-        $reboque = ['placa' => $placa, 'uf' => $uf];
-
         $rntc = trim((string) ($atendimento['crlv_reboque_rntc'] ?? ''));
-        if ($rntc !== '') {
-            $reboque['rntc'] = $rntc;
-        }
+        $reboque = ['placa' => $placa, 'uf' => $uf, 'rntc' => $rntc !== '' ? $rntc : 0];
 
         $tipo = trim((string) ($atendimento['reboque_tipo_talent'] ?? ''));
         if ($tipo === '' || mb_strlen($tipo) > self::TIPO_TALENT_MAX) {

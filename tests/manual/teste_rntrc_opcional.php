@@ -69,8 +69,28 @@ try {
             $p = $montar(array_replace($at, ['crlv_rntc' => '0']));
             carAfirmar("{$rot}: RNTRC digitado '0' segue como informado (string), sem conversao", $p['veiculo']['rntc'] === '0');
             if ($carreta) {
-                $p = $montar(array_replace($at, ['crlv_rntc' => null, 'crlv_reboque_rntc' => null]));
-                carAfirmar("{$rot}: reboque sem RNTRC segue OMITIDO (comportamento atual preservado) e cavalo = 0", !array_key_exists('rntc', $p['reboque']) && $p['veiculo']['rntc'] === 0);
+                foreach ([null, '', '   '] as $vazioR) {
+                    $rotR = $rot . ' / crlv_reboque_rntc ' . var_export($vazioR, true);
+                    $p = $montar(array_replace($at, ['crlv_rntc' => null, 'crlv_reboque_rntc' => $vazioR]));
+                    carAfirmar("{$rotR}: reboque.rntc === 0 (int, nao omitido) e cavalo = 0", array_key_exists('rntc', $p['reboque']) && $p['reboque']['rntc'] === 0 && $p['veiculo']['rntc'] === 0);
+                    $jr = json_encode($p['reboque']);
+                    carAfirmar("{$rotR}: json do reboque tem \"rntc\":0 (nao string, nao null)", str_contains($jr, '"rntc":0,') && !str_contains($jr, '"rntc":"') && !str_contains($jr, '"rntc":null'));
+                    carAfirmar("{$rotR}: placa/uf/tipo/anoLicenciamento do reboque intactos", $p['reboque']['placa'] === 'REB1A23' && $p['reboque']['uf'] === 'MG' && $p['reboque']['tipo'] === 'Fechada/Baú' && $p['reboque']['anoLicenciamento'] === $ano);
+                }
+                $p = $montar(array_replace($at, ['crlv_rntc' => '12345678', 'crlv_reboque_rntc' => ' 87654321 ']));
+                carAfirmar("{$rot}: reboque.rntc informado = string trimada", $p['reboque']['rntc'] === '87654321' && $p['veiculo']['rntc'] === '12345678');
+                foreach (['placa_reboque' => '', 'crlv_reboque_uf' => '', 'reboque_tipo_talent' => ''] as $col => $v) {
+                    $msg = null;
+                    try {
+                        $montar(array_replace($at, [$col => $v, 'crlv_reboque_rntc' => null]));
+                    } catch (Throwable $e) {
+                        $msg = $e->getMessage();
+                    }
+                    carAfirmar("{$rot}: reboque sem {$col} e sem rntc continua lancando reboque_invalido", $msg === 'reboque_invalido');
+                }
+            } else {
+                $p = $montar(array_replace($at, ['crlv_reboque_rntc' => null]));
+                carAfirmar("{$rot}: sem carreta nao ha chave reboque", !array_key_exists('reboque', $p));
             }
         }
     }
@@ -135,7 +155,7 @@ try {
                 }
                 $pdo->prepare('UPDATE tb_atendimento SET crlv_rntc = :r, crlv_snapshot_rntc = NULL WHERE id_atendimento = :i')->execute(['r' => $valor, 'i' => $id]);
                 if ($carreta) {
-                    $pdo->prepare("UPDATE tb_atendimento SET exige_carreta = 1, placa_reboque = 'REB1A23', crlv_reboque_uf = 'MG', crlv_reboque_rntc = '87654321', crlv_reboque_ano = :a, crlv_reboque_origem_validacao = 'MANUAL', veiculo_tipo_talent = 'Cavalo Mecânico', reboque_tipo_talent = 'Fechada/Baú' WHERE id_atendimento = :i")->execute(['a' => $ano, 'i' => $id]);
+                    $pdo->prepare("UPDATE tb_atendimento SET exige_carreta = 1, placa_reboque = 'REB1A23', crlv_reboque_uf = 'MG', crlv_reboque_rntc = :rr, crlv_reboque_ano = :a, crlv_reboque_origem_validacao = 'MANUAL', veiculo_tipo_talent = 'Cavalo Mecânico', reboque_tipo_talent = 'Fechada/Baú' WHERE id_atendimento = :i")->execute(['a' => $ano, 'i' => $id, 'rr' => $valor === null ? null : '87654321']);
                 }
                 $antes = count(carTalentCapturas($mock));
                 $r = carAt($amb, 'finalizar', ['id_atendimento' => $id], $envFin + ['VEICULO_CARRETA_ATIVO' => $carreta ? 'true' : 'false']);
@@ -150,7 +170,13 @@ try {
                     carAfirmar("{$rot}: corpo recebido veiculo.rntc === '12345678'", ($ultimo['veiculo']['rntc'] ?? null) === '12345678');
                 }
                 if ($carreta) {
-                    carAfirmar("{$rot}: reboque.rntc do reboque inalterado ('87654321')", ($ultimo['reboque']['rntc'] ?? null) === '87654321');
+                    if ($valor === null) {
+                        carAfirmar("{$rot}: corpo recebido reboque.rntc === 0 (int, nao omitido/null/string) e cavalo 0", array_key_exists('rntc', $ultimo['reboque'] ?? []) && ($ultimo['reboque']['rntc'] ?? null) === 0);
+                    } else {
+                        carAfirmar("{$rot}: reboque.rntc informado ('87654321') inalterado", ($ultimo['reboque']['rntc'] ?? null) === '87654321');
+                    }
+                } else {
+                    carAfirmar("{$rot}: sem carreta, corpo sem chave reboque", !array_key_exists('reboque', $ultimo));
                 }
             }
         }
